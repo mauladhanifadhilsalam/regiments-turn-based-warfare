@@ -126,7 +126,7 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
     }
 
     if (action === 'help') {
-      localAddCliOutput("Commands: ls [all|types|map|supply|info <id>|tile <x>:<y>|costs], whoami, status, mv <id> <x>:<y>, eg <id> <targetId>, ent <id>, rtr <id>, rtl <id>, rlt <id>, box <id>, pal <id>, sel <id>, spawn <type>, end, clear, help, export");
+      localAddCliOutput("Commands: ls [all|types|map|supply|info <id>|tile <x>:<y>|costs], whoami, status, mv <id> <x>:<y>, eg <id> <targetId>, ent <id>, rtr <id>, rtl <id>, rtn|rte|rts|rtw <id>, box <id>, pal <id>, sel <id>, spawn <type>, end, clear, help, export");
       continue;
     }
 

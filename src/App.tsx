@@ -47,7 +47,7 @@ import { defaultMatch, MatchSettings, Side, viewRotation, withControllers } from
 import { MatchSettingsDialog } from './ui/MatchSettingsDialog';
 import { applyCommands } from './game/commands';
 import { computeReach, costTo } from './game/reach';
-import { getInitialState, getTerrainMpCost, isTargetInFiringLine, getZoCStatus, getTerrainDefenseBonus, UNIT_COSTS } from './game/engine';
+import { getInitialState, getTerrainMpCost, isTargetInFiringLine, getZoCStatus, getTerrainDefenseFor, ENTRENCH_DEFENSE, PALISADE_DEFENSE, UNIT_COSTS } from './game/engine';
 
 // The 3D battlefield (three.js) is code-split so the 2D view stays light.
 const BattlefieldView = lazy(() => import('./three/BattlefieldView'));
@@ -564,7 +564,8 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
               // Continue to next command instead of breaking
             }
 
-            if (trimmedCmd.toLowerCase() === 'end' || currentGameState.winner) {
+            // Ask the battle, not the text: "end # done" ends the turn too.
+            if (currentGameState.currentPlayer !== gameState.currentPlayer || currentGameState.winner) {
               turnEnded = true;
               break;
             }
@@ -933,12 +934,12 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                           <div className="flex flex-wrap gap-2">
                             {selectedUnit.isEntrenched && (
                               <div className="px-2 py-1 bg-[#141414] text-[#E4E3E0] text-[9px] uppercase font-bold tracking-tighter flex items-center gap-1">
-                                <Shield size={10} /> Entrenched +6
+                                <Shield size={10} /> Entrenched +{ENTRENCH_DEFENSE * 100}
                               </div>
                             )}
                             {selectedUnit.isPalisaded && (
                               <div className="px-2 py-1 bg-[#141414] text-[#E4E3E0] text-[9px] uppercase font-bold tracking-tighter flex items-center gap-1">
-                                <Fence size={10} /> Palisaded +7
+                                <Fence size={10} /> Palisaded +{PALISADE_DEFENSE * 100}
                               </div>
                             )}
                             {selectedUnit.isBoxFormation && (
@@ -948,13 +949,13 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                             )}
                             {(() => {
                               const tile = gameState.map[selectedUnit.y][selectedUnit.x];
-                              const bonus = getTerrainDefenseBonus(tile.terrain);
-                              if (bonus > 0) {
-                                const label = tile.terrain === 'mountain' ? 'Hill' : tile.terrain === 'buildings' ? 'Village' : tile.terrain;
-                                const value = Math.round(bonus * 10);
+                              const bonus = getTerrainDefenseFor(selectedUnit.type, tile.terrain);
+                              if (bonus !== 0) {
+                                const label = tile.terrain === 'mountain' ? 'Hill' : tile.terrain === 'buildings' ? 'Village' : tile.terrain.replace('_', ' ');
+                                const value = Math.round(bonus * 100);
                                 return (
                                   <div className="px-2 py-1 border border-[#141414] text-[9px] uppercase font-bold tracking-tighter flex items-center gap-1">
-                                    <MapPin size={10} /> {label} +{value}
+                                    <MapPin size={10} /> {label} {value > 0 ? '+' : ''}{value}
                                   </div>
                                 );
                               }
@@ -1012,7 +1013,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                                 selectedUnit.isPalisaded ? "bg-[#141414] text-[#E4E3E0]" : "hover:bg-[#141414] hover:text-[#E4E3E0]"
                               )}
                             >
-                              <Fence size={14} /> {selectedUnit.isPalisaded ? 'Remove Palisades' : 'Erect Palisades'} (1 MP)
+                              <Fence size={14} /> {selectedUnit.isPalisaded ? 'Remove Palisades' : 'Erect Palisades'} (all MP)
                             </button>
                           )}
                       </motion.div>
@@ -1225,7 +1226,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                         )}
                         {(() => {
                           const tile = gameState.map[unit.y][unit.x];
-                          const bonus = getTerrainDefenseBonus(tile.terrain);
+                          const bonus = getTerrainDefenseFor(unit.type, tile.terrain);
                           if (bonus > 0) {
                             return (
                               <div className="absolute -bottom-1 -right-1 bg-white text-[#141414] p-0.5 rounded-full border border-[#141414] z-10">

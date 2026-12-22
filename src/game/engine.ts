@@ -234,6 +234,13 @@ export const getTerrainDefenseBonus = (terrain: Tile['terrain']): number => {
   }
 };
 
+/** Terrain defence as it applies to one kind of unit: only infantry can use buildings. */
+export const getTerrainDefenseFor = (type: UnitType, terrain: Tile['terrain']): number =>
+  terrain === 'buildings' && type !== 'line_infantry' && type !== 'light_infantry' ? 0 : getTerrainDefenseBonus(terrain);
+
+export const ENTRENCH_DEFENSE = 0.6;
+export const PALISADE_DEFENSE = 0.7;
+
 export const getTerrainMpCost = (terrain: Tile['terrain']): number => {
   switch (terrain) {
     case 'mountain': return 2;
@@ -309,16 +316,10 @@ export const getInitialState = (seed: number): GameState => {
 };
 
 export const calculateDamage = (attacker: Regiment, defender: Regiment, defenderTerrain: Tile['terrain'], random: Random): number => {
-  let terrainBonus = getTerrainDefenseBonus(defenderTerrain);
-  
-  // Buildings bonus only for infantry
-  if (defenderTerrain === 'buildings' && defender.type !== 'line_infantry' && defender.type !== 'light_infantry') {
-    terrainBonus = 0;
-  }
-
+  const terrainBonus = getTerrainDefenseFor(defender.type, defenderTerrain);
   const baseDefense = defender.defense;
-  const entrenchBonus = defender.isEntrenched ? 0.6 : 0;
-  const palisadeBonus = defender.isPalisaded ? 0.7 : 0;
+  const entrenchBonus = defender.isEntrenched ? ENTRENCH_DEFENSE : 0;
+  const palisadeBonus = defender.isPalisaded ? PALISADE_DEFENSE : 0;
   
   // Flanking damage
   let flankingBonus = 1.0;
