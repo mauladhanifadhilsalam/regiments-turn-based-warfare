@@ -188,12 +188,12 @@ export const SKIRMISH_TERMS: BattleTerms = {
   firstPlayer: 1,
 };
 
-/** The standard battle: a random map, 13 regiments a side, and reinforcements for supply. */
+/** The standard battle: a random map that is the same for both sides, 13 regiments a side, and reinforcements for supply. */
 export const skirmishSetup = (seed: number): BattleSetup => {
   const rng = randomStream(seed);
   const map = generateMap(rng.next);
   map[19][10] = { x: 10, y: 19, terrain: 'command_center', owner: 1 };
-  map[0][10] = { x: 10, y: 0, terrain: 'command_center', owner: 2 };
+  map[1][10] = { x: 10, y: 1, terrain: 'command_center', owner: 2 };
 
   const army = (owner: Side, line: number, screen: number, guns: number): Regiment[] => {
     const at = (id: string, type: UnitType, x: number, y: number, index: number) =>
@@ -209,7 +209,7 @@ export const skirmishSetup = (seed: number): BattleSetup => {
       at('ch1', 'chasseurs', 10, guns, 0),
     ];
   };
-  const regiments = [...army(2, 2, 3, 1), ...army(1, 17, 16, 18)];
+  const regiments = [...army(2, 3, 4, 2), ...army(1, 17, 16, 18)];
   return { seed, rng: rng.state(), terms: SKIRMISH_TERMS, map, regiments, reserves: { 1: [], 2: [] } };
 };
 

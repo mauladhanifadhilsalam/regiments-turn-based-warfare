@@ -62,7 +62,9 @@ const report = (outcomes: Outcome[], battles: number) => {
       row: `| ${terms.title} | ${role} | ${terms.armies[terms.firstPlayer].name} | ${percent(share(o => o.winner === 1))} | ${percent(share(o => o.winner === 2))} | ${median(all.map(o => o.turns))} | ${percent(median(all.map(o => o.lost[0])))} / ${percent(median(all.map(o => o.lost[1])))} | ${endings} |`,
     };
   });
-  const { gap } = rows.find(r => r.terms.id === 'meeting')!;
+  const gapOf = (id: string) => rows.find(r => r.terms.id === id)!.gap;
+  const gap = gapOf('meeting');
+  const verdict = (g: number) => `${Math.round(g * 100)} points, give or take ${2 * margin} (**${g < 0.1 ? 'met' : 'NOT met'}**)`;
   return {
     // Fail only if chance cannot explain it.
     unfair: gap - (2 * margin) / 100 >= 0.1,
@@ -76,7 +78,10 @@ The bot played each battle ${battles} times against itself, with another seed ea
 | :--- | :--- | :--- | ---: | ---: | ---: | ---: | :--- |
 ${rows.map(r => r.row).join('\n')}
 
-**Is moving first an advantage?** The Two Farms is the same for both sides apart from who moves first. Swapping sides there changes the win rate by ${Math.round(gap * 100)} points, give or take ${2 * margin}. The goal is less than 10: **${gap < 0.1 ? 'met' : 'NOT met'}**.
+**Is moving first an advantage?** In two battles the ground and the armies are the same for both sides, so only the first move sets them apart. The goal is that swapping sides changes the win rate by less than 10 points.
+
+- The Two Farms: ${verdict(gap)}
+- Skirmish: ${verdict(gapOf('skirmish'))}
 `,
   };
 };

@@ -10,7 +10,7 @@ export const unit = (id: string, type: UnitType, owner: 1 | 2, x: number, y: num
 
 /**
  * A battle on open grass with only the given regiments on it. The command
- * centres (10:0 and 10:19) and the capture point (10:10) stay where they are.
+ * centres (10:1 and 10:19) and the capture point (10:10) stay where they are.
  */
 export const openField = (regiments: Regiment[], terrain: Record<string, Tile['terrain']> = {}): GameState => {
   const state = createSkirmish(1);

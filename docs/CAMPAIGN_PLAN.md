@@ -56,7 +56,13 @@ The point also needs no garrison. A regiment that touches it once and leaves sti
 
 **Measured again in phase 1 with a better bot** (300 battles per row): Player 1 wins 67% of skirmishes, and 51% if Player 2 moves first. The bias is real but much smaller than 95%. Skirmish still ships with it, so swap sides when you compare LLMs.
 
-**Phase 2 found a bigger problem: the random maps.** With the bot now in the game, Player 1 wins 60% of 1,200 skirmishes and Player 2 37% ([BALANCE.md](BALANCE.md)). But that average hides the maps. On 14 of 32 random maps, one side won at least 90% of 20 battles, on some of them all 20. The river, the hills and the supply nodes decide those before anyone moves. So one skirmish between two LLMs says little about which is better. Play each seed twice with the sides swapped, or use the Two Farms.
+**Phase 2 found a bigger problem: the random maps** (*fixed after phase 2*). The averages above hid the maps. On 14 of 32 random maps, one side won at least 90% of 20 battles, on some of them all 20. Those were decided before anyone moved.
+
+Mirroring the map was not enough by itself. A map of 20 rows has no middle row, so the Strategic Point and the road always sat a little closer to one side, and 4 to 6 of 32 maps were still lopsided. The map now mirrors around row 10. The road, the Strategic Point and one supply node lie exactly on that line, Player 2 starts one row further south, and row 0 is a ridge that nobody needs. After that, 1 of 32 maps was lopsided, against 15 of 32 for the old generator on the same seeds.
+
+**What is left is the first move.** Player 1 wins 56% of skirmishes and Player 2 37% ([BALANCE.md](BALANCE.md)). In a test of 640 battles, giving Player 2 an extra 50 supply at the start brought Player 1 from 59% down to 53%, counting draws as half. That changes a rule, so it is an open decision (section 6). Until then, play each seed twice with the sides swapped when you compare LLMs.
+
+*The price of fair maps:* the ground no longer decides the battle early, so skirmishes last longer. Between two bots the median went from 24 turns to 45, and 7% are still undecided after 100 turns (3% before). A game against an LLM will probably take longer and cost more too.
 
 ### 2.4 Losses are too heavy for persistent armies
 
@@ -125,7 +131,7 @@ The state sent each turn contains no terrain at all, so an LLM learns it only by
 
 ### 2.10 The 3D view limits which maps are possible
 
-`src/three/` assumes a 20×20 map, one road running west to east, one river running north to south, and headquarters at column 10 on the top and bottom rows. The important gap: **a river between the two armies is drawn wrongly**. In my test, a west-to-east river also carved a false channel north to south through 17 dry tiles. Forcing a river line is a classic battle of the period, so this needs fixing eventually. Cannon also cannot ford at all (river costs 3 MP, they have 2), so such maps need bridges.
+`src/three/` assumes a 20×20 map, one road running west to east, one river running north to south, and headquarters camps at column 10 beyond the top and bottom rows. The important gap: **a river between the two armies is drawn wrongly**. In my test, a west-to-east river also carved a false channel north to south through 17 dry tiles. Forcing a river line is a classic battle of the period, so this needs fixing eventually. Cannon also cannot ford at all (river costs 3 MP, they have 2), so such maps need bridges.
 
 Phase 1 works around this: armies can now face each other east and west, and the view turns with them. The Rearguard is a river crossing drawn correctly. Maps without command centres also no longer get headquarters camps. A river between a northern and a southern army is still not possible.
 
@@ -388,7 +394,8 @@ What to keep in mind:
 | Which rules are right where docs and code disagree? | Assumed: the code. The docs now say what the code does. |
 | Entrenchment: keep 60% or lower it to 45%? | **Decided: 45%.** Its effect turned out smaller than I expected (2.5). |
 | Should a square stop cavalry? | **Yes, since phase 1**, at the price of half its firepower. |
-| Random skirmish maps | Open. Many are decided before the first move (2.3). Recommended: mirror them, as in the Two Farms. |
+| Random skirmish maps | **Decided: mirrored** (2.3). |
+| Should Player 2 start a skirmish with 150 supply instead of 100? | Open. It would make up for moving second (2.3). Recommended: yes. |
 | The 95% defence cap | Open. Infantry dug in inside buildings is nearly untouchable (2.5). |
 | Uniform colours | Open. The British wear blue and the French red, because those are the colours of players 1 and 2. That is the wrong way round for 1815. |
 

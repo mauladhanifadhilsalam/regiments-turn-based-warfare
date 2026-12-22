@@ -75,17 +75,17 @@ In a scenario, use `ls all` to see where everyone stands.
 ### Player 2 (Top)
 | ID | Unit Type | Position (X:Y) |
 | :--- | :--- | :--- |
-| `p2-cc` | Command Center | 10:0 |
-| `p2-l1` | Line Infantry | 5:2 |
-| `p2-l2` | Line Infantry | 7:2 |
-| `p2-l3` | Line Infantry | 9:2 |
-| `p2-l4` | Line Infantry | 11:2 |
-| `p2-l5` | Line Infantry | 13:2 |
-| `p2-l6` | Line Infantry | 15:2 |
-| `p2-li1` | Light Infantry | 4:3 |
-| `p2-li2` | Light Infantry | 16:3 |
-| `p2-c1` | Cannon | 8:1 |
-| `p2-c2` | Cannon | 12:1 |
-| `p2-h1` | Hussars | 2:2 |
-| `p2-h2` | Hussars | 18:2 |
-| `p2-ch1` | Chasseurs | 10:1 |
+| `p2-cc` | Command Center | 10:1 |
+| `p2-l1` | Line Infantry | 5:3 |
+| `p2-l2` | Line Infantry | 7:3 |
+| `p2-l3` | Line Infantry | 9:3 |
+| `p2-l4` | Line Infantry | 11:3 |
+| `p2-l5` | Line Infantry | 13:3 |
+| `p2-l6` | Line Infantry | 15:3 |
+| `p2-li1` | Light Infantry | 4:4 |
+| `p2-li2` | Light Infantry | 16:4 |
+| `p2-c1` | Cannon | 8:2 |
+| `p2-c2` | Cannon | 12:2 |
+| `p2-h1` | Hussars | 2:3 |
+| `p2-h2` | Hussars | 18:3 |
+| `p2-ch1` | Chasseurs | 10:2 |

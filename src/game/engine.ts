@@ -80,79 +80,61 @@ export const createInitialRegiment = (
   };
 };
 
+/** The row in the middle of a random map. The ground south of it mirrors the ground north of it. */
+export const MIDDLE_ROW = 10;
+
+/**
+ * A random map with the same ground for both sides. Everything that can only be
+ * there once is on the middle row: the road, the capture point and one of the
+ * three supply nodes. Row 0 has no partner in the south, so it is only hills,
+ * where nobody has any business.
+ *
+ * Do not add anything to one half alone. Even a single forest beside the capture
+ * point can decide a battle before the first move.
+ */
 export const generateMap = (random: Random): Tile[][] => {
-  const map: Tile[][] = [];
-  for (let y = 0; y < MAP_SIZE; y++) {
-    const row: Tile[] = [];
-    for (let x = 0; x < MAP_SIZE; x++) {
-      let terrain: Tile['terrain'] = 'grass';
+  const below = (n: number) => Math.floor(random() * n);
+  const north: Tile['terrain'][][] = [];
+  for (let y = 0; y <= MIDDLE_ROW; y++) {
+    north.push(Array.from({ length: MAP_SIZE }, () => {
       const rand = random();
-      if (rand < 0.1) terrain = 'forest';
-      else if (rand < 0.18) terrain = 'mountain'; // Hills
-      row.push({ x, y, terrain });
-    }
-    map.push(row);
+      return y === 0 ? 'mountain' : rand < 0.1 ? 'forest' : rand < 0.18 ? 'mountain' : 'grass';
+    }));
   }
 
   // Generate continuous river
-  let riverX = Math.floor(random() * (MAP_SIZE - 4)) + 2;
-  for (let y = 0; y < MAP_SIZE; y++) {
-    map[y][riverX].terrain = 'river';
+  let riverX = below(MAP_SIZE - 4) + 2;
+  for (const row of north) {
+    row[riverX] = 'river';
     const move = random();
     if (move < 0.2 && riverX > 1) riverX--;
     else if (move > 0.8 && riverX < MAP_SIZE - 2) riverX++;
-    if (random() > 0.5 && riverX < MAP_SIZE - 1) {
-      map[y][riverX + 1].terrain = 'river';
+    if (random() > 0.5 && riverX < MAP_SIZE - 1) row[riverX + 1] = 'river';
+  }
+
+  // Generate building clusters (villages), two in each half
+  for (let i = 0; i < 2; i++) {
+    const startX = below(MAP_SIZE - 4) + 2;
+    const startY = below(MIDDLE_ROW - 3) + 2;
+    for (const y of [startY, startY + 1]) {
+      for (const x of [startX, startX + 1]) if (north[y][x] !== 'river') north[y][x] = 'buildings';
     }
   }
 
-  // Generate continuous road
-  let roadY = Math.floor(random() * (MAP_SIZE - 4)) + 2;
-  for (let x = 0; x < MAP_SIZE; x++) {
-    map[roadY][x].terrain = 'road';
-    const move = random();
-    if (move < 0.1 && roadY > 1) roadY--;
-    else if (move > 0.9 && roadY < MAP_SIZE - 2) roadY++;
+  const isBridge = north[MIDDLE_ROW].map(terrain => terrain === 'river');
+  north[MIDDLE_ROW] = north[MIDDLE_ROW].map((_, x) => (x === MAP_SIZE / 2 ? 'capture_point' : 'road'));
+
+  // One supply node on the road, but not on a bridge, and one in each half, all within 4 tiles of the center
+  for (const rows of [[MIDDLE_ROW], [6, 7, 8, 9]]) {
+    const free = rows.flatMap(y => [6, 7, 8, 9, 10, 11, 12, 13, 14].map(x => ({ x, y })))
+      .filter(({ x, y }) => (y === MIDDLE_ROW ? north[y][x] === 'road' && !isBridge[x] : north[y][x] === 'grass' || north[y][x] === 'forest'));
+    const { x, y } = free[below(free.length)];
+    north[y][x] = 'supply_node';
   }
 
-  // Generate building clusters (villages)
-  for (let i = 0; i < 4; i++) {
-    const startX = Math.floor(random() * (MAP_SIZE - 4)) + 2;
-    const startY = Math.floor(random() * (MAP_SIZE - 4)) + 2;
-    for (let dy = 0; dy < 2; dy++) {
-      for (let dx = 0; dx < 2; dx++) {
-        if (map[startY + dy][startX + dx].terrain !== 'river') {
-          map[startY + dy][startX + dx].terrain = 'buildings';
-        }
-      }
-    }
-  }
-
-  // Generate Capture Point (center)
-  const centerX = Math.floor(MAP_SIZE / 2);
-  const centerY = Math.floor(MAP_SIZE / 2);
-  map[centerY][centerX].terrain = 'capture_point';
-  map[centerY][centerX].owner = 0;
-
-  // Generate Supply Nodes (max 3) - around the center
-  let nodesPlaced = 0;
-  const radius = 4;
-  while (nodesPlaced < 3) {
-    const x = Math.floor(random() * (radius * 2 + 1)) + (centerX - radius);
-    const y = Math.floor(random() * (radius * 2 + 1)) + (centerY - radius);
-    
-    // Ensure it's within map bounds and not the capture point
-    if (x >= 0 && x < MAP_SIZE && y >= 0 && y < MAP_SIZE && (x !== centerX || y !== centerY)) {
-      const tile = map[y][x];
-      if (tile.terrain === 'grass' || tile.terrain === 'forest' || tile.terrain === 'road') {
-        tile.terrain = 'supply_node';
-        tile.owner = 0; // Neutral
-        nodesPlaced++;
-      }
-    }
-  }
-
-  return map;
+  const south = north.slice(1, MIDDLE_ROW).reverse();
+  return [...north, ...south].map((row, y) => row.map((terrain, x) =>
+    (terrain === 'supply_node' || terrain === 'capture_point' ? { x, y, terrain, owner: 0 } : { x, y, terrain })));
 };
 
 export const findPath = (

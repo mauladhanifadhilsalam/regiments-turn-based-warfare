@@ -45,7 +45,7 @@ describe('mv', () => {
     const s = openField([unit('h', 'hussars', 1, 10, 12), unit('z', 'cannon', 2, 0, 0)], { '10:11': 'supply_node' });
     expect(ok(s, 'mv h 10:11').map[11][10].owner).toBe(1);
     expect(ok(s, 'mv h 10:10')).toMatchObject({ capturePointOwner: 1, capturePointTurns: 0 });
-    expect(ok(openField([unit('h', 'hussars', 1, 10, 2), unit('z', 'cannon', 2, 0, 0)]), 'mv h 10:0').winner).toBe(1);
+    expect(ok(openField([unit('h', 'hussars', 1, 10, 3), unit('z', 'cannon', 2, 0, 0)]), 'mv h 10:1').winner).toBe(1);
   });
 });
 

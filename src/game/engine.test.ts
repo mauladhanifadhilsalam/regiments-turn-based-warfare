@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSkirmish } from './battle';
 import {
-  calculateDamage, findPath, generateMap, getTerrainDefenseBonus,
+  calculateDamage, findPath, generateMap, getTerrainDefenseBonus, MIDDLE_ROW,
   getTerrainMpCost, getZoCStatus, isTargetInFiringLine,
 } from './engine';
 import { randomStream } from './rng';
@@ -117,5 +117,19 @@ describe('starting position', () => {
     expect(new Set(s.regiments.map(r => `${r.x}:${r.y}`)).size).toBe(26);
     expect([count('command_center'), count('capture_point'), count('supply_node')]).toEqual([2, 1, 3]);
     expect(generateMap(random)).toHaveLength(20);
+  });
+
+  it('gives both sides the same ground and the same army, mirrored around the middle row', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const { map, regiments, terms } = createSkirmish(seed);
+      for (let y = 1; y < MIDDLE_ROW; y++) {
+        expect(map[y].map(t => t.terrain)).toEqual(map[2 * MIDDLE_ROW - y].map(t => t.terrain));
+      }
+      expect(terms.objectives.map(o => o.y)).toEqual([MIDDLE_ROW]);
+      const army = (owner: number) => regiments.filter(r => r.owner === owner);
+      expect(army(1).map(r => [r.type, r.x, 2 * MIDDLE_ROW - r.y])).toEqual(army(2).map(r => [r.type, r.x, r.y]));
+      // One road from west to east, which is all the 3D view can draw.
+      for (let x = 0; x < 20; x++) expect(map.filter(row => row[x].terrain === 'road').length).toBeLessThanOrEqual(1);
+    }
   });
 });

@@ -35,7 +35,7 @@ describe('ways to win', () => {
     expect(waysToWin(start('skirmish'), 1)).toEqual([
       'Own the Strategic Point (10:10) at the end of 5 of your turns in a row.',
       'Destroy every enemy regiment.',
-      'Move any unit onto the enemy Command Center (10:0).',
+      'Move any unit onto the enemy Command Center (10:1).',
     ]);
     expect(waysToWin(start('village'), 1)[0]).toBe('Own the Church (10:7) at the end of 3 of your turns in a row, or when turn 10 ends.');
     expect(waysToWin(start('village'), 2)[0]).toBe('Still own the Church (10:7) when turn 10 ends.');

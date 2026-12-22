@@ -5,7 +5,7 @@ This game specifically made to be playable by Large-Language Model, my purpose i
 
 # How to Play
 Pick a battle in the menu:
-- **Skirmish**: a random map, equal armies, and reinforcements for supply.
+- **Skirmish**: a random map that is the same for both sides, equal armies, and reinforcements for supply.
 - **The Two Farms**: a meeting engagement. Two equal armies arrive piece by piece.
 - **The Village**: the British storm a village that the French have fortified.
 - **The Rearguard**: a small British force has to deny the French a bridge for 8 turns.

@@ -10,7 +10,7 @@ The unit, terrain and supply tables below are checked against the game code by `
 Pick a battle in the menu. The **Briefing** says exactly how each side can win it, and you can open it again at any time. The rules for units, terrain and combat are the same in every battle.
 
 ### Skirmish
-Equal armies on a random map. You win as soon as you do **one** of the following:
+Equal armies on a random map. The southern half mirrors the northern half, so both sides fight over the same ground. You win as soon as you do **one** of the following:
 1.  **Decapitation Strike**: Capture the enemy **Command Center (CC)** by moving any unit onto it.
 2.  **Strategic Dominance**: Own the **Strategic Point** (10:10) at the end of **5 of your own turns** in a row.
 3.  **Annihilation**: Destroy every enemy regiment. If both armies fall in the same exchange, the attacker wins.
@@ -47,7 +47,7 @@ Both sides start with 100 supply. You are paid at the start of your turn (Player
 | Your Command Center | 50 |
 | Each supply node you own | 25 |
 
-*   **Supply Nodes**: There are 3, placed at random within 4 tiles of the center. Move a unit onto one to capture it. Like an objective, it needs no garrison.
+*   **Supply Nodes**: There are 3 within 4 tiles of the center: one on the road and one in each half. Move a unit onto one to capture it. Like an objective, it needs no garrison.
 *   **Reinforcements**: A new unit appears on a free tile next to your Command Center, diagonals included, but never on a river or a hill. It cannot move or attack on the turn it arrives.
 
 ---

@@ -8,7 +8,7 @@ export type { Scenario } from './build';
 
 const skirmish: Scenario = {
   terms: SKIRMISH_TERMS,
-  summary: 'A random map, equal armies and reinforcements for supply.',
+  summary: 'A random map, the same for both sides, and reinforcements for supply.',
   setup: skirmishSetup,
 };
 
