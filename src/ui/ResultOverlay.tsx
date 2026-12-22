@@ -4,11 +4,13 @@ import { BattleResult } from '../game/battle';
 import { MatchSettings, onlyHuman, SIDES } from '../game/match';
 import { percent } from './theme';
 
-export const ResultOverlay = ({ result, match, onAgain, onMenu }: {
+export const ResultOverlay = ({ result, match, onAgain, onMenu, onWatch }: {
   result: BattleResult;
   match: MatchSettings;
   onAgain: () => void;
   onMenu: () => void;
+  /** Shows the battle move by move. Only for a battle that was auto-resolved. */
+  onWatch?: () => void;
 }) => {
   const me = onlyHuman(match);
   const heading = result.winner === 'draw' ? 'Draw' : me === null || me === result.winner ? 'Victory' : 'Defeat';
@@ -22,7 +24,8 @@ export const ResultOverlay = ({ result, match, onAgain, onMenu }: {
       <div className="m-auto p-6 text-center max-w-xl w-full">
         <h2 className="text-6xl font-bold uppercase italic font-serif">{heading}</h2>
         {result.winner !== 'draw' && <p className="text-xl mt-2 uppercase tracking-widest">{result.armies[result.winner].name} won</p>}
-        <p className="mt-4 mb-8 text-base">{result.reason}</p>
+        <p className="mt-4 text-base">{result.reason}</p>
+        <p className="mb-8 text-xs opacity-60">{onWatch && 'Fought out by two computer generals.'}</p>
         <table className="w-full text-sm mb-8">
           <thead>
             <tr className="text-xs opacity-60 border-b border-[#E4E3E0]/30">
@@ -48,6 +51,7 @@ export const ResultOverlay = ({ result, match, onAgain, onMenu }: {
           </tbody>
         </table>
         <div className="flex flex-wrap justify-center gap-4">
+          {onWatch && <button onClick={onWatch} className={button}>Watch It</button>}
           <button onClick={onAgain} className={button}>Fight Again</button>
           <button onClick={onMenu} className={button}>Choose a Battle</button>
         </div>

@@ -43,7 +43,7 @@ import { twMerge } from 'tailwind-merge';
 import { GoogleGenAI } from "@google/genai";
 import { Client } from "langsmith";
 import { Tile, GameState, UnitType, GameAnimation, Side } from './game/types';
-import { defaultMatch, MatchSettings, onlyHuman, viewRotation, withControllers } from './game/match';
+import { CONTROLLER_NAMES, defaultMatch, MatchSettings, onlyHuman, SIDES, viewRotation, withControllers } from './game/match';
 import { MatchSettingsDialog } from './ui/MatchSettingsDialog';
 import { MainMenu } from './ui/MainMenu';
 import { BriefingDialog } from './ui/BriefingDialog';
@@ -53,6 +53,8 @@ import { ResultOverlay } from './ui/ResultOverlay';
 import { WithdrawButton } from './ui/WithdrawButton';
 import { sideText } from './ui/theme';
 import { applyCommands } from './game/commands';
+import { botTurn } from './game/bot';
+import { autoResolve } from './game/resolve';
 import { computeReach, costTo } from './game/reach';
 import { buildPrompt, MAX_ITERATIONS } from './ai/prompt';
 import { createBattle, getResult, objectiveAt } from './game/battle';
@@ -61,6 +63,9 @@ import { getTerrainMpCost, isTargetInFiringLine, getZoCStatus, getTerrainDefense
 
 // The 3D battlefield (three.js) is code-split so the 2D view stays light.
 const BattlefieldView = lazy(() => import('./three/BattlefieldView'));
+
+/** Time between two orders of the bot, so that people can follow what it does. */
+const BOT_PACE = 500;
 
 /** Thrown inside an AI turn that is no longer wanted. */
 class CalledOff extends Error {}
@@ -229,6 +234,11 @@ export default function App() {
   const [aiInstructions, setAiInstructions] = useState<string>('');
   const [match, setMatch] = useState<MatchSettings>(defaultMatch);
   const [inBattle, setInBattle] = useState(false);
+  /** Where the battle stood when it was auto-resolved, to show it again from there. */
+  const [resolvedFrom, setResolvedFrom] = useState<GameState | null>(null);
+  /** Counts how often that has been shown, or 0 while it is not. Two bots then stand in for whoever commands. */
+  const [watching, setWatching] = useState(0);
+  const commanders = useMemo(() => (watching ? withControllers(match, 'bot', 'bot') : match), [watching, match]);
   /** Settings being edited in the dialog, or null while it is closed. */
   const [editing, setEditing] = useState<MatchSettings | null>(null);
   /** 'before' the battle, which waits for it to be read, or opened again 'during' the battle. */
@@ -248,11 +258,11 @@ export default function App() {
   const [aiAttempt, setAiAttempt] = useState(0);
 
   const mover: Side = gameState.currentPlayer === 1 ? 1 : 2;
-  const aiToMove = match[mover].controller === 'llm';
+  const aiToMove = commanders[mover].controller !== 'human';
   const humanToMove = !aiToMove && !gameState.winner;
   const { terms } = gameState;
   /** Whose supply and reserves to show: the only human's, or else those of whoever is moving. */
-  const ours = onlyHuman(match) ?? mover;
+  const ours = onlyHuman(commanders) ?? mover;
   const result = getResult(gameState);
 
   useEffect(() => {
@@ -270,7 +280,7 @@ export default function App() {
       .catch(err => console.error("Failed to load AI instructions", err));
   }, []);
 
-  const rotationForMatch = viewRotation(match, terms, gameState.currentPlayer);
+  const rotationForMatch = viewRotation(commanders, terms, gameState.currentPlayer);
   useEffect(() => {
     if (inBattle) setMapRotation(rotationForMatch);
   }, [inBattle, rotationForMatch]);
@@ -373,6 +383,29 @@ export default function App() {
 
     setGameState(prev => ({ ...prev, selectedUnitId: unitAtTile ? unitAtTile.id : null }));
   };
+
+  /** The bot gives its orders one by one, with a pause after each. */
+  const runBotTurn = useCallback(async () => {
+    const run = ++aiRunRef.current;
+    setIsAiThinking(true);
+    let battle = gameState;
+    const turn = botTurn(battle);
+    for (let step = turn.next(); step.done !== true; step = turn.next(battle)) {
+      const { newState } = applyCommands(battle, step.value);
+      battle = newState;
+      const turnOver = newState.winner !== null || newState.currentPlayer !== mover;
+      // Leave alone what the player has selected, and animations that are still playing.
+      setGameState(prev => ({
+        ...newState,
+        selectedUnitId: turnOver ? null : prev.selectedUnitId,
+        animations: [...prev.animations, ...newState.animations],
+      }));
+      if (turnOver) break;
+      await new Promise(resolve => setTimeout(resolve, BOT_PACE));
+      if (run !== aiRunRef.current) return;
+    }
+    setIsAiThinking(false);
+  }, [gameState, mover]);
 
   const runAiTurn = useCallback(async () => {
     const config = match[mover].ai;
@@ -624,11 +657,12 @@ export default function App() {
       // Small delay before AI starts its turn
       const timer = setTimeout(() => {
         aiTurnRef.current = { turn: gameState.turn, player: gameState.currentPlayer };
-        runAiTurn();
+        if (commanders[mover].controller === 'bot') runBotTurn();
+        else runAiTurn();
       }, 1000);
       return () => clearTimeout(timer);
     }
-  }, [inBattle, briefing, aiToMove, gameState.currentPlayer, gameState.winner, gameState.turn, isAiThinking, runAiTurn, aiAttempt]);
+  }, [inBattle, briefing, aiToMove, gameState.currentPlayer, gameState.winner, gameState.turn, isAiThinking, runAiTurn, runBotTurn, commanders, mover, aiAttempt]);
 
   /** Drops an AI turn in progress. If it is still an AI's turn afterwards, it starts afresh. */
   const callOffAi = () => {
@@ -649,8 +683,28 @@ export default function App() {
     setMapRotation(viewRotation(settings, battle.terms, battle.currentPlayer));
     setMatch(settings);
     setEditing(null);
+    setResolvedFrom(null);
+    setWatching(0);
     setBriefing('before');
     setInBattle(true);
+  };
+
+  /** Lets two bots fight the battle to its end, from where it stands. */
+  const resolveBattle = () => {
+    callOffAi();
+    setResolvedFrom(gameState);
+    setGameState({ ...autoResolve(gameState), animations: [], selectedUnitId: null });
+    setWatching(0);
+    setBriefing(null);
+  };
+
+  /** Goes back to where the battle was auto-resolved and shows it move by move. It ends the same way. */
+  const watchBattle = () => {
+    if (!resolvedFrom) return;
+    callOffAi();
+    animationsSeen.current.clear();
+    setGameState({ ...resolvedFrom, animations: [], selectedUnitId: null });
+    setWatching(n => n + 1);
   };
 
   /** Changes who commands during a battle. */
@@ -658,6 +712,9 @@ export default function App() {
     callOffAi();
     setMatch(settings);
     setEditing(null);
+    // Whoever takes over now decides how the battle ends.
+    if (!gameState.winner) setResolvedFrom(null);
+    setWatching(0);
   };
 
   const leaveBattle = () => {
@@ -720,7 +777,7 @@ export default function App() {
               className="flex items-center gap-2 px-3 py-1 bg-[#141414] text-[#E4E3E0] text-[10px] font-bold uppercase tracking-widest animate-pulse"
             >
               <Cpu size={12} className="animate-spin" /> 
-              AI Player {gameState.currentPlayer} is processing...
+              {commanders[mover].controller === 'bot' ? `${CONTROLLER_NAMES.bot} is moving...` : `AI Player ${gameState.currentPlayer} is processing...`}
             </motion.div>
           )}
           <div className="flex border border-[#141414]" role="group" aria-label="Battlefield view">
@@ -760,7 +817,7 @@ export default function App() {
               <Terminal size={14} /> {isRightSidebarOpen ? 'Hide HUD' : 'Show HUD'}
             </button>
             <button 
-              onClick={() => setEditing(match)}
+              onClick={() => setEditing(commanders)}
               className="p-2 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] transition-colors flex items-center gap-2 text-[10px] uppercase font-bold tracking-tighter"
               title="Who commands each side"
             >
@@ -1037,10 +1094,10 @@ export default function App() {
               </div>
             }>
               <BattlefieldView
-                key={gameState.seed}
+                key={`${gameState.seed}:${watching}`}
                 gameState={gameState}
                 mapRotation={mapRotation}
-                aiMode={match[1].controller === 'llm' || match[2].controller === 'llm'}
+                aiMode={SIDES.some(s => commanders[s].controller !== 'human')}
                 canCommand={canCommand}
                 onTileClick={(x, y) => handleTileClick(x, y, true)}
                 onTileHover={setHoveredTile}
@@ -1212,7 +1269,7 @@ export default function App() {
           )}
 
           {result && (
-            <ResultOverlay result={result} match={match} onAgain={() => startBattle(match)} onMenu={leaveBattle} />
+            <ResultOverlay result={result} match={match} onAgain={() => startBattle(match)} onMenu={leaveBattle} onWatch={resolvedFrom ? watchBattle : undefined} />
           )}
         </section>
 
@@ -1322,7 +1379,7 @@ export default function App() {
                             <motion.div animate={{ opacity: [0.3, 1, 0.3] }} transition={{ repeat: Infinity, duration: 1, delay: 0.2 }} className="w-1 h-1 bg-white rounded-full" />
                             <motion.div animate={{ opacity: [0.3, 1, 0.3] }} transition={{ repeat: Infinity, duration: 1, delay: 0.4 }} className="w-1 h-1 bg-white rounded-full" />
                           </div>
-                          <span className="ml-2 text-[8px] font-mono text-white uppercase tracking-widest">AI Thinking</span>
+                          <span className="ml-2 text-[8px] font-mono text-white uppercase tracking-widest">{commanders[mover].controller === 'bot' ? 'Computer moving' : 'AI Thinking'}</span>
                         </div>
                       )}
                       <textarea 
@@ -1375,9 +1432,10 @@ export default function App() {
       {briefing && (
         <BriefingDialog
           state={gameState}
-          match={match}
+          match={commanders}
           closeLabel={briefing === 'before' ? 'Begin' : 'Back to the battle'}
           onClose={() => setBriefing(null)}
+          onResolve={gameState.winner ? undefined : resolveBattle}
         />
       )}
     </div>

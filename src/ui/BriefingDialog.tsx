@@ -2,16 +2,19 @@ import React from 'react';
 import { motion } from 'motion/react';
 import { menBrought } from '../game/battle';
 import { breakWarning, waysToWin } from '../game/describe';
-import { MatchSettings, SIDES } from '../game/match';
+import { CONTROLLER_NAMES, MatchSettings, SIDES } from '../game/match';
 import { GameState } from '../game/types';
+import { OddsPanel } from './OddsPanel';
 import { sideText } from './theme';
 
 /** Why the battle is fought and how each side wins it. The AI generals are told the same. */
-export const BriefingDialog = ({ state, match, closeLabel, onClose }: {
+export const BriefingDialog = ({ state, match, closeLabel, onClose, onResolve }: {
   state: GameState;
   match: MatchSettings;
   closeLabel: string;
   onClose: () => void;
+  /** Lets two computer generals fight the battle to its end. Left out once it is over. */
+  onResolve?: () => void;
 }) => {
   const { terms } = state;
   return (
@@ -37,7 +40,7 @@ export const BriefingDialog = ({ state, match, closeLabel, onClose }: {
               <section key={side} className="p-4 border border-[#141414]/30 bg-white/60 text-xs leading-relaxed space-y-3">
                 <div className="flex justify-between items-baseline gap-2">
                   <h3 className={`text-lg font-bold uppercase ${sideText(side)}`}>{name}</h3>
-                  <span className="font-mono text-[10px] uppercase opacity-60">{match[side].controller === 'human' ? 'Human' : 'AI general'}</span>
+                  <span className="font-mono text-[10px] uppercase opacity-60">{CONTROLLER_NAMES[match[side].controller]}</span>
                 </div>
                 <p>{task}</p>
                 <div>
@@ -49,20 +52,33 @@ export const BriefingDialog = ({ state, match, closeLabel, onClose }: {
                 <p className="opacity-70">{breakWarning(state, side)}</p>
                 <p className="font-mono text-[10px] opacity-60">
                   {regiments} regiments, {menBrought(state, side).toLocaleString('en')} men
-                  {state.reserves[side].length > 0 && `, of which ${state.reserves[side].length} regiments still to arrive`}
+                  {state.reserves[side].length > 0 && `, with ${state.reserves[side].length} regiment${state.reserves[side].length > 1 ? 's' : ''} still to arrive`}
                 </p>
               </section>
             );
           })}
         </div>
 
-        <button
-          autoFocus
-          onClick={onClose}
-          className="bg-[#141414] text-[#E4E3E0] p-4 uppercase font-bold tracking-widest hover:bg-[#2a2a2a] transition-colors"
-        >
-          {closeLabel}
-        </button>
+        {onResolve && <OddsPanel state={state} />}
+
+        <div className="flex flex-wrap gap-3">
+          <button
+            autoFocus
+            onClick={onClose}
+            className="flex-1 bg-[#141414] text-[#E4E3E0] p-4 uppercase font-bold tracking-widest hover:bg-[#2a2a2a] transition-colors"
+          >
+            {closeLabel}
+          </button>
+          {onResolve && (
+            <button
+              onClick={onResolve}
+              title="Two computer generals fight it to the end, by the same rules, and you see the result"
+              className="border border-[#141414] px-6 py-4 uppercase font-bold tracking-widest hover:bg-[#141414] hover:text-[#E4E3E0] transition-colors"
+            >
+              Auto-Resolve
+            </button>
+          )}
+        </div>
       </motion.div>
     </div>
   );

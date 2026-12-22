@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { X } from 'lucide-react';
-import { AiConfig, Controller, MatchSettings, SIDES, sidesMissingKey } from '../game/match';
+import { AiConfig, Controller, CONTROLLER_NAMES, MatchSettings, SIDES, sidesMissingKey } from '../game/match';
 import { BattleTerms, Side } from '../game/types';
 import { sideText } from './theme';
 
@@ -44,14 +44,14 @@ export const MatchSettingsDialog = ({ match, terms, submitLabel, onSubmit, onClo
                   {terms.armies[side].name !== `Player ${side}` && <span className={`block ${sideText(side)}`}>{terms.armies[side].name}</span>}
                 </h3>
                 <div className="flex border border-[#141414]" role="group" aria-label={`Player ${side} is commanded by`}>
-                  {(['human', 'llm'] as const).map(controller => (
+                  {(['human', 'bot', 'llm'] as const).map(controller => (
                     <button
                       key={controller}
                       onClick={() => setController(side, controller)}
                       aria-pressed={draft[side].controller === controller}
-                      className={`px-3 py-1 text-[10px] uppercase font-bold transition-colors ${draft[side].controller === controller ? 'bg-[#141414] text-[#E4E3E0]' : 'hover:bg-[#141414]/10'}`}
+                      className={`px-2 py-1 text-[10px] uppercase font-bold transition-colors ${draft[side].controller === controller ? 'bg-[#141414] text-[#E4E3E0]' : 'hover:bg-[#141414]/10'}`}
                     >
-                      {controller === 'human' ? 'Human' : 'AI'}
+                      {controller === 'llm' ? 'AI' : CONTROLLER_NAMES[controller]}
                     </button>
                   ))}
                 </div>
@@ -61,8 +61,10 @@ export const MatchSettingsDialog = ({ match, terms, submitLabel, onSubmit, onClo
                 <p className="text-xs">{terms.attacker === side ? 'Attacks' : 'Defends'} in this battle.</p>
               )}
 
-              {draft[side].controller === 'human' ? (
-                <p className="text-[10px] uppercase font-mono opacity-50 leading-relaxed">Commanded by hand, with the mouse or the command line.</p>
+              {draft[side].controller !== 'llm' ? (
+                <p className="text-[10px] uppercase font-mono opacity-50 leading-relaxed">
+                  {draft[side].controller === 'human' ? 'Commanded by hand, with the mouse or the command line.' : 'Commanded by the built-in general. Needs no API key.'}
+                </p>
               ) : (
               <>
               <div className="space-y-1">

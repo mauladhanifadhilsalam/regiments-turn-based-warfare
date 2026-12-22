@@ -1,12 +1,13 @@
 import React from 'react';
-import { Sword, Terminal, Users } from 'lucide-react';
+import { Cpu, Sword, Terminal, Users } from 'lucide-react';
 import { Controller } from '../game/match';
 import { Scenario, SCENARIOS } from '../scenarios';
 
 const MODES: { title: string; text: string; icon: typeof Users; controllers: [Controller, Controller] }[] = [
   { title: 'Two Players', text: 'Take turns at the same screen', icon: Users, controllers: ['human', 'human'] },
-  { title: 'Player vs AI', text: 'Face an AI general', icon: Sword, controllers: ['human', 'llm'] },
-  { title: 'AI vs AI', text: 'Watch AI generals battle', icon: Terminal, controllers: ['llm', 'llm'] },
+  { title: 'Player vs Computer', text: 'No API key needed', icon: Cpu, controllers: ['human', 'bot'] },
+  { title: 'Player vs AI', text: 'Face an LLM general', icon: Sword, controllers: ['human', 'llm'] },
+  { title: 'AI vs AI', text: 'Watch LLM generals battle', icon: Terminal, controllers: ['llm', 'llm'] },
 ];
 
 /** Picks a battle, then who fights it. */
@@ -47,7 +48,7 @@ export const MainMenu = ({ scenario, onPick, onPlay }: {
 
       <section>
         <h2 className="text-[11px] uppercase tracking-widest opacity-60 font-serif italic mb-3">2. Choose who fights it</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {MODES.map(({ title, text, icon: Icon, controllers }) => (
             <button
               key={title}
@@ -64,7 +65,7 @@ export const MainMenu = ({ scenario, onPick, onPlay }: {
         </div>
       </section>
 
-      <p className="border-t border-[#141414]/10 pt-6 text-center text-[10px] uppercase font-mono opacity-50">AI generals need your own API key</p>
+      <p className="border-t border-[#141414]/10 pt-6 text-center text-[10px] uppercase font-mono opacity-50">AI generals need your own API key. The computer does not.</p>
     </div>
   </div>
 );
