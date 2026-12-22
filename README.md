@@ -12,10 +12,13 @@ Pick a battle in the menu:
 
 Then pick who fights it:
 - **Two Players**: take turns at the same screen.
+- **Player vs Computer**: you against the built-in general. It needs no API key.
 - **Player vs AI**: you against an LLM general.
 - **AI vs AI**: watch two LLM generals fight.
 
-AI generals need your own Gemini API key. It is kept in memory only: it is not saved, and it is not part of the battle state or the logs. **Players** in the header can hand either side to a human or an AI in the middle of a battle.
+AI generals need your own Gemini API key. It is kept in memory only: it is not saved, and it is not part of the battle state or the logs. **Players** in the header can hand either side to a human, the computer or an AI in the middle of a battle.
+
+The briefing shows the odds: how the battle would go between two computer generals. **Auto-Resolve** lets them fight it to the end from where it stands, by the normal rules, and **Watch It** then shows that same battle move by move. Open **Briefing** during a battle to do this halfway.
 
 The rules are in [RULES.md](RULES.md) and the commands in [commands.md](commands.md). What the AI generals are told is in [public/llm_instruction.md](public/llm_instruction.md). The plan for the campaign is in [docs/CAMPAIGN_PLAN.md](docs/CAMPAIGN_PLAN.md).
 
@@ -25,11 +28,12 @@ npm install
 npm run dev     # http://localhost:3000
 npm test        # rules, replay and documentation tests
 npm run lint    # type check
+npm run balance # lets the bot play every battle 1200 times, writes docs/BALANCE.md
 ```
 
-The rules live in `src/game/`, without any React, clock or unseeded randomness. The mouse, the command line and the AI generals all go through `applyCommands` in `src/game/commands.ts`. Every battle is made from a seed, so the same seed and the same orders always give the same battle.
+The rules live in `src/game/`, without any React, clock or unseeded randomness. The mouse, the command line, the computer and the AI generals all go through `applyCommands` in `src/game/commands.ts`. Every battle is made from a seed, so the same seed and the same orders always give the same battle.
 
-A scenario is one file in `src/scenarios/`: a map drawn as text, two armies and the terms of the battle. Add it to the list in `src/scenarios/index.ts` and it appears in the menu. The briefing for people and for the AI generals is written from those terms (`src/game/describe.ts`), and `scenarios.test.ts` checks that the map and the armies are playable.
+A scenario is one file in `src/scenarios/`: a map drawn as text, two armies and the terms of the battle. Add it to the list in `src/scenarios/index.ts` and it appears in the menu. The briefing for people and for the AI generals is written from those terms (`src/game/describe.ts`), and `scenarios.test.ts` checks that the map and the armies are playable. Then run `npm run balance`: one regiment more or less can decide a battle before it starts. The last results are in [docs/BALANCE.md](docs/BALANCE.md).
 
 # 3D Battlefield
 The battle now plays out on a fully 3D field (toggle **3D / 2D** in the header; 3D is the default). It is a view over the exact same engine: rules, the CLI and the AI generals are unchanged, and everything is generated procedurally in code with no model, texture or audio files.

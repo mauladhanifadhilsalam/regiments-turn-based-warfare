@@ -1,6 +1,6 @@
 # Campaign and scenario plan
 
-Status: direction decided (WARNO-style operation). **Phases 0 and 1 are done**: the game has three scenarios. Phase 2 (a bot and auto-resolve) is next.
+Status: direction decided (WARNO-style operation). **Phases 0 to 2 are done**: the game has three scenarios, a computer opponent and auto-resolve. Phase 3 (the operation) is next.
 
 ## 1. Direction
 
@@ -19,7 +19,7 @@ I ran the rules headlessly and checked the running app. These findings drive the
 
 ### 2.1 "Player vs AI" was not a real mode (*fixed*)
 
-The menu offered *Manual Play* (one person moves both sides) and *AI Gameplay* (the LLM plays both sides). You could play against the AI only by accident: leave one side's API key blank, and the game logged an error and then let you move that side by hand. Each side now has its own setting, human or LLM. The bot joins them in phase 2.
+The menu offered *Manual Play* (one person moves both sides) and *AI Gameplay* (the LLM plays both sides). You could play against the AI only by accident: leave one side's API key blank, and the game logged an error and then let you move that side by hand. Each side now has its own setting: human, computer or LLM.
 
 ### 2.2 The rules existed twice, and they disagreed (*fixed*)
 
@@ -55,6 +55,8 @@ The point also needs no garrison. A regiment that touches it once and leaves sti
 *Limits of this evidence:* the bot is simple and aggressive. These numbers replace a first set measured on the old rules (88% as shipped, 15% mirrored). The bot also changed a little, because it now has to keep 1 MP back to fire, so the difference between the two sets is not purely the rules. Humans and LLMs will get different numbers. The mirror row shows the bias comes from the setup and not from the bot, but treat the exact percentages as rough.
 
 **Measured again in phase 1 with a better bot** (300 battles per row): Player 1 wins 67% of skirmishes, and 51% if Player 2 moves first. The bias is real but much smaller than 95%. Skirmish still ships with it, so swap sides when you compare LLMs.
+
+**Phase 2 found a bigger problem: the random maps.** With the bot now in the game, Player 1 wins 60% of 1,200 skirmishes and Player 2 37% ([BALANCE.md](BALANCE.md)). But that average hides the maps. On 14 of 32 random maps, one side won at least 90% of 20 battles, on some of them all 20. The river, the hills and the supply nodes decide those before anyone moves. So one skirmish between two LLMs says little about which is better. Play each seed twice with the sides swapped, or use the Two Farms.
 
 ### 2.4 Losses are too heavy for persistent armies
 
@@ -97,6 +99,8 @@ For scale, a line volley does about 158 damage in the open, 50 to an entrenched 
 
 So 45% helps the attacker much less than the table above suggests, and in the Village not at all. The large effect came mostly from a clumsy bot that ran into entrenched lines. **The break point and the size of each force matter far more than the entrenchment value.** 45% is still a fair choice, but it is not what makes attacking possible.
 
+**Why the Village does not care, found in phase 2:** line infantry dug in inside buildings reaches the cap of 95% defence at both values (12% own + 40% buildings + 45% = 97%). It loses one man where the same infantry in the open loses about eighteen. The cap is what makes that village so hard to take.
+
 Skill also matters far more than these percentages. The stronger bot beat the crude one in all 200 battles of the Two Farms, 100 on each side.
 
 ### 2.6 Free reinforcements would break the campaign
@@ -107,7 +111,7 @@ Base supply buys a new 1,000-man regiment every two turns, from nothing. In a ca
 
 Rough estimate, assuming 3 iterations per turn and 4 characters per token: 180,000 to 270,000 input tokens per battle, plus 3 to 5 minutes of fixed delays before any model latency. An operation with 16 battles would be 3 to 4 million tokens. The break point in 2.5 should cut this by about a third or more, which is still too much, so auto-resolve is required.
 
-The good news: a headless bot battle takes about **10 ms**.
+The good news: a headless bot battle takes about **10 ms** with the crude bot. The real bot from phase 2 thinks harder and needs 25 to 40 ms for a scenario and about 250 ms for a skirmish.
 
 ### 2.8 The LLM is playing partly blind (*fixed*)
 
@@ -200,9 +204,9 @@ Left out of version 1 on purpose: economy, buildings, diplomacy, more than two s
 
 ### 3.4 Auto-resolve
 
-Run the real battle rules with two bots, not a separate formula. A formula is a second rulebook that will drift from the first, which is the problem in 2.2 again. At about 10 ms each, the game can run 100 battles in a second to show the odds before you commit, then play one more for the actual result.
+Run the real battle rules with two bots, not a separate formula. A formula is a second rulebook that will drift from the first, which is the problem in 2.2 again. At 25 to 40 ms each, spread over a few background workers, the game shows the odds of 100 battles in about 3 seconds before you commit (10 seconds for a skirmish, both on a machine with 4 cores), then play one more for the actual result.
 
-The same bot also provides a free opponent that needs no API key, which the game lacks today.
+The same bot is also the free opponent that needs no API key (done).
 
 ### 3.5 LLM generals on the campaign map
 
@@ -289,7 +293,8 @@ src/game/       rules only: no React, no Date.now, no Math.random
   describe.ts   ways to win and terrain in words, for people and LLMs (done)
   rng.ts        seeded random numbers (done)
   match.ts      who commands each side, and API keys (done)
-  bot.ts        rule-based player, also used for auto-resolve
+  bot.ts        rule-based player (done)
+  resolve.ts    auto-resolve and odds (done)
 src/scenarios/  one file per scenario (done)
 src/campaign/   types, rules, commands, supply; hundredDays.ts
 src/ai/         generated briefings (done); LLM runner shared by battle and campaign
@@ -305,7 +310,7 @@ Sizes are relative. Each phase ends with something you can check.
 | :--- | :--- | :---: | :--- |
 | **0. Foundations** (done) | One rules path for mouse, CLI and LLM. Seeded randomness. Human / LLM setting per side. API keys out of `GameState`. Add tests. Fix 2.2 and make the docs match the code. | M | Every row in 2.2 has a test. The same seed and orders give the same battle. Skirmish looks and plays as before, apart from the fixes. |
 | **1. Scenarios** (done) | `BattleSetup` / `BattleResult`, objectives, turn limits, the 40% break point, `withdraw`, scenario menu, generated LLM briefings that include terrain and hide the enemy's monologue. Settle entrenchment (2.5) and the box formation (section 6). Three scenarios: a meeting engagement, a village defence, a rearguard action. | M | All three can be played by a human or an LLM on either side. |
-| **2. Bot and auto-resolve** | A competent bot, headless runner, odds preview, balance report. | M | You can play against the bot with no API key. Swapping sides on a symmetrical map changes the win rate by less than 10 points. |
+| **2. Bot and auto-resolve** (done) | A competent bot, headless runner, odds preview, balance report. | M | You can play against the bot with no API key. Swapping sides on a symmetrical map changes the win rate by less than 10 points. |
 | **3. Campaign rules, no graphics** | Regions, movement, supply, battle hand-off, casualties, victory, save/load. Played by text commands. | L | Bots finish 100 full operations without errors. |
 | **4. Campaign screen** | 2D map, formation panel, battle prompt (fight / auto / withdraw), results, save slots. | L | A new player finishes the Hundred Days without using the CLI. |
 | **5. LLM high command** | Campaign briefing and commands, run logs, side-swapped matches, cost cap. | M | Two models finish an operation, and the log can replay it. |
@@ -347,7 +352,21 @@ Not tested: a real API key. The AI modes were checked against a stand-in for the
 
 Checked in the browser: all three scenarios played to the end with a human as player 1, with a human as player 2, and AI against AI. The AI was a stand-in for the Gemini server that reads its prompt and answers with orders. **No real LLM has played a scenario yet**, and no person has played one through.
 
-Loose ends for phase 2: the bots used for balancing are not in the repository, so rerun the balance with the real bot once it exists. The Two Farms leans slightly towards the side that moves first.
+The balance in point 3 did not survive phase 2, because it came from weaker bots.
+
+### Phase 2 in detail (done)
+
+1. **The bot** (`src/game/bot.ts`) takes its regiments one at a time. For each it weighs every tile in reach: damage done, damage likely to be taken in return, and the value of the ground. It gives the same text commands as everyone else, and in testing none of its orders was refused. Against the best phase 1 bot, taking each side in turn, it won 80% on the Two Farms, 62% in the Rearguard, 57% in the Village (400 battles each) and 93% in the skirmish (120).
+2. **Auto-resolve and odds** play the real battle with two bots. Watching a resolved battle ends exactly as it was resolved.
+3. **A rule changed.** In the Two Farms, time used to favour whoever owned more farms at the very end. Player 2 moves last and could simply walk onto a farm with nobody left to answer. Between capable players that was worth a swing of about 40 points. Now every farm owned at the end of your own turn is worth a point, each turn.
+4. **Forces changed.** The bot wins and loses different battles from the phase 1 bots, so the British got one more line regiment in the Village and one more light regiment in the Rearguard. The last reserves in the Two Farms arrive a turn earlier.
+5. **The balance report** is [BALANCE.md](BALANCE.md), written by `npm run balance`. Swapping sides on the Two Farms changes the win rate by 3 points, give or take 6, so the goal of less than 10 is met.
+
+What to keep in mind:
+
+- *The balance is fragile.* Moving both armies in the Two Farms forward or back by one row gives the first player 80 to 87%.
+- *The balance is the bot's.* It has been measured against itself only. No person and no real LLM has played it yet.
+- *The bot looks one move ahead.* In the battle I followed move by move, it attacked the village in a column instead of going around it. A good player should beat it.
 
 ## 5. Risks
 
@@ -369,6 +388,8 @@ Loose ends for phase 2: the bots used for balancing are not in the repository, s
 | Which rules are right where docs and code disagree? | Assumed: the code. The docs now say what the code does. |
 | Entrenchment: keep 60% or lower it to 45%? | **Decided: 45%.** Its effect turned out smaller than I expected (2.5). |
 | Should a square stop cavalry? | **Yes, since phase 1**, at the price of half its firepower. |
+| Random skirmish maps | Open. Many are decided before the first move (2.3). Recommended: mirror them, as in the Two Farms. |
+| The 95% defence cap | Open. Infantry dug in inside buildings is nearly untouchable (2.5). |
 | Uniform colours | Open. The British wear blue and the French red, because those are the colours of players 1 and 2. That is the wrong way round for 1815. |
 
 The rule conflicts were these. Box formation was one more: it was documented as a massive defence against cavalry, but in code it only cancels the rear-attack bonus, and a frontal hussar charge does the same damage either way (about 123). Phase 1 changed the code to match the idea, because a square that does not stop cavalry is a strange thing in this period.
