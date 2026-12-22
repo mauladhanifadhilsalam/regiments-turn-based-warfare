@@ -127,6 +127,8 @@ export interface GameState {
   /** The side that owns every objective, and for how many of its turns. */
   capturePointOwner: number | null;
   capturePointTurns: number;
+  /** One point per objective a side owned at the end of each of its own turns. Decides an even battle on time. */
+  groundHeld: { [key: number]: number };
   battlefieldLogs: string[];
   cliHistory: string[];
   monologueHistory: MonologueEntry[];

@@ -25,6 +25,12 @@ export const BattleStatus = ({ state, side }: { state: GameState; side: Side }) 
         <span className={`font-bold ${sideText(holder)}`}>Held for {state.capturePointTurns} of {terms.holdTurns} turns</span>
       )}
 
+      {terms.attacker === null && terms.turnLimit !== null && (
+        <span title="Each objective owned at the end of a side's turn is worth 1 point. When time runs out, the side with more points wins.">
+          Points for ground: <span className={`font-bold ${sideText(1)}`}>{state.groundHeld[1]}</span> to <span className={`font-bold ${sideText(2)}`}>{state.groundHeld[2]}</span>
+        </span>
+      )}
+
       <span className="ml-auto flex flex-wrap items-center gap-x-6 gap-y-1">
         {ready > 0 && (
           <span className="flex items-center gap-1.5 font-bold"><Users size={12} /> {ready} reserve{ready > 1 && 's'} ready</span>

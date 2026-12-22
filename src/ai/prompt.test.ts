@@ -76,6 +76,6 @@ describe('the prompt', () => {
   it('describes the enemy side of the terms from the reader\'s point of view', () => {
     const prompt = buildPrompt(start('skirmish'), 0, '');
     expect(prompt).toMatch(/The enemy wins by doing any one of these:\n- Own the Strategic Point \(10:10\) at the end of 5 of their turns in a row\.\n- Destroy all your regiments\.\n- Move any unit onto your Command Center \(10:19\)\./);
-    expect(buildPrompt(start('meeting'), 0, '')).toMatch(/own more objectives than you\. If they own the same number, have lost a smaller share of their men\.\n- Break your army: it gives way/);
+    expect(buildPrompt(start('meeting'), 0, '')).toMatch(/have more points than you\. Every objective they own at the end of their turn is worth 1 point, each turn\. If the points are equal, have lost a smaller share of their men\.\n- Break your army: it gives way/);
   });
 });

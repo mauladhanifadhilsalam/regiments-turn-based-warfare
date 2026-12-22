@@ -52,6 +52,7 @@ export const createBattle = ({ seed, rng = seed, terms, map, regiments, reserves
     supply: terms.economy === 'supply' ? { 1: 100, 2: 100 } : { 1: 0, 2: 0 },
     capturePointOwner: null,
     capturePointTurns: 0,
+    groundHeld: { 1: 0, 2: 0 },
     battlefieldLogs: ["Welcome Commander. 19th Century Warfare Simulation Active."],
     cliHistory: [],
     monologueHistory: [],
@@ -111,7 +112,8 @@ export const outcomeOfLosses = (state: GameState, attacker: number): Outcome | n
 export const outcomeOnTime = (state: GameState): Outcome => {
   const { attacker } = state.terms;
   if (attacker !== null) return { winner: holderOfAll(state) === attacker ? attacker : other(attacker), ending: 'time' };
-  const lead = objectivesHeld(state, 1) - objectivesHeld(state, 2) || shareLost(state, 2) - shareLost(state, 1);
+  // Not who owns more at the very end: whoever moves last could then take ground with nobody left to answer.
+  const lead = state.groundHeld[1] - state.groundHeld[2] || shareLost(state, 2) - shareLost(state, 1);
   return { winner: lead > 0 ? 1 : lead < 0 ? 2 : 'draw', ending: 'time' };
 };
 
@@ -142,9 +144,9 @@ const reasonFor = (state: GameState, winner: Side | 'draw', ending: Ending): str
     case 'time':
       if (attacker === winner) return `${won} held ${ground} when time ran out.`;
       if (attacker !== null) return `${lost} did not take ${ground} in time.`;
-      return objectivesHeld(state, 1) === objectivesHeld(state, 2)
-        ? `Time ran out with the objectives shared, and ${won} had lost fewer men.`
-        : `${won} held more objectives when time ran out.`;
+      return state.groundHeld[1] === state.groundHeld[2]
+        ? `Time ran out with the ground shared equally, and ${won} had lost fewer men.`
+        : `Time ran out, and ${won} had held more ground: ${state.groundHeld[winner]} points to ${state.groundHeld[other(winner)]}.`;
   }
 };
 

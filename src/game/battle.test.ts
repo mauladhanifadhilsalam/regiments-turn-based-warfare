@@ -117,7 +117,16 @@ describe('the turn limit', () => {
     expect(run(s, 'mv a 10:10', 'end', 'end')).toMatchObject({ winner: 1, ending: 'time' });
   });
 
-  it('otherwise goes to whoever holds more, then to whoever lost fewer men, or is a draw', () => {
+  it('gives an even battle to whoever held ground for longer, not to whoever took it last', () => {
+    const p2 = unit('b', 'line_infantry', 2, 10, 8);
+    const s = scenarioField([unit('a', 'line_infantry', 1, 10, 11), p2], { turnLimit: 3, holdTurns: 9 });
+    // P1 holds the point for two turns, steps aside, and P2 walks in on the last move of the battle.
+    const end = run(s, 'mv a 10:10', 'end', 'end', 'end', 'end', 'mv a 9:10', 'end', 'mv b 10:10', 'end');
+    expect(end).toMatchObject({ winner: 1, ending: 'time', groundHeld: { 1: 3, 2: 1 } });
+    expect(getResult(end)!.reason).toBe('Time ran out, and Player 1 had held more ground: 3 points to 1.');
+  });
+
+  it('otherwise goes to whoever has more points, then to whoever lost fewer men, or is a draw', () => {
     const start = scenarioField([unit('a', 'line_infantry', 1, 10, 11), b(), far(1)], { turnLimit: 1 });
     expect(run(start, 'mv a 10:10', 'end', 'end').winner).toBe(1);
     expect(getResult(run(start, 'end', 'end'))).toMatchObject({ winner: 'draw', ending: 'time' });

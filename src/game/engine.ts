@@ -334,6 +334,17 @@ export const isTargetInFiringLine = (attacker: Regiment, targetX: number, target
   }
 };
 
+/** What the target of an attack does to the attacker at the same moment, before anyone falls. */
+export const calculateReturnFire = (attacker: Regiment, target: Regiment, attackerTerrain: Tile['terrain'], random: Random): number => {
+  const dist = Math.max(Math.abs(attacker.x - target.x), Math.abs(attacker.y - target.y));
+  if (target.range < dist || !isTargetInFiringLine(target, attacker.x, attacker.y)) return 0;
+  const damage = calculateDamage(target, attacker, attackerTerrain, random);
+  // Skirmishers (Light Infantry/Chasseurs) harass Line Infantry without taking return fire
+  if ((attacker.type === 'light_infantry' || attacker.type === 'chasseurs') && target.type === 'line_infantry') return 0;
+  // Hussars are fast and hard to hit during a charge, unless the infantry is waiting in a box
+  return attacker.type === 'hussars' && !target.isBoxFormation ? Math.floor(damage * 0.4) : damage;
+};
+
 export const getZoCStatus = (x: number, y: number, movingUnit: Regiment, regiments: Regiment[]) => {
   const enemyRegiments = regiments.filter(r => r.owner !== movingUnit.owner && r.type === 'line_infantry');
   

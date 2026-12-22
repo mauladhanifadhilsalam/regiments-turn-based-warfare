@@ -1,9 +1,9 @@
 import {
-  calculateDamage, createInitialRegiment, findPath, getTerrainMpCost, getZoCStatus,
+  calculateDamage, calculateReturnFire, createInitialRegiment, findPath, getTerrainMpCost, getZoCStatus,
   isTargetInFiringLine, SUPPLY_NODE_BONUS, SUPPLY_PER_TURN, UNIT_COSTS,
 } from './engine';
 import {
-  canWinByHolding, endBattle, getResult, holderOfAll, outcomeOfLosses, outcomeOnTime, ownerAt, rosterEntry, shareLost,
+  canWinByHolding, endBattle, getResult, holderOfAll, objectivesHeld, outcomeOfLosses, outcomeOnTime, ownerAt, rosterEntry, shareLost,
 } from './battle';
 import { randomStream } from './rng';
 import { Facing, GameAnimation, GameState, Point, Side, Tile, UnitType } from './types';
@@ -42,7 +42,9 @@ export const processEndTurn = (prev: GameState): GameState => {
   // Progress towards winning by holding every objective
   const holding = prev.capturePointOwner === prev.currentPlayer;
   const capturePointTurns = prev.capturePointTurns + (holding ? 1 : 0);
-  const held = { ...prev, capturePointTurns };
+  const points = prev.groundHeld[prev.currentPlayer] + objectivesHeld(prev, prev.currentPlayer);
+  const groundHeld = { ...prev.groundHeld, [prev.currentPlayer]: points };
+  const held = { ...prev, capturePointTurns, groundHeld };
   if (holding && canWinByHolding(prev, prev.currentPlayer) && capturePointTurns >= terms.holdTurns) {
     return endBattle(held, { winner: prev.currentPlayer as Side, ending: 'held' });
   }
@@ -72,6 +74,7 @@ export const processEndTurn = (prev: GameState): GameState => {
     turn: isNewTurn ? prev.turn + 1 : prev.turn,
     selectedUnitId: null,
     capturePointTurns,
+    groundHeld,
     supply: {
       ...prev.supply,
       [nextPlayer]: prev.supply[nextPlayer] + supplyGain
@@ -395,17 +398,7 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
         
         // Perform attack logic manually
         const damage = calculateDamage(unit, target, currentState.map[target.y][target.x].terrain, rng.next);
-        let counterDamage = (target.range >= dist && isTargetInFiringLine(target, unit.x, unit.y)) ? calculateDamage(target, unit, currentState.map[unit.y][unit.x].terrain, rng.next) : 0;
-        
-        // Skirmishers (Light Infantry/Chasseurs) harass Line Infantry without taking return fire
-        if ((unit.type === 'light_infantry' || unit.type === 'chasseurs') && target.type === 'line_infantry') {
-          counterDamage = 0;
-        }
-
-        // Hussars are fast and hard to hit during a charge, unless the infantry is waiting in a box
-        if (unit.type === 'hussars' && !target.isBoxFormation) {
-          counterDamage = Math.floor(counterDamage * 0.4); // Take 60% less return fire when attacking
-        }
+        const counterDamage = calculateReturnFire(unit, target, currentState.map[unit.y][unit.x].terrain, rng.next);
 
         const actualDamage = Math.floor(Math.min(target.men, damage));
         const actualCounterDamage = Math.floor(Math.min(unit.men, counterDamage));

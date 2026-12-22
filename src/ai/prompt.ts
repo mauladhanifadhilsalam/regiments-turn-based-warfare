@@ -48,6 +48,9 @@ export const describeSituation = (state: GameState, side: Side): string => {
   if (holder !== null && canWinByHolding(state, holder)) {
     lines.push(`${holder === side ? 'You have' : 'The enemy has'} held ${objectivesHeld(state, holder) > 1 ? 'every objective' : 'it'} for ${state.capturePointTurns} of ${terms.holdTurns} turns.`);
   }
+  if (terms.attacker === null && terms.turnLimit !== null) {
+    lines.push(`Points for ground held: you ${state.groundHeld[side]}, the enemy ${state.groundHeld[foe]}.`);
+  }
   lines.push(`Men lost: you ${percent(shareLost(state, side))}, the enemy ${percent(shareLost(state, foe))}.`);
   if (terms.economy === 'supply') lines.push(`Supply: you ${state.supply[side]}, the enemy ${state.supply[foe]}.`);
   else {

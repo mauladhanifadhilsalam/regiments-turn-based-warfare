@@ -26,7 +26,7 @@ There is no time limit and no breaking point, because both sides can keep raisin
 
 *   **Objectives**: The attacker wins by owning **all** of them at the end of the given number of its own turns in a row, or when time runs out. The defender only has to stop that. If nobody is the attacker, both sides can win by holding.
 *   **Breaking Point**: An army that has lost **40%** of the men it brought breaks, and loses at once. Reserves that have not arrived count as part of the army. If both armies break in the same exchange, the attacker in that exchange wins.
-*   **Time**: The battle ends after the last turn. If there is an attacker that does not own every objective by then, it loses. In The Two Farms, whoever owns more farms wins, then whoever lost the smaller share of its men. If that is equal too, it is a draw.
+*   **Time**: The battle ends after the last turn. If there is an attacker that does not own every objective by then, it loses. In The Two Farms nobody is the attacker, so points decide: every farm you own at the end of your turn is worth 1 point, each turn. If the points are equal, whoever lost the smaller share of its men wins. If that is equal too, it is a draw.
 
 ### In every battle
 *   The turn you capture an objective counts as the first turn of holding it.

@@ -22,7 +22,7 @@ export const waysToWin = ({ terms, map }: Pick<GameState, 'terms' | 'map'>, side
     ways.push(`Still own ${objectives.length > 1 ? 'at least one of ' : ''}${list(names, 'or')} when turn ${turnLimit} ends.`);
   }
   if (attacker === null && turnLimit !== null) {
-    ways.push(`When turn ${turnLimit} ends, own more objectives than the enemy. If you own the same number, have lost a smaller share of your men.`);
+    ways.push(`When turn ${turnLimit} ends, have more points than the enemy. Every objective you own at the end of your turn is worth 1 point, each turn. If the points are equal, have lost a smaller share of your men.`);
   }
 
   const { breakPoint } = terms.armies[foe];
