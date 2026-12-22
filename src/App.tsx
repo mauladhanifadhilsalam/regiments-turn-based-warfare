@@ -22,9 +22,6 @@ import {
   Square,
   Fence,
   ArrowUp,
-  Crosshair,
-  Wind,
-  Footprints,
   Compass,
   Trees,
   Mountain,
@@ -50,8 +47,13 @@ import { BriefingDialog } from './ui/BriefingDialog';
 import { BattleStatus } from './ui/BattleStatus';
 import { Reinforcements } from './ui/Reinforcements';
 import { ResultOverlay } from './ui/ResultOverlay';
+import { UnitIcon } from './ui/UnitIcon';
 import { WithdrawButton } from './ui/WithdrawButton';
 import { sideText } from './ui/theme';
+import { CampaignScreen } from './ui/campaign/CampaignScreen';
+import { useCampaign } from './ui/campaign/useCampaign';
+import { pendingBattle } from './campaign/rules';
+import type { Session } from './campaign/play';
 import { applyCommands } from './game/commands';
 import { botTurn } from './game/bot';
 import { autoResolve } from './game/resolve';
@@ -208,17 +210,6 @@ const GameAnimations = ({ animations, mapRotation }: { animations: GameAnimation
   );
 };
 
-const UnitIcon = ({ type }: { type: UnitType }) => {
-  switch (type) {
-    case 'line_infantry': return <Users size={24} strokeWidth={2.5} />;
-    case 'light_infantry': return <Footprints size={22} />;
-    case 'cannon': return <Crosshair size={24} strokeWidth={2.5} />;
-    case 'hussars': return <Sword size={24} />;
-    case 'chasseurs': return <Wind size={22} />;
-    default: return <Users size={20} />;
-  }
-};
-
 export default function App() {
   const [scenario, setScenario] = useState(SCENARIOS[0]);
   /** The current battle. Until one is started, a battle nobody sees. */
@@ -244,6 +235,9 @@ export default function App() {
   /** 'before' the battle, which waits for it to be read, or opened again 'during' the battle. */
   const [briefing, setBriefing] = useState<'before' | 'during' | null>(null);
   const [isArchiveOpen, setIsArchiveOpen] = useState(false);
+  /** The operation being played, if there is one. Its battles are fought on this same battlefield. */
+  const operation = useCampaign();
+  const [briefed, setBriefed] = useState(true);
   const [viewMode, setViewMode] = useState<'3d' | '2d'>(() => {
     try {
       return localStorage.getItem('regiments.view') === '2d' ? '2d' : '3d';
@@ -673,9 +667,8 @@ export default function App() {
     setAiMonologue(null);
   };
 
-  /** Starts the chosen battle from the beginning. */
-  const startBattle = (settings: MatchSettings) => {
-    const battle = createBattle(scenario.setup(newSeed()));
+  /** Opens the battlefield. */
+  const enterBattle = (battle: GameState, settings: MatchSettings, briefingFirst = true) => {
     callOffAi();
     animationsSeen.current.clear();
     setGameState(battle);
@@ -685,9 +678,45 @@ export default function App() {
     setEditing(null);
     setResolvedFrom(null);
     setWatching(0);
-    setBriefing('before');
+    setBriefing(briefingFirst ? 'before' : null);
     setInBattle(true);
   };
+
+  /** Starts the chosen battle from the beginning. */
+  const startBattle = (settings: MatchSettings) => enterBattle(createBattle(scenario.setup(newSeed())), settings);
+
+  // -- the operation -------------------------------------------------------------
+
+  const startOperation = (side: Side) => {
+    operation.start(side, newSeed());
+    setBriefed(false);
+  };
+
+  /** Goes on with a saved operation, on the battlefield if it was saved there. */
+  const resumeOperation = (saved: Session) => {
+    operation.resume(saved);
+    setBriefed(true);
+    if (saved.battle) enterBattle(saved.battle, withControllers(match, saved.side === 1 ? 'human' : 'bot', saved.side === 2 ? 'human' : 'bot'), false);
+  };
+
+  /** Fights the battle that the operation is waiting for. */
+  const fightForOperation = (watch: boolean) => {
+    const { campaign, side } = operation.session!;
+    enterBattle(pendingBattle(campaign), withControllers(match, !watch && side === 1 ? 'human' : 'bot', !watch && side === 2 ? 'human' : 'bot'), !watch);
+  };
+
+  const backToOperation = () => {
+    callOffAi();
+    operation.conclude(gameState);
+    setInBattle(false);
+  };
+
+  // A battle of the operation can be left and gone on with later. One that only the computer fights can just as well be started again.
+  const { keepBattle } = operation;
+  const watchedOnly = SIDES.every(s => match[s].controller === 'bot');
+  useEffect(() => {
+    if (inBattle && operation.session && !watching && !watchedOnly) keepBattle(gameState);
+  }, [inBattle, operation.session, watching, watchedOnly, gameState, keepBattle]);
 
   /** Lets two bots fight the battle to its end, from where it stands. */
   const resolveBattle = () => {
@@ -719,6 +748,7 @@ export default function App() {
 
   const leaveBattle = () => {
     callOffAi();
+    operation.close();
     setBriefing(null);
     setInBattle(false);
   };
@@ -744,12 +774,28 @@ export default function App() {
     />
   );
 
+  if (!inBattle && operation.session) {
+    return (
+      <CampaignScreen
+        game={operation}
+        session={operation.session}
+        briefed={briefed}
+        onBriefed={() => setBriefed(true)}
+        onFight={fightForOperation}
+        onAgain={() => startOperation(operation.session!.side)}
+        onMenu={operation.close}
+      />
+    );
+  }
+
   if (!inBattle) {
     return (
       <>
         <MainMenu
           scenario={scenario}
           onPick={setScenario}
+          onStart={startOperation}
+          onResume={resumeOperation}
           onPlay={(one, two) => {
             const settings = withControllers(match, one, two);
             if (one === 'human' && two === 'human') startBattle(settings);
@@ -767,7 +813,7 @@ export default function App() {
       <header className="border-b border-[#141414] p-4 flex justify-between items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tighter uppercase italic font-serif">Regiments</h1>
-          <p className="text-[10px] uppercase tracking-widest opacity-50 font-mono">{terms.title}</p>
+          <p className="text-[10px] uppercase tracking-widest opacity-50 font-mono">{operation.session ? `The battle of ${terms.title}` : terms.title}</p>
         </div>
         <div className="flex gap-4 xl:gap-8 items-center">
           {isAiThinking && (
@@ -818,7 +864,9 @@ export default function App() {
             </button>
             <button 
               onClick={() => setEditing(commanders)}
-              className="p-2 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] transition-colors flex items-center gap-2 text-[10px] uppercase font-bold tracking-tighter"
+              // The result of a battle that counts for an operation cannot be changed by fighting it again.
+              disabled={!!operation.session && watching > 0}
+              className="p-2 border border-[#141414] enabled:hover:bg-[#141414] enabled:hover:text-[#E4E3E0] disabled:opacity-30 transition-colors flex items-center gap-2 text-[10px] uppercase font-bold tracking-tighter"
               title="Who commands each side"
             >
               <Settings size={14} /> Players
@@ -850,7 +898,7 @@ export default function App() {
           <button 
             onClick={leaveBattle}
             className="p-2 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] transition-colors"
-            title="Leave this battle and choose another"
+            title={operation.session ? 'Back to the main menu. The operation and this battle are saved.' : 'Leave this battle and choose another'}
           >
             <RotateCcw size={18} />
           </button>
@@ -1269,7 +1317,14 @@ export default function App() {
           )}
 
           {result && (
-            <ResultOverlay result={result} match={match} onAgain={() => startBattle(match)} onMenu={leaveBattle} onWatch={resolvedFrom ? watchBattle : undefined} />
+            <ResultOverlay
+              result={result}
+              side={operation.session?.side ?? onlyHuman(match)}
+              onAgain={operation.session ? undefined : () => startBattle(match)}
+              onMenu={operation.session ? backToOperation : leaveBattle}
+              menuLabel={operation.session ? 'Back to the Campaign' : 'Choose a Battle'}
+              onWatch={resolvedFrom ? watchBattle : undefined}
+            />
           )}
         </section>
 
@@ -1435,7 +1490,7 @@ export default function App() {
           match={commanders}
           closeLabel={briefing === 'before' ? 'Begin' : 'Back to the battle'}
           onClose={() => setBriefing(null)}
-          onResolve={gameState.winner ? undefined : resolveBattle}
+          onResolve={gameState.winner || (operation.session && briefing === 'before') ? undefined : resolveBattle}
         />
       )}
     </div>

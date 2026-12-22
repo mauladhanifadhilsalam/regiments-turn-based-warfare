@@ -101,7 +101,7 @@ const GLYPH: Record<UnitType, string> = {
 
 /** Reinforcements get long ids (`1-hussars-1712345678901`); abbreviate unless hovered/selected. */
 const idHtml = (id: string) => {
-  if (id.length <= 10) return `<span class="rg-id">${id}</span>`;
+  if (id.length <= 14) return `<span class="rg-id">${id}</span>`;
   const parts = id.split('-');
   const short = `${parts[0]}-${(parts[1] ?? '').slice(0, 4)}…${id.slice(-3)}`;
   return `<span class="rg-id rg-short">${short}</span><span class="rg-id rg-full">${id}</span>`;

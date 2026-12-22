@@ -51,6 +51,13 @@ const links: Link[] = [
   { between: ['gembloux', 'wavre'] },
 ];
 
+/** The rivers as they are drawn on the map: the Sambre, the Senne and the Dyle. Only on a battlefield do they stand in anyone's way. */
+export const WATERS: { x: number; y: number }[][] = [
+  [{ x: 2, y: 11 }, { x: 3.7, y: 11 }, { x: 4.4, y: 10.5 }, { x: 5.8, y: 10.5 }, { x: 7, y: 11 }, { x: 9, y: 11 }, { x: 10.2, y: 10 }, { x: 12.2, y: 10 }],
+  [{ x: 3.6, y: -0.5 }, { x: 3.6, y: 3.9 }],
+  [{ x: 4.2, y: 5.5 }, { x: 5.8, y: 4.5 }, { x: 7.3, y: 4 }, { x: 7.3, y: 1.5 }],
+];
+
 export const HUNDRED_DAYS: Operation = {
   id: 'hundred-days',
   title: 'The Hundred Days',

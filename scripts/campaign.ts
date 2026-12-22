@@ -15,7 +15,8 @@ import { parseArgs } from 'node:util';
 import { playOut } from '../src/campaign/bot';
 import { describeStatus, loadCampaign, saveCampaign } from '../src/campaign/commands';
 import { createCampaign, nameOf, sideName } from '../src/campaign/rules';
-import { enter, Session, situation, waitForPlayer } from '../src/campaign/terminal';
+import { Session } from '../src/campaign/play';
+import { enter, situation, waitForPlayer } from '../src/campaign/terminal';
 import { Side } from '../src/game/types';
 
 const FILES = `save <file>                         save the operation

@@ -1,12 +1,11 @@
-import { getResult } from '../game/battle';
 import { botTurn } from '../game/bot';
 import { applyCommands } from '../game/commands';
 import { describeGround, waysToWin } from '../game/describe';
 import { autoResolve, tryBattle } from '../game/resolve';
 import { GameState, Side } from '../game/types';
-import { giveOrders } from './bot';
 import { applyOrders, CampaignAnswer, describeStatus } from './commands';
-import { finishBattle, nameOf, other, pendingBattle, regionOf, sideName, toAct } from './rules';
+import { computerMoves, concludeBattle, Session } from './play';
+import { nameOf, other, pendingBattle, regionOf, sideName, toAct } from './rules';
 import { Campaign } from './types';
 
 /*
@@ -14,14 +13,6 @@ import { Campaign } from './types';
  * nothing about screens and files, so that it can be tested. The rest is in
  * scripts/campaign.ts.
  */
-
-export interface Session {
-  campaign: Campaign;
-  /** The side the player commands. The computer has the other one. */
-  side: Side;
-  /** The battle the player is fighting himself. */
-  battle: GameState | null;
-}
 
 export interface Answer {
   session: Session;
@@ -57,17 +48,9 @@ export const situation = ({ campaign, battle }: Session): string[] => {
 export const waitForPlayer = (session: Session): Answer => {
   let { campaign } = session;
   const output: string[] = [];
-  const from = campaign.dispatches.length;
-  const done = () => campaign.result || toAct(campaign) === session.side || campaign.pending?.kind === 'battle';
-  while (!done()) {
-    const speaker = giveOrders(campaign);
-    for (let step = speaker.next(); step.done !== true && !done(); step = speaker.next(campaign)) {
-      const answer = applyOrders(campaign, step.value);
-      if (answer.error) throw new Error(`The computer was refused "${step.value}": ${answer.error}`);
-      if (step.value === 'end' && campaign.dispatches.length === from) output.push(`${sideName(campaign, other(session.side))} stay where they are.`);
-      campaign = answer.state;
-      output.push(...answer.output);
-    }
+  for (const move of computerMoves(session)) {
+    campaign = move.campaign;
+    output.push(...move.output);
   }
   return { session: { ...session, campaign }, output, error: null };
 };
@@ -83,10 +66,9 @@ const carryOn = (session: Session, output: string[]): Answer => {
       output.push(...logs.reverse());
     }
   }
-  const result = getResult(battle);
-  if (!result) return { session: { ...session, battle }, output, error: null };
+  const campaign = concludeBattle(session.campaign, battle);
+  if (!campaign) return { session: { ...session, battle }, output, error: null };
   const before = session.campaign.dispatches.length;
-  const campaign = finishBattle(session.campaign, result);
   output.push(...campaign.dispatches.slice(before));
   const next = waitForPlayer({ ...session, campaign, battle: null });
   return { ...next, output: [...output, ...next.output] };

@@ -1,6 +1,6 @@
 # Campaign and scenario plan
 
-Status: direction decided (WARNO-style operation). **Phases 0 to 3 are done**: the game has three scenarios, a computer opponent, auto-resolve, and an operation you can play in the terminal ([how to play it](OPERATION.md)). Phase 4 (the campaign screen) is next.
+Status: direction decided (WARNO-style operation). **Phases 0 to 4 are built**: the game has three scenarios, a computer opponent, auto-resolve, and an operation with its own map and screen ([how to play it](OPERATION.md)). Phase 4 still has to pass its own test: a new player has to finish the operation. Phase 5 (LLM high command) is next.
 
 ## 1. Direction
 
@@ -328,7 +328,7 @@ Sizes are relative. Each phase ends with something you can check.
 | **1. Scenarios** (done) | `BattleSetup` / `BattleResult`, objectives, turn limits, the 40% break point, `withdraw`, scenario menu, generated LLM briefings that include terrain and hide the enemy's monologue. Settle entrenchment (2.5) and the box formation (section 6). Three scenarios: a meeting engagement, a village defence, a rearguard action. | M | All three can be played by a human or an LLM on either side. |
 | **2. Bot and auto-resolve** (done) | A competent bot, headless runner, odds preview, balance report. | M | You can play against the bot with no API key. Swapping sides on a symmetrical map changes the win rate by less than 10 points. |
 | **3. Campaign rules, no graphics** (done) | Regions, movement, supply, battle hand-off, casualties, victory, save/load. Played by text commands. | L | Bots finish 100 full operations without errors. |
-| **4. Campaign screen** | 2D map, formation panel, battle prompt (fight / auto / withdraw), results, save slots. | L | A new player finishes the Hundred Days without using the CLI. |
+| **4. Campaign screen** (built, not yet tried by a new player) | 2D tile map, formation panel, battle prompt (fight / auto / withdraw), results, save slots. | L | A new player finishes the Hundred Days without using the CLI. |
 | **5. LLM high command** | Campaign briefing and commands, run logs, side-swapped matches, cost cap. | M | Two models finish an operation, and the log can replay it. |
 | **6. Depth** | Fog of war, regiment experience and battle honours, rivers between armies in 3D, a second operation. | L | Decided after playing phase 4. |
 
@@ -420,8 +420,28 @@ The Hundred Days can be played in the terminal with `npm run campaign`, by a per
 
 - *The balance is the bot's, even more than in phase 2.* One corrected mistake in the bot took the strongest French opening from 88% to 42%, without any change to the rules. A person who plays better than the bot may find a very different campaign.
 - *The first turn hardly matters.* Bots that sat still for the first turn won as often as those that marched (58% and 53%). Hurry sets in later: 40% after two idle turns, 22% after three, 2% after four (45 operations each, so give or take 15). The French reserves only arrive on turn 2, which is part of the reason.
-- *No person has played an operation from start to finish.* That should happen before phase 4 fixes this version in an interface.
+- *No person has reported playing an operation from start to finish.* That should have happened before phase 4 put an interface on this version. It did not.
 - *The bot looks one enemy turn ahead.* It has no plan for the whole campaign, and it nearly always opens at Ligny.
+
+### Phase 4 in detail (built)
+
+The Hundred Days can be played from the main menu, against the computer, on either side.
+
+1. **The map is made of tiles, like the battlefield.** Each of the 13 regions is a patch of about 60 tiles with its town, roads, woods and hills. Corps still march from region to region. Marching from tile to tile would need new rules for movement, supply, support and surprise, a new bot, and all the balancing of phase 3 again. The tiles are drawn from the regions and links (`src/campaign/chart.ts`), so a second operation gets its map for free. Tests check that every road runs only through the two regions it joins, and that no two roads touch.
+2. **The screen can only offer what the rules allow.** It asks the rules about every possible order (`src/campaign/choices.ts`), and gives its orders as the same text as the terminal game.
+3. **Orders without a price happen at once and can be taken back.** Forced marches, tracks and attacks are shown first, with their price or their chances.
+4. **The computer's moves are worked out at once and then shown one by one.** Skipping them, or closing the page, changes nothing.
+5. **Battles are fought on the existing battlefield,** in 2D or 3D. They can be left and continued later. A result can only be undone by loading an earlier save.
+6. **Saves:** one that the game writes after every order, and three for the player, in the browser.
+
+Checked in a browser: nine whole operations played with clicks only, by a script that chooses at random, on both sides and on a desktop and a phone screen. No order it was offered was refused, and the page had no errors. The script never won, which says nothing about the balance: it plays badly.
+
+**What to keep in mind**
+
+- *"Done when" is not shown yet.* A script that knows every button is not a new player. Somebody who has never seen the game has to finish an operation without help.
+- *A battle is much harder to read than the campaign.* The battle screen was built for people who know the command line, and it does not fit on a phone. Whoever starts with the operation meets it unprepared. Auto-resolve is the way around it for now.
+- *The estimate of an attack is the bot's own formula.* It looks at men and types of troops, not at the ground.
+- *Two people cannot play against each other yet,* and LLM generals can only take over a single battle. Phase 5 is about the second.
 
 ## 5. Risks
 
@@ -439,6 +459,7 @@ The Hundred Days can be played in the terminal with `npm run campaign`, by a per
 | :--- | :--- |
 | Operation or grand campaign? | **Decided: operation.** |
 | Setting | The Hundred Days, since phase 3. The map, the armies and the goals are one file, so a second operation does not need new rules. |
+| Regions or tiles on the campaign map? | **Decided: both.** Tiles to look at, regions to march through (phase 4 in detail). |
 | Human players or LLM research first? | Assumed: human players. If research matters more, swap phases 4 and 5. |
 | Which rules are right where docs and code disagree? | Assumed: the code. The docs now say what the code does. |
 | Entrenchment: keep 60% or lower it to 45%? | **Decided: 45%.** Its effect turned out smaller than I expected (2.5). |

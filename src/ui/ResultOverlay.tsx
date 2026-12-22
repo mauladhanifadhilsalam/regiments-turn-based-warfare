@@ -1,19 +1,22 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import { BattleResult } from '../game/battle';
-import { MatchSettings, onlyHuman, SIDES } from '../game/match';
+import { SIDES } from '../game/match';
+import { Side } from '../game/types';
 import { percent } from './theme';
 
-export const ResultOverlay = ({ result, match, onAgain, onMenu, onWatch }: {
+export const ResultOverlay = ({ result, side, onAgain, onMenu, menuLabel, onWatch }: {
   result: BattleResult;
-  match: MatchSettings;
-  onAgain: () => void;
+  /** The side of the one person who has won or lost here, or null if there are two people or none. */
+  side: Side | null;
+  /** Left out where a battle counts and cannot be fought again. */
+  onAgain?: () => void;
   onMenu: () => void;
+  menuLabel: string;
   /** Shows the battle move by move. Only for a battle that was auto-resolved. */
   onWatch?: () => void;
 }) => {
-  const me = onlyHuman(match);
-  const heading = result.winner === 'draw' ? 'Draw' : me === null || me === result.winner ? 'Victory' : 'Defeat';
+  const heading = result.winner === 'draw' ? 'Draw' : side === null || side === result.winner ? 'Victory' : 'Defeat';
   const button = 'px-8 py-4 border border-[#E4E3E0] hover:bg-[#E4E3E0] hover:text-[#141414] transition-all uppercase font-bold tracking-widest';
   return (
     <motion.div
@@ -36,12 +39,12 @@ export const ResultOverlay = ({ result, match, onAgain, onMenu, onWatch }: {
             </tr>
           </thead>
           <tbody>
-            {SIDES.map(side => {
-              const { name, men, left } = result.armies[side];
-              const own = result.regiments.filter(r => r.owner === side);
+            {SIDES.map(s => {
+              const { name, men, left } = result.armies[s];
+              const own = result.regiments.filter(r => r.owner === s);
               return (
-                <tr key={side} className="border-b border-[#E4E3E0]/15">
-                  <th className={`text-left py-2 ${side === 1 ? 'text-blue-300' : 'text-red-300'}`}>{name}</th>
+                <tr key={s} className="border-b border-[#E4E3E0]/15">
+                  <th className={`text-left py-2 ${s === 1 ? 'text-blue-300' : 'text-red-300'}`}>{name}</th>
                   <td className="text-right font-mono">{men.toLocaleString('en')}</td>
                   <td className="text-right font-mono">{(men - left).toLocaleString('en')} ({percent((men - left) / men)})</td>
                   <td className="text-right font-mono">{own.filter(r => r.fate === 'destroyed').length} of {own.length}</td>
@@ -52,8 +55,8 @@ export const ResultOverlay = ({ result, match, onAgain, onMenu, onWatch }: {
         </table>
         <div className="flex flex-wrap justify-center gap-4">
           {onWatch && <button onClick={onWatch} className={button}>Watch It</button>}
-          <button onClick={onAgain} className={button}>Fight Again</button>
-          <button onClick={onMenu} className={button}>Choose a Battle</button>
+          {onAgain && <button onClick={onAgain} className={button}>Fight Again</button>}
+          <button onClick={onMenu} className={button}>{menuLabel}</button>
         </div>
       </div>
     </motion.div>

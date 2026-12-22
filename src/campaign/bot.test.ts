@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { attackerChance, characterOf, judge, playOut, weigh } from './bot';
 import { applyOrders, saveCampaign } from './commands';
 import { createCampaign, isArmyBroken } from './rules';
-import { enter, Session, situation, waitForPlayer } from './terminal';
+import { Session } from './play';
+import { enter, situation, waitForPlayer } from './terminal';
 import { Campaign } from './types';
 
 /*

@@ -4,6 +4,16 @@ This game specifically made to be playable by Large-Language Model, my purpose i
 
 
 # How to Play
+Play a whole operation, or a single battle.
+
+## The operation
+**The Hundred Days** is a short campaign against the computer: Napoleon against two armies, on a tile map of 13 regions, in 8 turns. Choose a side at the top of the menu. You march whole corps from region to region, and every battle on the way is fought by the normal rules: command it yourself, or let two computer generals fight it. Losses carry over.
+
+The game saves itself after every order, also in the middle of a battle, and there are three more places to save. Saves stay in your browser. The same operation can be played as text with `npm run campaign`.
+
+How to play it, and what it takes to win, is in [docs/OPERATION.md](docs/OPERATION.md).
+
+## Single battles
 Pick a battle in the menu:
 - **Skirmish**: a random map that is the same for both sides, equal armies, and reinforcements for supply.
 - **The Two Farms**: a meeting engagement. Two equal armies arrive piece by piece.
@@ -20,15 +30,6 @@ AI generals need your own Gemini API key. It is kept in memory only: it is not s
 
 The briefing shows the odds: how the battle would go between two computer generals. **Auto-Resolve** lets them fight it to the end from where it stands, by the normal rules, and **Watch It** then shows that same battle move by move. Open **Briefing** during a battle to do this halfway.
 
-## The operation (text only)
-**The Hundred Days** is a short campaign: Napoleon against two armies, on a map of regions, in 8 turns. You march whole corps, and every battle on the way is fought by the normal rules, by you or by two computer generals. Losses carry over. It is played in the terminal for now:
-
-```bash
-npm run campaign
-```
-
-How to play it, and what it takes to win, is in [docs/OPERATION.md](docs/OPERATION.md).
-
 ## Rules
 The rules are in [RULES.md](RULES.md) and the commands in [commands.md](commands.md). What the AI generals are told is in [public/llm_instruction.md](public/llm_instruction.md). The plan for the campaign is in [docs/CAMPAIGN_PLAN.md](docs/CAMPAIGN_PLAN.md).
 
@@ -39,7 +40,7 @@ npm run dev     # http://localhost:3000
 npm test        # rules, replay and documentation tests
 npm run lint    # type check
 npm run balance # lets the bot play every battle 1200 times, writes docs/BALANCE.md
-npm run campaign   # the operation, against the computer
+npm run campaign   # the operation as a text game
 npm run operations # lets bots play the operation 400 times, writes docs/OPERATION_REPORT.md
 ```
 
@@ -47,7 +48,7 @@ The rules live in `src/game/`, without any React, clock or unseeded randomness. 
 
 A scenario is one file in `src/scenarios/`: a map drawn as text, two armies and the terms of the battle. Add it to the list in `src/scenarios/index.ts` and it appears in the menu. The briefing for people and for the AI generals is written from those terms (`src/game/describe.ts`), and `scenarios.test.ts` checks that the map and the armies are playable. Then run `npm run balance`: one regiment more or less can decide a battle before it starts. The last results are in [docs/BALANCE.md](docs/BALANCE.md).
 
-The campaign lives in `src/campaign/`, and its only way into a battle is a `BattleSetup` and out of it a `BattleResult`. `hundredDays.ts` is the map and the armies, `rules.ts` the rules with every number in one place, `commands.ts` the text orders, and `bot.ts` the computer's commander. After a change to any of them, run `npm run operations`: it checks that bots can still finish the operation, and whether both sides can win it.
+The campaign lives in `src/campaign/`, and its only way into a battle is a `BattleSetup` and out of it a `BattleResult`. `hundredDays.ts` is the map and the armies, `rules.ts` the rules with every number in one place, `commands.ts` the text orders, and `bot.ts` the computer's commander. `play.ts` lets one person play against that commander, `choices.ts` says what he can order, and `chart.ts` draws the regions and roads as tiles. The terminal game and the screen (`src/ui/campaign/`) both play through these. After a change to any of them, run `npm run operations`: it checks that bots can still finish the operation, and whether both sides can win it.
 
 # 3D Battlefield
 The battle now plays out on a fully 3D field (toggle **3D / 2D** in the header; 3D is the default). It is a view over the exact same engine: rules, the CLI and the AI generals are unchanged, and everything is generated procedurally in code with no model, texture or audio files.

@@ -2,7 +2,23 @@
 
 An operation is a short campaign on a map of regions. You move whole corps from region to region, and where two armies meet, a normal battle of Regiments is fought. Losses carry over: a corps that is beaten on 16 June is still beaten on 18 June.
 
-It is a text game for now. The map on the screen comes later (phase 4 of the [plan](CAMPAIGN_PLAN.md)).
+Start it at the top of the main menu. The game explains itself there, and this page has the details.
+
+## On the screen
+
+- **The map** is made of tiles, like a battlefield. Each region is a patch of tiles around its town, with its border in the colour of whoever holds it. Corps march from region to region, not from tile to tile. The woods, hills and rivers show what kind of battlefield a region has. They do not slow down a march.
+- **To march,** click a corps and then a region with a dashed edge. A plain march happens at once, and **Undo** takes it back until you attack or end your turn.
+- **Everything with a price is shown first:** a forced march (orange edge), a track, or an attack (red edge). For an attack you see your chances, and you can click other corps to bring them along.
+- **When you are attacked,** the panel shows your chance to hold, who can come to help, and where you can fall back to.
+- **When a battle begins,** you see the odds and choose: command it yourself, auto-resolve, or watch two computer generals fight it. Watching and auto-resolve end in the same way.
+- **Do not just end your turns in a battle.** A defender outnumbered two to one who gives no orders is beaten in two or three battle turns.
+- **Menu** and closing the page lose nothing: the operation is saved after every order. **Saves** has three more places for positions you want to keep.
+
+The numbers in the plan of an attack are the computer's rough estimate. The odds before a battle are better: they come from fighting it up to 100 times on paper.
+
+## As a text game
+
+The same operation can be played in the terminal, by the same rules and against the same computer:
 
 ```bash
 npm run campaign                        # command the French
@@ -44,6 +60,8 @@ An army is **broken** once it has lost 35% of its men for good. It leaves the ca
 
 ## Your turn
 
+These are the orders of the text game. The screen gives the same ones for you.
+
 | Order | What it does |
 | :--- | :--- |
 | `march <corps> <region>` | Go to a region next door. If the enemy is there, this is an attack. |
@@ -74,7 +92,7 @@ The two Coalition armies never help each other, and never attack together. That 
 
 ## The battle
 
-Before it starts you can ask for the `odds` (the computer fights it 20 times on paper), `fight` it yourself with the normal battle orders, or let two computer generals settle it with `auto`.
+In the text game you can ask for the `odds` before it starts (the computer fights it 20 times on paper), `fight` it yourself with the normal battle orders, or let two computer generals settle it with `auto`.
 
 - The attacker has 10 turns to take the objective and hold it for 3 turns, to hold it when time runs out, or to break the enemy. A side breaks once it has lost 40% of its men.
 - Each side starts with 13 regiments on the field at most. The rest come on during battle turn 2. Corps that attack from another region than the first one arrive on battle turn 4.
