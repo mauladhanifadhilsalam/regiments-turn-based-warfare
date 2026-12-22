@@ -1,26 +1,15 @@
 # Campaign and scenario plan
 
-Status: proposal. No game code has been changed yet.
+Status: direction decided (WARNO-style operation). No game code has been changed yet.
 
-## 1. Recommendation
+## 1. Direction
 
-Build three things, in this order:
+Two things get built, in this order:
 
 1. **Scenarios**: single, hand-designed battles with their own map, forces, objectives and turn limit.
-2. **An operation**: a WARNO-style campaign. About 11 regions, about 8 turns, fixed forces, permanent losses, a clear end.
-3. **A grand campaign** (Total War style: economy, recruitment, diplomacy). Only if the operation turns out to be fun. It may never be worth it.
+2. **An operation**: a WARNO-style campaign. 11 regions, 8 turns, fixed forces, permanent losses, a clear end.
 
-WARNO and Total War are different games, and "like WARNO or Total War" hides the biggest decision in this project:
-
-| | WARNO-style operation | Total War-style grand campaign |
-| :--- | :--- | :--- |
-| Forces | Fixed at the start, losses are permanent | Recruited from an economy |
-| End | Objectives met or time runs out | Open-ended, dozens to hundreds of turns |
-| New systems needed | Map, movement, supply, battle hand-off | All of those, plus economy, buildings, recruitment, diplomacy, and an AI that handles all of it |
-| Battles per playthrough | About 10 to 20 | Hundreds, mostly auto-resolved |
-| Fit with this repo's goal (studying LLM generals) | Good: bounded, repeatable, comparable between models | Poor: too long and too noisy to compare runs |
-
-The operation is also a strict subset of the grand campaign, so starting there wastes nothing.
+A Total War-style grand campaign (economy, recruitment, diplomacy) is **out of scope**. It would need several more systems, and it runs too long to compare LLM generals fairly. Nothing here blocks adding one later.
 
 **The blocker is not the campaign map. It is the battle layer.** Today it cannot be started from a given army, cannot report a result, and has rules that differ depending on who is playing. Phase 0 fixes that, and skipping it would make every later phase harder.
 
@@ -42,6 +31,7 @@ Mouse clicks use `performMove` / `performAttack`. The CLI and the LLM use `apply
 | Attack with 0 MP (for example after entrenching) | Refused | Allowed |
 | Rotate a palisaded cannon | Refused | Allowed |
 | Entrench on the capture point | Allowed | Refused |
+| Step diagonally | One step, one tile's cost | Two steps, two tiles' cost |
 | Move or attack after someone has won | Refused | Allowed |
 
 A campaign hands results from one layer to the other, so the first row alone would leave it stuck.
@@ -67,9 +57,22 @@ The point also needs no garrison. A regiment that touches it once and leaves sti
 
 The winner of an even fight loses about 55% of its men. Carry that over unchanged and every army is finished after one battle. The campaign therefore needs a retreat order, partial recovery of casualties, and unequal fights as the normal case (100% against 70% strength cost the winner 36%).
 
-### 2.5 Entrenching nearly stops damage
+### 2.5 Attacking a defended position is close to hopeless
 
-A full-strength line volley does about 158 damage in the open, 50 to an entrenched target, and 8 to one entrenched on a hill or in a village. A defender who only has to survive would be close to unbeatable, so defenders need an objective or a clock working against them.
+An operation is mostly one side attacking ground the other side holds, so I simulated exactly that: the defender starts on the objective and the attacker has 12 turns to take it (150 battles per cell).
+
+| Regiments, attacker v defender | Today: attacker wins | Attacker's losses | With a 40% break point: attacker wins | Attacker's losses |
+| :--- | ---: | ---: | ---: | ---: |
+| 13 v 13 | 1% | 88% | 3% | 41% |
+| 13 v 10 | 17% | 85% | 37% | 40% |
+| 13 v 8 | 40% | 77% | 69% | 34% |
+| 13 v 6 | 87% | 57% | 100% | 11% |
+
+Under today's rules even a successful attack ruins the attacker. **One new rule fixes most of this: an army that has lost 40% of its men breaks and withdraws.** Bringing more troops then pays off, losing is survivable, and battles last about 4 turns instead of 12.
+
+I also tried weakening entrenchment (60% to 30%) on top. It went too far: 13 v 10 became a 97% win for the attacker. So entrenchment stays as it is for now, although it is strong: a line volley does about 158 damage in the open, 50 to an entrenched target, and 8 to one entrenched on a hill or in a village.
+
+*Limits:* the bot attacks clumsily, without massing or preparing with artillery, so real players should do better than these numbers. Results for small forces swing widely with the starting layout (8 v 8 gave 13%, 5 v 5 gave 72%), so each scenario must be tested on its own.
 
 ### 2.6 Free reinforcements would break the campaign
 
@@ -77,7 +80,7 @@ Base supply buys a new 1,000-man regiment every two turns, from nothing. In a ca
 
 ### 2.7 LLM battles are slow and expensive
 
-Rough estimate, assuming 3 iterations per turn and 4 characters per token: 180,000 to 270,000 input tokens per battle, plus 3 to 5 minutes of fixed delays before any model latency. An operation with 16 battles would be 3 to 4 million tokens. Auto-resolve is therefore required, not a convenience.
+Rough estimate, assuming 3 iterations per turn and 4 characters per token: 180,000 to 270,000 input tokens per battle, plus 3 to 5 minutes of fixed delays before any model latency. An operation with 16 battles would be 3 to 4 million tokens. The break point in 2.5 should cut this by about a third or more, which is still too much, so auto-resolve is required.
 
 The good news: a headless bot battle takes about **8 ms**.
 
@@ -118,9 +121,10 @@ interface BattleSetup {
   map: Tile[][];
   regiments: Regiment[];        // starting positions and current strength
   reserves: { 1: Reserve[]; 2: Reserve[] };   // named regiments and arrival turn
-  objectives: Objective[];      // hold, capture, survive, destroy, exit
+  objectives: Objective[];      // hold, capture, survive, destroy
   turnLimit: number;
   onTimeout: 1 | 2 | 'draw';
+  breakPoint: { 1: number; 2: number };   // share of men lost before the army withdraws
   firstPlayer: 1 | 2;
   economy: 'skirmish' | 'reserves';   // free supply, or named reserves only
   briefing: string;
@@ -144,7 +148,7 @@ Today's skirmish becomes just another `BattleSetup`.
 - It produces clear decisions: hold the junction, or cover both roads?
 - It needs far less UI and pathfinding, and region shapes can be drawn over it later.
 
-Each region has terrain, a controller, an optional depot, victory points and a **fixed map seed**, so fighting twice at Ligny means fighting on the same ground.
+Each region has terrain, a controller, an optional depot and a **fixed map seed**, so fighting twice at Ligny means fighting on the same ground.
 
 ### 3.3 Rules for the first version
 
@@ -152,16 +156,21 @@ All numbers are starting guesses to be tuned by simulation.
 
 | Topic | Rule |
 | :--- | :--- |
-| **Formation** | The unit you move. A corps of 4 to 10 named regiments with fatigue and supply status. |
-| **Movement** | 2 action points per turn. Road 1, track 2. Entering an enemy-held region starts a battle and ends movement. |
-| **Battle size** | At most 13 regiments per side deploy (today's number, which fits the map). The rest are reserves. |
-| **Reinforcement** | A neighbouring formation with 1 action point left can march to the battle. Its regiments arrive from turn 3 through the existing `spawn` route. |
-| **Avoiding battle** | A defender can withdraw to a free friendly region, giving up ground and a small rearguard loss. |
-| **Retreat in battle** | New `withdraw` order: regiments that reach their own map edge survive. |
+| **Turn order** | The French move all formations, then the coalition. Same pattern as a battle turn, so the LLM loop carries over. |
+| **Formation** | The unit you move. A corps of 2 to 8 named regiments with fatigue and supply status. |
+| **Movement** | One region per turn by road. A track takes two turns. Cavalry corps may move two regions. A forced march adds one region and costs fatigue. |
+| **Road capacity** | At most two formations use the same link in a turn, so the whole army cannot pour down one road. |
+| **Battle** | Entering an enemy-held region starts one and ends movement. |
+| **Battle size** | At most 13 regiments per side deploy (today's number, which fits the map): the lead corps plus one supporting corps. The rest are reserves. |
+| **Reinforcement** | A neighbouring formation that has not moved can march to the battle. Its regiments arrive from turn 2 through the existing `spawn` route. |
+| **Breaking** | An army that has lost 40% of its starting men withdraws, and the battle ends (see 2.5). |
+| **Choosing to retreat** | `withdraw` ends the battle at any time for a small rearguard loss. Before the battle, a defender can also give up the region without fighting. |
+| **After a defeat** | The loser retreats to a neighbouring friendly region. If there is none, the formation is destroyed. Cutting off a corps is the main way to win big. |
 | **Casualties** | Whoever holds the field recovers 40% of losses, the other side 20%, over two turns and only if in supply. |
 | **Supply** | Trace a path through friendly regions to a depot. Without one: no recovery, and fatigue builds. |
-| **Attack and defence** | The defender starts on the objective and the attacker has a turn limit. This replaces the symmetrical race in 2.3. |
-| **Winning** | Victory points at the turn limit, or an instant objective such as taking the enemy capital. |
+| **Attack and defence** | The defender starts on the objective and the attacker has a turn limit. |
+
+One region per turn matters. My first draft allowed two, which let the French march from Charleroi to Brussels in a single day. At one region it takes 4 of the 8 turns, leaving room for both sides to react.
 
 Left out of version 1 on purpose: economy, buildings, diplomacy, more than two sides, weather, naval, generals with skills. Fog of war and regiment experience come in phase 6.
 
@@ -212,7 +221,40 @@ graph TD
   GEM --- WAV
 ```
 
-The map is simplified from the real road network. Forces and victory points still need design work.
+The map is simplified from the real road network.
+
+**Forces.** One game regiment stands for about 4,000 men, which gives 81 regiments in 15 formations.
+
+| Side | Formation | Regiments | Starts at |
+| :--- | :--- | ---: | :--- |
+| French (29) | I d'Erlon | 5 | Charleroi |
+| | II Reille | 6 | Charleroi |
+| | III Vandamme | 4 | Charleroi |
+| | IV Gérard | 4 | Charleroi, turn 2 |
+| | VI Lobau | 2 | Charleroi, turn 2 |
+| | Imperial Guard | 5 | Charleroi |
+| | Reserve cavalry, Grouchy | 3 | Charleroi |
+| Anglo-Allied (22) | I Orange | 7 | Nivelles |
+| | II Hill | 6 | Hal, turn 2 |
+| | Reserve, Wellington | 6 | Brussels |
+| | Cavalry, Uxbridge | 3 | Hal, turn 2 |
+| Prussian (30) | I Zieten | 8 | Ligny |
+| | II Pirch | 8 | Namur |
+| | III Thielemann | 6 | Namur, turn 2 |
+| | IV Bülow | 8 | Gembloux, turn 4 |
+
+The coalition has 52 regiments against 29, but on turn 1 the French are together and their enemies are not. By the table in 2.5, 13 French regiments should beat Zieten's 8 alone about two times in three. Against two joined Prussian corps the odds collapse. That is the operation in one sentence: win early, or lose.
+
+**Victory**, checked at the end of turn 8 unless noted:
+
+| Result | Condition |
+| :--- | :--- |
+| French decisive | Hold Brussels while in supply. Ends the game at once. |
+| French minor | Either the Anglo-Allied or the Prussian army is below 40% of its starting men. |
+| Coalition decisive | The French army is below 40%, or the coalition holds Charleroi. Ends the game at once. |
+| Coalition minor | None of the above. |
+
+None of this has been played or simulated as a whole yet. That is the job of the checkpoint after phase 3.
 
 ### 3.7 Code layout
 
@@ -235,22 +277,33 @@ Sizes are relative. Each phase ends with something you can check.
 
 | Phase | Work | Size | Done when |
 | :--- | :--- | :---: | :--- |
-| **0. Foundations** | One rules path for mouse, CLI and LLM. Seeded randomness. Human / LLM / bot setting per side. API keys out of `GameState`. Add tests. Fix 2.2 and make the docs match the code. | M | Every row in 2.2 has a test. The same seed and orders give the same battle. Skirmish looks and plays as before, apart from the fixes. |
-| **1. Scenarios** | `BattleSetup` / `BattleResult`, objectives, turn limits, `withdraw`, scenario menu, generated LLM briefings that include terrain. Three scenarios: a meeting engagement, a village defence, a rearguard action. | M | All three can be played by a human or an LLM on either side. |
+| **0. Foundations** | One rules path for mouse, CLI and LLM. Seeded randomness. Human / LLM setting per side. API keys out of `GameState`. Add tests. Fix 2.2 and make the docs match the code. | M | Every row in 2.2 has a test. The same seed and orders give the same battle. Skirmish looks and plays as before, apart from the fixes. |
+| **1. Scenarios** | `BattleSetup` / `BattleResult`, objectives, turn limits, the 40% break point, `withdraw`, scenario menu, generated LLM briefings that include terrain. Three scenarios: a meeting engagement, a village defence, a rearguard action. | M | All three can be played by a human or an LLM on either side. |
 | **2. Bot and auto-resolve** | A competent bot, headless runner, odds preview, balance report. | M | You can play against the bot with no API key. Swapping sides on a symmetrical map changes the win rate by less than 10 points. |
 | **3. Campaign rules, no graphics** | Regions, movement, supply, battle hand-off, casualties, victory, save/load. Played by text commands. | L | Bots finish 100 full operations without errors. |
 | **4. Campaign screen** | 2D map, formation panel, battle prompt (fight / auto / withdraw), results, save slots. | L | A new player finishes the Hundred Days without using the CLI. |
 | **5. LLM high command** | Campaign briefing and commands, run logs, side-swapped matches, cost cap. | M | Two models finish an operation, and the log can replay it. |
 | **6. Depth** | Fog of war, regiment experience and battle honours, rivers between armies in 3D, a second operation. | L | Decided after playing phase 4. |
-| **7. Grand campaign** | Economy, recruitment, diplomacy. | XL | Only if phase 6 leaves you wanting it. |
 
 **Checkpoint after phase 3, before any UI work.** Using the simulated campaigns, ask:
 
 - Does the winner of the first battle win more than about 75% of campaigns? Then losses snowball and the later turns are pointless.
-- Do most campaigns end on the last turn with little fighting? Then defence is too strong (2.5).
+- Do most campaigns end on the last turn with little fighting? Then defence is still too strong (2.5).
 - Does one opening move win nearly always? Then the map has no real decision in it.
 
 Fix these while the campaign is still a text program. They cost far more to fix under a finished interface.
+
+### Phase 0 in detail
+
+One commit each, in this order. The game stays playable after every step.
+
+1. Add a test runner (Vitest) and tests that record how the rules behave today, including the known bugs.
+2. Move `applyCommands` and `processEndTurn` out of `src/App.tsx` into `src/game/commands.ts`. No behaviour change.
+3. Send mouse clicks and buttons through the same commands, and delete the duplicate mouse versions.
+4. Fix the rows in 2.2, each with its test. Diagonal steps follow the CLI rule. This is the one change mouse players will feel.
+5. Replace `Math.random` and `Date.now` in the rules with a seeded generator stored in the game state.
+6. Replace the *manual / ai* switch with a setting per side, and move API keys out of `GameState`.
+7. Correct `RULES.md`, `commands.md` and the LLM instructions to match the code.
 
 ## 5. Risks
 
@@ -262,12 +315,16 @@ Fix these while the campaign is still a text program. They cost far more to fix 
 | Auto-resolve feels unfair compared with fighting it yourself | Show the odds first. Let the player replay the auto-resolved battle in 3D. |
 | Too much scope for one project | Every phase ships something playable or testable. Stopping after phase 2 still leaves a clearly better game. |
 
-## 6. Decisions needed
+## 6. Decisions
 
-1. **Operation or grand campaign?** This plan assumes the operation.
-2. **Setting:** the Hundred Days, another historical campaign, or an invented one?
-3. **Main audience: human players or LLM research?** If research comes first, phase 5 should move ahead of phase 4.
-4. **Which rules are right where docs and code disagree?** I suggest the code, with one exception: box formation is documented as a massive defence against cavalry, but in code it only cancels the rear-attack bonus. A frontal hussar charge does the same damage either way (about 123).
+| Question | Status |
+| :--- | :--- |
+| Operation or grand campaign? | **Decided: operation.** |
+| Setting | Assumed: the Hundred Days. Easy to change until phase 3. |
+| Human players or LLM research first? | Assumed: human players. If research matters more, swap phases 4 and 5. |
+| Which rules are right where docs and code disagree? | Assumed: the code. |
+
+The rule conflicts are listed below. Box formation is one more: it is documented as a massive defence against cavalry, but in code it only cancels the rear-attack bonus, and a frontal hussar charge does the same damage either way (about 123). I would strengthen it in phase 1 rather than change the docs.
 
 | Rule | Docs say (`RULES.md`) | Code does |
 | :--- | :--- | :--- |
@@ -283,3 +340,5 @@ Fix these while the campaign is still a text program. They cost far more to fix 
 ## Notes on sources
 
 The WARNO description (persistent losses, action points, objectives with a time limit, auto-resolve) comes from reviews and community guides, not official documentation: [Matchstick Eyes review](https://www.matchstickeyes.com/series/warno/), [Steam guide](https://steamcommunity.com/sharedfiles/filedetails/?id=2727549821), [Steel Division wiki on Army General](https://steeldivision.fandom.com/wiki/Army_General). None of the numbers in this plan are copied from it.
+
+Corps strengths come from Wikipedia: [order of battle](https://en.wikipedia.org/wiki/Waterloo_campaign_order_of_battle) and [Waterloo campaign](https://en.wikipedia.org/wiki/Waterloo_campaign). The two pages disagree on several corps by up to about 5,000 men, and I found no total for the Imperial Guard, so its 5 regiments are my estimate. Starting regions are simplified for play. Check both before the operation is final.
