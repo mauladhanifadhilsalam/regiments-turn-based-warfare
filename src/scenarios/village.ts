@@ -56,6 +56,7 @@ export const village: Scenario = {
         british('line_infantry', 12, 17),
         british('line_infantry', 14, 17),
         british('line_infantry', 11, 19),
+        british('line_infantry', 9, 16),
         british('light_infantry', 5, 16),
         british('light_infantry', 15, 16),
         british('cannon', 9, 18),

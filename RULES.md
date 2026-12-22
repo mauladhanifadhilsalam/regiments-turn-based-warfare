@@ -21,8 +21,8 @@ There is no time limit and no breaking point, because both sides can keep raisin
 | Scenario | Attacker | Turns | Hold for | British | French |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **The Two Farms** | Nobody | 10 | 3 turns | 10 regiments, 7150 men | 10 regiments, 7150 men |
-| **The Village** | The British | 10 | 3 turns | 12 regiments, 8300 men | 8 regiments, 6150 men |
-| **The Rearguard** | The French, who move first | 8 | 2 turns | 7 regiments, 5150 men | 10 regiments, 7150 men |
+| **The Village** | The British | 10 | 3 turns | 13 regiments, 9300 men | 8 regiments, 6150 men |
+| **The Rearguard** | The French, who move first | 8 | 2 turns | 8 regiments, 5750 men | 10 regiments, 7150 men |
 
 *   **Objectives**: The attacker wins by owning **all** of them at the end of the given number of its own turns in a row, or when time runs out. The defender only has to stop that. If nobody is the attacker, both sides can win by holding.
 *   **Breaking Point**: An army that has lost **40%** of the men it brought breaks, and loses at once. Reserves that have not arrived count as part of the army. If both armies break in the same exchange, the attacker in that exchange wins.

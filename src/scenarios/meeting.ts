@@ -46,7 +46,7 @@ const army = (side: Side) => {
     { regiment: raise('cannon'), arrives: 2 },
     { regiment: raise('line_infantry'), arrives: 3 },
     { regiment: raise('line_infantry'), arrives: 3 },
-    { regiment: raise('light_infantry'), arrives: 4 },
+    { regiment: raise('light_infantry'), arrives: 3 },
   ];
   return { regiments, reserves };
 };

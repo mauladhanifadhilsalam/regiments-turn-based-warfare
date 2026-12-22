@@ -55,6 +55,7 @@ export const rearguard: Scenario = {
         british('line_infantry', 13, 10),
         british('line_infantry', 14, 11),
         british('light_infantry', 6, 9),
+        british('light_infantry', 13, 8),
         british('cannon', 15, 10),
         british('chasseurs', 6, 11),
         french('line_infantry', 1, 7),
