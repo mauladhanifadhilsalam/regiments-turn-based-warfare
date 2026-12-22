@@ -5,10 +5,10 @@ import { makeRng } from '../core/noise';
 export const SUN_DIR = new THREE.Vector3(-0.55, 0.62, 0.42).normalize();
 
 const SKY = {
-  top: new THREE.Color('#3f74b5'),
-  horizon: new THREE.Color('#cfd9dc'),
+  top: new THREE.Color('#3a72ba'),
+  horizon: new THREE.Color('#c2d3df'),
   bottom: new THREE.Color('#8f9a70'),
-  fog: new THREE.Color('#c3cfcf'),
+  fog: new THREE.Color('#bccbd3'),
 };
 
 /** Tileable cloud noise in four octave groups, sampled by the sky and by the clouds' shadows on the ground. */
@@ -97,7 +97,7 @@ const skyMaterial = (clouds: boolean) => new THREE.ShaderMaterial({
         if (h > 0.015) {
           vec2 p = d.xz / (h + 0.13) * 0.1 + uCloudShift * 0.7;
           float c = cover(p);
-          float dens = smoothstep(0.5, 0.72, c);
+          float dens = smoothstep(0.53, 0.72, c);
           // Lit on the sunward side, grey beneath.
           float toSun = cover(p + uSunDir.xz * 0.02);
           float light = clamp(0.62 + (c - toSun) * 5.0, 0.0, 1.0);

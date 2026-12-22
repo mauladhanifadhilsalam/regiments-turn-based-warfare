@@ -44,7 +44,7 @@ export class CameraRig {
     c.enableDamping = true;
     c.dampingFactor = 0.09;
     c.screenSpacePanning = false;
-    c.minDistance = 4;
+    c.minDistance = 2.4;
     c.maxDistance = 85;
     c.minPolarAngle = 0.12;
     c.maxPolarAngle = 1.36;

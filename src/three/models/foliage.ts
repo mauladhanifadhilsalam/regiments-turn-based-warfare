@@ -84,6 +84,7 @@ export const makeLeafMaterial = () => {
       .replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
         // Mip-mapping eats away at cut-outs far off; thicken them to keep the crown full.
         { vec2 dx = dFdx(vMapUv) * 512.0, dy = dFdy(vMapUv) * 512.0; diffuseColor.a *= 1.0 + 0.3 * max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy)))); }`)
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = clamp(diffuseColor.rgb, 0.0, 1.0);')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);\nnonPerturbedNormal = normal;')
       .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
         // Sun coming through the leaves from behind.
@@ -172,40 +173,40 @@ export const oakWood = (near: boolean) => {
     limb(b, [[0, 0.38, 0], [-0.07, 0.52, -0.03], [-0.14, 0.64, -0.06]], 0.023, 0.011);
     limb(b, [[0, 0.42, 0], [0.02, 0.54, -0.08], [0.04, 0.62, -0.15]], 0.019, 0.009);
   }
-  mass(b, near ? OAK : OAK.slice(0, 5), near ? 0.72 : 0.8, '#33491f');
+  mass(b, near ? OAK : OAK.slice(0, 5), near ? 0.72 : 0.8, '#3f5a26');
   b.shade((_x, y, _z, _nx, ny) => (0.75 + 0.25 * ny) * (y > 0.45 && y < 0.65 ? 0.75 : 1));
   return b.build();
 };
-export const oakLeaves = (near: boolean) => crown(near ? OAK : OAK.slice(0, 6), near ? 15 : 6, near ? 0.098 : 0.15, SPRAY.broad, '#4d6a2c', '#8fae4d', 31);
+export const oakLeaves = (near: boolean) => crown(near ? OAK : OAK.slice(0, 6), near ? 15 : 6, near ? 0.098 : 0.15, SPRAY.broad, '#668638', '#b2cc63', 31);
 
 export const poplarWood = (near: boolean) => {
   const b = new GeoBuilder((near ? 0 : 1) as Lod);
   limb(b, [[0, -0.05, 0], [0, 0.2, 0], [0.004, 0.5, 0]], 0.04, 0.02);
-  mass(b, POPLAR, 0.66, '#35491f', 1.25);
+  mass(b, POPLAR, 0.66, '#425b27', 1.25);
   b.shade((_x, _y, _z, _nx, ny) => 0.78 + 0.22 * ny);
   return b.build();
 };
-export const poplarLeaves = (near: boolean) => crown(POPLAR, near ? 24 : 9, near ? 0.07 : 0.105, SPRAY.small, '#56712f', '#93b154', 32, 1.2);
+export const poplarLeaves = (near: boolean) => crown(POPLAR, near ? 24 : 9, near ? 0.07 : 0.105, SPRAY.small, '#6d8b3b', '#b0cb68', 32, 1.2);
 
 export const bushWood = () => {
   const b = new GeoBuilder(1);
-  mass(b, BUSH, 0.74, '#344a20');
+  mass(b, BUSH, 0.74, '#405a27');
   b.shade((_x, y, _z, _nx, ny) => (0.7 + 0.3 * ny) * (y < 0.03 ? 0.7 : 1));
   return b.build();
 };
-export const bushLeaves = () => crown(BUSH, 26, 0.052, SPRAY.bramble, '#4a672b', '#86a549', 33);
+export const bushLeaves = () => crown(BUSH, 26, 0.052, SPRAY.bramble, '#628239', '#a9c35e', 33);
 
 export const firWood = (near: boolean) => {
   const b = new GeoBuilder((near ? 0 : 1) as Lod);
   limb(b, [[0, -0.05, 0], [0, 0.3, 0], [0, 1.0, 0]], 0.045, 0.008);
   b.surf('leaves');
-  for (let i = 0; i < 4; i++) { const t = i / 3; b.cone(0.165 - t * 0.105, 0.4 - t * 0.08, near ? 9 : 6, '#26391f', { p: [0, 0.4 + t * 0.56, 0], r: [0, i, 0] }); }
+  for (let i = 0; i < 4; i++) { const t = i / 3; b.cone(0.165 - t * 0.105, 0.4 - t * 0.08, near ? 9 : 6, '#314a27', { p: [0, 0.4 + t * 0.56, 0], r: [0, i, 0] }); }
   b.shade((_x, _y, _z, _nx, ny) => 0.8 + 0.2 * ny);
   return b.build();
 };
 export const firLeaves = (near: boolean) => {
   const cards = new Cards(), rng = makeRng(34), tiers = near ? 9 : 5;
-  const lo = new THREE.Color('#3f5c30'), hi = new THREE.Color('#6f9150'), c = new THREE.Color();
+  const lo = new THREE.Color('#55783f'), hi = new THREE.Color('#8fb168'), c = new THREE.Color();
   for (let i = 0; i < tiers; i++) {
     const t = i / (tiers - 1), y = 0.23 + t * 0.86, reach = (0.33 - t * 0.255) * (0.94 + rng() * 0.12), n = Math.round((near ? 9 : 6) - t * 4);
     for (let k = 0; k < n; k++) {
@@ -263,7 +264,7 @@ export const makeGrassMaterial = () => {
         float sw = max(position.y, 0.0); sw *= sw;
         transformed.x += (sin(uTime * 1.6 + ip.x * 0.8 + ip.y * 0.3) * 0.7 + 0.5) * 2.4 * sw;
         transformed.z += cos(uTime * 1.2 + ip.y * 0.7) * 1.3 * sw;`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);\nnonPerturbedNormal = normal;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = clamp(diffuseColor.rgb, 0.0, 1.0);').replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);\nnonPerturbedNormal = normal;');
   };
   m.customProgramCacheKey = () => 'grass';
   return m;

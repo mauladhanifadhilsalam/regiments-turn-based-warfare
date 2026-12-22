@@ -74,7 +74,7 @@ export class Effects {
     this.group.add(this.craters);
 
     for (let i = 0; i < 4; i++) {
-      const light = new THREE.PointLight('#ffa54a', 0, 7, 1.7);
+      const light = new THREE.PointLight('#ff9a45', 0, 7, 1.7);
       this.lights.push({ light, t: 1, peak: 0, fade: 6 });
       this.group.add(light);
     }
@@ -115,7 +115,7 @@ export class Effects {
     l.t = 0;
     l.peak = peak;
     l.fade = fade;
-    this.glowSmoke(pos, Math.min(2.4, peak * 0.09));
+    this.glowSmoke(pos, Math.min(2.4, peak * 0.2));
   }
 
   private glowSmoke(pos: THREE.Vector3, k: number) {
@@ -151,7 +151,7 @@ export class Effects {
       const v = rand(0.5, 2.1) * (1 - i * 0.12), w = rand(0.86, 0.97);
       this.smoke.spawn({
         ...at(0.03 + i * 0.02), vx: dir.x * v + rand(-0.12, 0.12), vy: dir.y * v + rand(0.0, 0.13), vz: dir.z * v + rand(-0.12, 0.12),
-        drag: 3.1, grav: -0.012, wind: 0.13, life: rand(4, 8.5), s0: 0.07 * s, s1: rand(0.5, 1.0) * s, tile: puff(), r: w, g: w, b: w * 1.01, a: rand(0.42, 0.62), fadeIn: 0.025, vrot: rand(-0.35, 0.35),
+        drag: 3.1, grav: -0.012, wind: 0.13, life: rand(4.5, 9.5), s0: 0.07 * s, s1: rand(0.5, 1.0) * s, tile: puff(), r: w, g: w, b: w * 1.01, a: rand(0.42, 0.62), fadeIn: 0.025, vrot: rand(-0.35, 0.35),
       });
     }
     this.smoke.spawn({ x: pan.x, y: pan.y + 0.02, z: pan.z, vx: rand(-0.1, 0.1), vy: rand(0.25, 0.4), vz: rand(-0.1, 0.1), drag: 2.4, wind: 0.1, life: rand(1.6, 2.6), s0: 0.035, s1: 0.22, tile: puff(), r: 0.94, g: 0.94, b: 0.96, a: 0.5, fadeIn: 0.04 });
@@ -159,18 +159,18 @@ export class Effects {
 
   /** The glare of a whole rank firing at once. */
   volleyGlare(pos: THREE.Vector3, men: number) {
-    this.flashLight(pos, 3 + Math.min(12, men * 0.55), 8);
+    this.flashLight(pos, 2 + Math.min(6, men * 0.28), 8);
   }
 
   // -- artillery -------------------------------------------------------------------
 
   cannonBlast(muzzle: THREE.Vector3, vent: THREE.Vector3, dir: THREE.Vector3) {
     const f = this.fire_;
-    this.flashLight(muzzle, 34, 4.5);
+    this.flashLight(muzzle, 8, 6);
     const at = (d: number) => ({ x: muzzle.x + dir.x * d, y: muzzle.y + dir.y * d, z: muzzle.z + dir.z * d });
-    for (let i = 0; i < 3; i++) f.spawn({ ...at(0.3 + i * 0.16), vx: dir.x * 1.6, vy: dir.y * 1.6, vz: dir.z * 1.6, life: 0.16 + i * 0.03, s0: 0.42 - i * 0.07, s1: 0.5 - i * 0.06, stretch: 2.2, tile: FIRE.tongue, r: 3.2, g: 1.5, b: 0.42, a: 1, fadeIn: 0.01, drag: 4 });
-    f.spawn({ ...at(0.05), life: 0.12, s0: 0.78, s1: 0.5, tile: FIRE.star, r: 3.4, g: 2.2, b: 1.0, a: 1, fadeIn: 0.01 });
-    f.spawn({ ...at(0.2), life: 0.2, s0: 1.7, s1: 1.2, tile: FIRE.glow, r: 1.3, g: 0.55, b: 0.14, a: 0.6, fadeIn: 0.01 });
+    for (let i = 0; i < 3; i++) f.spawn({ ...at(0.3 + i * 0.16), vx: dir.x * 1.6, vy: dir.y * 1.6, vz: dir.z * 1.6, life: 0.16 + i * 0.03, s0: 0.42 - i * 0.07, s1: 0.5 - i * 0.06, stretch: 2.2, tile: FIRE.tongue, r: 2.3, g: 1.08, b: 0.3, a: 1, fadeIn: 0.01, drag: 4 });
+    f.spawn({ ...at(0.05), life: 0.11, s0: 0.62, s1: 0.4, tile: FIRE.star, r: 2.2, g: 1.4, b: 0.62, a: 1, fadeIn: 0.01 });
+    f.spawn({ ...at(0.2), life: 0.2, s0: 1.5, s1: 1.0, tile: FIRE.glow, r: 0.9, g: 0.38, b: 0.1, a: 0.45, fadeIn: 0.01 });
     // Fire and smoke spurt from the touch-hole.
     f.spawn({ x: vent.x, y: vent.y + 0.11, z: vent.z, vy: 1, life: 0.13, s0: 0.09, s1: 0.1, stretch: 2.8, tile: FIRE.tongue, r: 2.8, g: 1.5, b: 0.5, a: 1, fadeIn: 0.01 });
     for (let i = 0; i < 4; i++) this.smoke.spawn({ x: vent.x, y: vent.y + 0.03, z: vent.z, vx: rand(-0.12, 0.12), vy: rand(0.7, 1.5), vz: rand(-0.12, 0.12), drag: 2.6, wind: 0.12, life: rand(2, 3.4), s0: 0.05, s1: 0.4, tile: puff(), r: 0.92, g: 0.92, b: 0.94, a: 0.5, fadeIn: 0.03 });

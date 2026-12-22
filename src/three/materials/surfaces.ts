@@ -321,10 +321,12 @@ export const injectSurfaces = (shader: { uniforms: Record<string, THREE.IUniform
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>\n${FRAG_HEAD}`)
     .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+      // At the rim of a sliver of a triangle the colour can be extrapolated far out of range.
+      diffuseColor.rgb = clamp(diffuseColor.rgb, 0.0, 1.0);
       vec4 surf = texture(uSurfTex, vec3(vSurfUv, floor(vSurf.x + 0.5)));
       diffuseColor.rgb = surfVary(diffuseColor.rgb, vSurf.w) * surf.b * 2.0;`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vSurf.y * surf.a * 2.0, 0.08, 1.0);')
-    .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurf.z;')
+    .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = clamp(vSurf.z, 0.0, 1.0);')
     .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
       {
         vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition);

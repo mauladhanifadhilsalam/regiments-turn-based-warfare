@@ -167,7 +167,7 @@ export type PoolKind = 'smoke' | 'fire' | 'earth';
 const VERTEX = /* glsl */ `
   attribute vec3 iPos;
   attribute vec4 iCol;
-  attribute vec4 iShape;  // size, rotation, tile, stretch
+  attribute vec4 iShape;  // size, rotation, tile, stretch (for smoke, minus its age)
   attribute vec4 iMove;   // velocity, ground height beneath
   varying vec2 vUv;
   varying vec4 vCol;
@@ -178,6 +178,7 @@ const VERTEX = /* glsl */ `
     varying float vGlow;
     varying float vAbove;
     varying float vSize;
+    varying float vAge;
     varying vec2 vTurn;
   #endif
   #include <fog_pars_vertex>
@@ -212,6 +213,7 @@ const VERTEX = /* glsl */ `
       vec3 up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
       vAbove = iPos.y + dot(vec3(p, 0.0), up) - iMove.w;
       vSize = iShape.x;
+      vAge = -iShape.w;
       // Thin out right in front of the eye.
       vCol.a *= smoothstep(0.4, 1.6, -mvPosition.z);
     #endif
@@ -229,6 +231,7 @@ const FRAGMENT = /* glsl */ `
     varying float vGlow;
     varying float vAbove;
     varying float vSize;
+    varying float vAge;
     varying vec2 vTurn;
   #endif
   #include <common>
@@ -239,12 +242,16 @@ const FRAGMENT = /* glsl */ `
     #ifdef SMOKE
       // Settle softly onto the ground instead of cutting into it.
       a *= smoothstep(-0.02, min(0.24, vSize * 0.45), vAbove);
+      // As it ages the cloud frays, its thin parts going first.
+      a *= clamp((t.a - vAge * 0.5) / (max(t.a, 0.01) * (1.0 - vAge * 0.5)), 0.0, 1.0);
       if (a < 0.003) discard;
       vec2 n2 = t.rg * 2.0 - 1.0;
       n2 = vec2(vTurn.x * n2.x - vTurn.y * n2.y, vTurn.y * n2.x + vTurn.x * n2.y);
       vec3 n = normalize(vec3(n2, 0.55));
-      float lit = clamp(dot(n, vSun) * 0.5 + 0.5, 0.0, 1.0);
-      vec3 shade = mix(vec3(0.33, 0.37, 0.44), vec3(1.0, 0.95, 0.86), lit * (0.45 + 0.55 * t.b));
+      float lit = smoothstep(0.08, 0.95, dot(n, vSun) * 0.5 + 0.5);
+      // The bank as a whole is lit from above and grey underneath.
+      lit *= mix(0.5, 1.0, smoothstep(0.02, 0.62, vAbove));
+      vec3 shade = mix(vec3(0.27, 0.31, 0.38), vec3(1.0, 0.95, 0.86), lit * (0.4 + 0.6 * t.b));
       vec3 col = vCol.rgb * shade + vec3(1.0, 0.5, 0.16) * vGlow * (0.4 + 0.6 * t.b);
       gl_FragColor = vec4(col, a);
     #else
@@ -353,10 +360,10 @@ export class ParticlePool {
       const p = list[order[j]];
       const t = 1 - p.life / p.max;
       const size = p.s0 + (p.s1 - p.s0) * (1 - (1 - t) * (1 - t));
-      const fade = clamp(t / p.fadeIn, 0, 1) * Math.pow(1 - t, this.kind === 'smoke' ? 1.25 : 1.4);
+      const fade = clamp(t / p.fadeIn, 0, 1) * Math.pow(1 - t, this.kind === 'smoke' ? 0.95 : 1.4);
       this.pos[j * 3] = p.x; this.pos[j * 3 + 1] = p.y; this.pos[j * 3 + 2] = p.z;
       this.col[j * 4] = p.r; this.col[j * 4 + 1] = p.g; this.col[j * 4 + 2] = p.b; this.col[j * 4 + 3] = p.a * (this.kind === 'earth' ? clamp((1 - t) * 5, 0, 1) : fade);
-      this.shape[j * 4] = size; this.shape[j * 4 + 1] = p.rot; this.shape[j * 4 + 2] = p.tile; this.shape[j * 4 + 3] = p.stretch;
+      this.shape[j * 4] = size; this.shape[j * 4 + 1] = p.rot; this.shape[j * 4 + 2] = p.tile; this.shape[j * 4 + 3] = this.kind === 'smoke' ? -t : p.stretch;
       this.move[j * 4] = p.vx; this.move[j * 4 + 1] = p.vy; this.move[j * 4 + 2] = p.vz;
       this.move[j * 4 + 3] = this.kind === 'smoke' ? ground(p.x, p.z) : 0;
     }
@@ -382,7 +389,15 @@ export class ParticlePool {
   }
 }
 
-const TRAILS = 40, POINTS = 14, TRAIL_LIFE = 0.17;
+const TRAILS = 40, POINTS = 24, TRAIL_LIFE = 0.13;
+/** Points drawn between one frame's blade and the next, so a fast cut is an arc and not a polygon. */
+const BETWEEN = 4;
+
+/** From `p` to `r`, leaving `p` in the direction it was already travelling from `o`. */
+const curve = (o: THREE.Vector3, p: THREE.Vector3, r: THREE.Vector3, k: number) => {
+  const h = k * k * (3 - 2 * k), m = k * (1 - k) * (1 - k) * 0.5;
+  return p.clone().multiplyScalar(1 - h + m).addScaledVector(r, h).addScaledVector(o, -m);
+};
 
 interface Trail { key: string; pts: { a: THREE.Vector3; b: THREE.Vector3; t: number }[] }
 
@@ -407,7 +422,7 @@ export class BladeTrails {
     this.mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
       vertexShader: 'attribute float aAlpha; varying float vA; void main() { vA = aAlpha; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'varying float vA; void main() { gl_FragColor = vec4(vec3(0.86, 0.93, 1.0) * 1.3, vA * vA * 0.75);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+      fragmentShader: 'varying float vA; void main() { gl_FragColor = vec4(vec3(0.86, 0.93, 1.0) * 1.5, vA * vA * 0.7);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
     });
     this.mesh = new THREE.Mesh(this.geo, this.mat);
     this.mesh.frustumCulled = false;
@@ -422,8 +437,15 @@ export class BladeTrails {
       t = { key, pts: [] };
       this.trails.push(t);
     }
+    const p = t.pts[0], q = t.pts[Math.min(BETWEEN, t.pts.length - 1)];
+    if (p && p.b.distanceToSquared(b) > 1e-5) {
+      for (let i = 1; i < BETWEEN; i++) {
+        const k = i / BETWEEN;
+        t.pts.unshift({ a: curve(q.a, p.a, a, k), b: curve(q.b, p.b, b, k), t: 0 });
+      }
+    }
     t.pts.unshift({ a: a.clone(), b: b.clone(), t: 0 });
-    if (t.pts.length > POINTS) t.pts.pop();
+    if (t.pts.length > POINTS) t.pts.length = POINTS;
   }
 
   update(dt: number) {
@@ -440,8 +462,9 @@ export class BladeTrails {
         const p = t.pts[Math.min(i, t.pts.length - 1)], o = (k * POINTS + i) * 2;
         p.a.toArray(this.pos, o * 3);
         p.b.toArray(this.pos, (o + 1) * 3);
-        const fade = i < t.pts.length ? Math.max(0, 1 - p.t / TRAIL_LIFE) : 0;
-        this.alpha[o] = fade * 0.25;
+        // Fades along the cut as well as with time, and to nothing towards the hilt.
+        const fade = i < t.pts.length ? Math.max(0, 1 - p.t / TRAIL_LIFE) * (1 - i / t.pts.length) : 0;
+        this.alpha[o] = 0;
         this.alpha[o + 1] = fade;
       }
     });

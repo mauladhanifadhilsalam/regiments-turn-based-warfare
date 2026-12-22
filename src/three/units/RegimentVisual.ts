@@ -1067,7 +1067,7 @@ export class RegimentVisual {
         const t = now - c.at;
         if (t > CUT.swing - 0.03 && t < CUT.bite + 0.09) {
           const tip = onWeapon(space, p, [0, SABRE.rise(SABRE.tip), SABRE.tip], _v);
-          ctx.effects.blade(`${this.id}:${f.seed}`, onWeapon(space, p, [0, SABRE.rise(0.12), 0.12], _v2), tip);
+          ctx.effects.blade(`${this.id}:${f.seed}`, onWeapon(space, p, [0, SABRE.rise(0.15), 0.15], _v2), tip);
           if (!c.struck && t > CUT.bite - 0.02) {
             c.struck = true;
             if (Math.random() < 0.8) ctx.effects.clash(tip, _dir.set(Math.sin(f.heading), 0.2, Math.cos(f.heading)), 1);

@@ -8,9 +8,9 @@ import { TerrainModel } from './TerrainModel';
 const col = (hex: string) => new THREE.Color(hex);
 
 const C = {
-  grassA: col('#5f7f33'),
-  grassB: col('#839c45'),
-  grassDry: col('#a39b52'),
+  grassA: col('#617b3a'),
+  grassB: col('#83954c'),
+  grassDry: col('#a1975a'),
   forest: col('#4b5a2c'),
   hill: col('#858449'),
   rock: col('#8d8577'),

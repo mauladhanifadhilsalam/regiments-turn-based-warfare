@@ -14,6 +14,7 @@ import { BattleAudio } from './audio';
 import { CameraRig } from './CameraRig';
 import { Effects } from './effects';
 import { HoverInfo, Reach, paintOverlay } from './highlights';
+import { PostFx } from './postfx';
 
 export interface BattlefieldOptions {
   labels: boolean;
@@ -76,6 +77,10 @@ export class Battlefield {
   private resizeObs: ResizeObserver;
   private disposed = false;
   private opts: BattlefieldOptions;
+  private post: PostFx | null = null;
+  /** How far the picture has been simplified to keep up: 0 is everything, 3 the least. */
+  private strain = 0;
+  private slow = { time: 0, frames: 0 };
 
   constructor(private container: HTMLElement, private cb: BattlefieldCallbacks, opts: BattlefieldOptions) {
     this.opts = { ...opts };
@@ -165,7 +170,10 @@ export class Battlefield {
     this.units?.setLabelsVisible(this.opts.labels);
     this.labels.domElement.style.display = this.opts.labels ? '' : 'none';
     this.audio.setEnabled(this.opts.sound);
-    if (prevQuality !== this.opts.quality) this.applyQuality();
+    if (prevQuality !== this.opts.quality) {
+      this.strain = 0;
+      this.applyQuality();
+    }
   }
 
   /**
@@ -232,6 +240,7 @@ export class Battlefield {
     el.removeEventListener('dblclick', this.onDblClick);
     window.removeEventListener('keydown', this.onKey);
     this.disposeWorld();
+    this.post?.dispose();
     this.effects.dispose();
     this.env.dispose();
     this.audio.dispose();
@@ -315,12 +324,31 @@ export class Battlefield {
   }
 
   private applyQuality() {
-    const high = this.opts.quality === 'high';
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, high ? 2 : 1));
+    const high = this.opts.quality === 'high', k = this.strain;
+    const ratio = high ? [2, 1.4, 1.1, 1][k] : k > 1 ? 0.8 : 1;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, ratio));
+    const post = high && k < 2;
+    if (post && !this.post) this.post = new PostFx(this.renderer, this.scene, this.rig.camera);
+    else if (!post && this.post) { this.post.dispose(); this.post = null; }
     this.env.sun.castShadow = high;
-    this.effects.density = high ? 1 : 0.5;
-    this.units?.setLodBias(high ? 1 : 1.9, high);
+    this.effects.density = high && k < 3 ? 1 : 0.5;
+    this.units?.setLodBias(high ? [1, 1.15, 1.45, 1.9][k] : 1.9, high);
     this.resize();
+  }
+
+  /** On a machine that cannot keep up, gives up sharpness first, then the glow, then detail. */
+  private watchPace(ms: number) {
+    // A long gap is a hidden tab or a world being built, not a slow picture.
+    if (ms > 400 || document.hidden) return;
+    this.slow.time += ms;
+    this.slow.frames++;
+    if (this.slow.time < 2500) return;
+    const mean = this.slow.time / this.slow.frames;
+    this.slow.time = this.slow.frames = 0;
+    if (mean > 36 && this.strain < 3) {
+      this.strain++;
+      this.applyQuality();
+    }
   }
 
   private resize() {
@@ -329,6 +357,7 @@ export class Battlefield {
     this.renderer.setSize(w, h, false);
     this.renderer.domElement.style.width = `${w}px`;
     this.renderer.domElement.style.height = `${h}px`;
+    this.post?.setSize(w, h, this.renderer.getPixelRatio());
     this.labels.setSize(w, h);
     this.rig.resize(w, h);
   }
@@ -422,8 +451,10 @@ export class Battlefield {
     this.raf = requestAnimationFrame(this.loop);
     const nowMs = performance.now();
     const dt = Math.min(0.05, (nowMs - this.last) / 1000);
+    const gap = nowMs - this.last;
     this.last = nowMs;
     if (this.paused) return;
+    this.watchPace(gap);
     this.simulate(dt);
     this.render();
   };
@@ -438,7 +469,8 @@ export class Battlefield {
   }
 
   private render() {
-    this.renderer.render(this.scene, this.rig.camera);
+    if (this.post) this.post.render();
+    else this.renderer.render(this.scene, this.rig.camera);
     if (this.opts.labels && this.model) this.labels.render(this.scene, this.rig.camera);
   }
 
