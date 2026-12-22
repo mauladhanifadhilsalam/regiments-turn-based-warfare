@@ -34,7 +34,6 @@ import {
   Terminal,
   Settings,
   Cpu,
-  X,
   Box,
   LayoutGrid
 } from 'lucide-react';
@@ -43,13 +42,18 @@ import { twMerge } from 'tailwind-merge';
 
 import { GoogleGenAI } from "@google/genai";
 import { Client } from "langsmith";
-import { Tile, GameState, UnitType, GameAnimation, AiConfig } from './game/types';
+import { Tile, GameState, UnitType, GameAnimation } from './game/types';
+import { defaultMatch, MatchSettings, Side, viewRotation, withControllers } from './game/match';
+import { MatchSettingsDialog } from './ui/MatchSettingsDialog';
 import { applyCommands } from './game/commands';
 import { computeReach, costTo } from './game/reach';
 import { getInitialState, getTerrainMpCost, isTargetInFiringLine, getZoCStatus, getTerrainDefenseBonus, UNIT_COSTS } from './game/engine';
 
 // The 3D battlefield (three.js) is code-split so the 2D view stays light.
 const BattlefieldView = lazy(() => import('./three/BattlefieldView'));
+
+/** Thrown inside an AI turn that is no longer wanted. */
+class CalledOff extends Error {}
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -200,184 +204,6 @@ const UnitIcon = ({ type }: { type: UnitType }) => {
   }
 };
 
-const AiConfigModal = ({ 
-  isOpen, 
-  onClose, 
-  aiConfigs, 
-  onSave 
-}: { 
-  isOpen: boolean; 
-  onClose: () => void; 
-  aiConfigs: { [key: number]: AiConfig };
-  onSave: (configs: { [key: number]: AiConfig }) => void;
-}) => {
-  const [localConfigs, setLocalConfigs] = useState(aiConfigs);
-
-  if (!isOpen) return null;
-
-  return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
-      <motion.div 
-        initial={{ scale: 0.9, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        className="bg-[#E4E3E0] border-2 border-[#141414] p-8 max-w-2xl w-full shadow-2xl flex flex-col gap-6"
-      >
-        <div className="flex justify-between items-center border-b border-[#141414] pb-4">
-          <h2 className="text-2xl font-bold uppercase tracking-tight">AI General Configuration</h2>
-          <button onClick={onClose} className="hover:rotate-90 transition-transform">
-            <X size={24} />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          {[1, 2].map(playerNum => (
-            <div key={playerNum} className="space-y-4 p-4 border border-[#141414]/20 bg-white/50">
-              <h3 className="font-bold uppercase text-sm border-b border-[#141414] pb-2">Player {playerNum}</h3>
-              
-              <div className="space-y-1">
-                <label className="text-[10px] uppercase font-bold opacity-60">Gemini API Key</label>
-                <input 
-                  type="password"
-                  value={localConfigs[playerNum].apiKey}
-                  onChange={(e) => setLocalConfigs(prev => ({
-                    ...prev,
-                    [playerNum]: { ...prev[playerNum], apiKey: e.target.value }
-                  }))}
-                  placeholder="Paste your key here..."
-                  className="w-full p-2 bg-white border border-[#141414] font-mono text-xs focus:ring-1 focus:ring-[#141414] outline-none"
-                />
-              </div>
-
-              <div className="flex items-center gap-2 pt-1">
-                <input 
-                  type="checkbox"
-                  id={`vertex-${playerNum}`}
-                  checked={localConfigs[playerNum].useVertexAI || false}
-                  onChange={(e) => setLocalConfigs(prev => ({
-                    ...prev,
-                    [playerNum]: { ...prev[playerNum], useVertexAI: e.target.checked }
-                  }))}
-                  className="accent-[#141414]"
-                />
-                <label htmlFor={`vertex-${playerNum}`} className="text-[10px] uppercase font-bold opacity-60 cursor-pointer">Use Vertex AI (Google Cloud)</label>
-              </div>
-
-              {localConfigs[playerNum].useVertexAI && (
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="space-y-1">
-                    <label className="text-[10px] uppercase font-bold opacity-60">Project ID</label>
-                    <input 
-                      type="text"
-                      value={localConfigs[playerNum].projectId || ''}
-                      onChange={(e) => setLocalConfigs(prev => ({
-                        ...prev,
-                        [playerNum]: { ...prev[playerNum], projectId: e.target.value }
-                      }))}
-                      placeholder="my-project-id"
-                      className="w-full p-2 bg-white border border-[#141414] font-mono text-[10px] focus:ring-1 focus:ring-[#141414] outline-none"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[10px] uppercase font-bold opacity-60">Location</label>
-                    <input 
-                      type="text"
-                      value={localConfigs[playerNum].location || ''}
-                      onChange={(e) => setLocalConfigs(prev => ({
-                        ...prev,
-                        [playerNum]: { ...prev[playerNum], location: e.target.value }
-                      }))}
-                      placeholder="us-central1"
-                      className="w-full p-2 bg-white border border-[#141414] font-mono text-[10px] focus:ring-1 focus:ring-[#141414] outline-none"
-                    />
-                  </div>
-                </div>
-              )}
-
-              <div className="space-y-1">
-                <label className="text-[10px] uppercase font-bold opacity-60">Model Selection</label>
-                <select 
-                  value={localConfigs[playerNum].model}
-                  onChange={(e) => setLocalConfigs(prev => ({
-                    ...prev,
-                    [playerNum]: { ...prev[playerNum], model: e.target.value }
-                  }))}
-                  className="w-full p-2 bg-white border border-[#141414] font-mono text-xs focus:ring-1 focus:ring-[#141414] outline-none"
-                >
-                  <optgroup label="Gemini 3 Series">
-                    <option value="gemini-3-flash-preview">Gemini 3 Flash (Fast)</option>
-                    <option value="gemini-3.1-pro-preview">Gemini 3.1 Pro (Advanced)</option>
-                    <option value="gemini-3.1-flash-lite-preview">Gemini 3.1 Flash Lite (Lite)</option>
-                  </optgroup>
-                  <optgroup label="Gemini 2.5 Series">
-                    <option value="gemini-2.5-flash-latest">Gemini 2.5 Flash (Latest)</option>
-                  </optgroup>
-                  <optgroup label="Gemini 2.0 Series">
-                    <option value="gemini-2.0-flash-exp">Gemini 2.0 Flash (Exp)</option>
-                  </optgroup>
-                  <optgroup label="Gemini 1.5 Series">
-                    <option value="gemini-1.5-pro-latest">Gemini 1.5 Pro (Stable)</option>
-                    <option value="gemini-1.5-flash-latest">Gemini 1.5 Flash (Stable)</option>
-                  </optgroup>
-                </select>
-              </div>
-
-              <div className="space-y-1 pt-2 border-t border-[#141414]/10">
-                <label className="text-[10px] uppercase font-bold opacity-60">LangSmith API Key (Optional)</label>
-                <input 
-                  type="password"
-                  value={localConfigs[playerNum].langsmithApiKey || ''}
-                  onChange={(e) => setLocalConfigs(prev => ({
-                    ...prev,
-                    [playerNum]: { ...prev[playerNum], langsmithApiKey: e.target.value }
-                  }))}
-                  placeholder="ls__..."
-                  className="w-full p-2 bg-white border border-[#141414] font-mono text-xs focus:ring-1 focus:ring-[#141414] outline-none"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[10px] uppercase font-bold opacity-60">LangSmith Project</label>
-                <input 
-                  type="text"
-                  value={localConfigs[playerNum].langsmithProject || ''}
-                  onChange={(e) => setLocalConfigs(prev => ({
-                    ...prev,
-                    [playerNum]: { ...prev[playerNum], langsmithProject: e.target.value }
-                  }))}
-                  className="w-full p-2 bg-white border border-[#141414] font-mono text-xs focus:ring-1 focus:ring-[#141414] outline-none"
-                />
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <div className="text-[10px] uppercase opacity-50 font-mono leading-relaxed">
-          * Your API keys are kept in memory only and never saved to any server. 
-          Configure different models for each player to see how they compete tactically.
-        </div>
-
-        <div className="flex gap-4 mt-4">
-          <button 
-            onClick={() => {
-              onSave(localConfigs);
-              onClose();
-            }}
-            className="flex-1 bg-[#141414] text-[#E4E3E0] p-3 uppercase font-bold hover:bg-opacity-90 transition-all"
-          >
-            Deploy AI Generals
-          </button>
-          <button 
-            onClick={onClose}
-            className="px-6 border border-[#141414] uppercase font-bold hover:bg-[#141414] hover:text-[#E4E3E0] transition-all"
-          >
-            Cancel
-          </button>
-        </div>
-      </motion.div>
-    </div>
-  );
-};
-
 export default function App() {
   const [gameState, setGameState] = useState<GameState>(() => getInitialState(newSeed()));
   const [hoveredTile, setHoveredTile] = useState<Tile | null>(null);
@@ -389,7 +215,10 @@ export default function App() {
   const [isAiThinking, setIsAiThinking] = useState(false);
   const [aiMonologue, setAiMonologue] = useState<string | null>(null);
   const [aiInstructions, setAiInstructions] = useState<string>('');
-  const [showAiConfig, setShowAiConfig] = useState(false);
+  const [match, setMatch] = useState<MatchSettings>(defaultMatch);
+  const [inBattle, setInBattle] = useState(false);
+  /** Settings being edited in the dialog, or null while it is closed. */
+  const [editing, setEditing] = useState<MatchSettings | null>(null);
   const [isArchiveOpen, setIsArchiveOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'3d' | '2d'>(() => {
     try {
@@ -399,6 +228,14 @@ export default function App() {
     }
   });
   const aiTurnRef = useRef<{ turn: number, player: number } | null>(null);
+  /** Counts AI turns, so that one still waiting for an answer can tell it was called off. */
+  const aiRunRef = useRef(0);
+  /** Bumped to make the AI start its turn again, even if nothing else has changed. */
+  const [aiAttempt, setAiAttempt] = useState(0);
+
+  const mover: Side = gameState.currentPlayer === 1 ? 1 : 2;
+  const aiToMove = match[mover].controller === 'llm';
+  const humanToMove = !aiToMove && !gameState.winner;
 
   useEffect(() => {
     try {
@@ -415,11 +252,10 @@ export default function App() {
       .catch(err => console.error("Failed to load AI instructions", err));
   }, []);
 
+  const rotationForMatch = viewRotation(match, gameState.currentPlayer);
   useEffect(() => {
-    if (gameState.gameMode === 'ai') {
-      setMapRotation(gameState.currentPlayer === 1 ? 0 : 180);
-    }
-  }, [gameState.currentPlayer, gameState.gameMode]);
+    if (inBattle) setMapRotation(rotationForMatch);
+  }, [inBattle, rotationForMatch]);
 
   const getGameStateString = useCallback((state: GameState = gameState) => {
     let stateStr = `--- BATTLEFIELD STATUS (Turn ${state.turn}) ---\n`;
@@ -474,6 +310,7 @@ export default function App() {
   };
 
   const selectedUnit = gameState.regiments.find(r => r.id === gameState.selectedUnitId);
+  const canCommand = humanToMove && selectedUnit?.owner === gameState.currentPlayer;
 
   /** Runs commands on the battle and keeps animations that are still playing. */
   const runCommands = (cmd: string) => {
@@ -506,7 +343,7 @@ export default function App() {
 
     const unitAtTile = gameState.regiments.find(r => r.x === x && r.y === y);
 
-    if (selectedUnit && selectedUnit.owner === gameState.currentPlayer) {
+    if (selectedUnit && canCommand) {
       const dist = Math.max(Math.abs(selectedUnit.x - x), Math.abs(selectedUnit.y - y));
 
       if (unitAtTile && unitAtTile.owner !== gameState.currentPlayer) {
@@ -540,13 +377,12 @@ export default function App() {
   };
 
   const runAiTurn = useCallback(async () => {
-    const config = gameState.aiConfigs[gameState.currentPlayer];
+    const config = match[mover].ai;
     const apiKey = config.apiKey;
-    if (!apiKey) {
-      addBattlefieldLog(`ERROR: API Key for Player ${gameState.currentPlayer} not found. Please configure AI settings.`);
-      setIsAiThinking(false);
-      return;
-    }
+    const run = ++aiRunRef.current;
+    const stopIfCalledOff = () => {
+      if (run !== aiRunRef.current) throw new CalledOff();
+    };
 
     setIsAiThinking(true);
     setAiMonologue(null);
@@ -568,6 +404,7 @@ export default function App() {
             const delay = Math.pow(2, i) * 2000 + Math.random() * 1000;
             addBattlefieldLog(`AI Player ${gameState.currentPlayer} is hitting rate limits. Retrying in ${Math.round(delay/1000)}s...`);
             await new Promise(resolve => setTimeout(resolve, delay));
+            stopIfCalledOff();
             continue;
           }
           throw error;
@@ -661,6 +498,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
           response = await retryWithBackoff(() => chat.sendMessage({ message: prompt }));
         }
 
+        stopIfCalledOff();
         const responseText = response.text;
         if (!responseText) {
           throw new Error("Empty response from AI");
@@ -680,7 +518,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
             ...currentGameState,
             monologueHistory: [...currentGameState.monologueHistory, newMonologueEntry]
           };
-          setGameState(currentGameState);
+          setGameState(prev => ({ ...prev, monologueHistory: [...prev.monologueHistory, newMonologueEntry] }));
         }
 
         const commandMatch = responseText.match(/```(?:bash|text|cli|sh)?\s*([\s\S]*?)```/i);
@@ -713,8 +551,10 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
             const { newState, logs, cli, error, exportRequested } = applyCommands(currentGameState, trimmedCmd);
             if (exportRequested) exportLogs();
             
+            // Update the UI immediately, without taking away what the player is looking at.
+            const selectionMoved = newState.selectedUnitId !== currentGameState.selectedUnitId;
             currentGameState = newState;
-            setGameState(newState); // Update UI immediately
+            setGameState(prev => (selectionMoved ? newState : { ...newState, selectedUnitId: prev.selectedUnitId }));
             
             iterationLogs = [...logs, ...iterationLogs];
             iterationCli = [...cli, ...iterationCli];
@@ -730,6 +570,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
             }
 
             await new Promise(resolve => setTimeout(resolve, 800));
+            stopIfCalledOff();
           }
 
           // Collect output for AI's next iteration
@@ -745,6 +586,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
           addBattlefieldLog(`AI Player ${currentGameState.currentPlayer} is analyzing results...`);
           // Increased delay to stay under RPM limits
           await new Promise(resolve => setTimeout(resolve, 3500));
+          stopIfCalledOff();
         }
       }
 
@@ -766,12 +608,15 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
       // Clear monologue after turn ends
       setTimeout(() => setAiMonologue(null), 3000);
     } catch (error: any) {
-      console.error("AI Turn Error:", error);
+      const calledOff = error instanceof CalledOff;
+      if (!calledOff) console.error("AI Turn Error:", error);
       const isRateLimit = error?.message?.includes('429') || error?.status === 429 || JSON.stringify(error).includes('429');
-      if (isRateLimit) {
-        addBattlefieldLog(`CRITICAL: AI Player ${gameState.currentPlayer} hit API rate limits. Please wait a minute before trying again or use a paid API key.`);
+      if (calledOff) {
+        // The battle was reset or the player took over: nothing to report.
+      } else if (isRateLimit) {
+        addBattlefieldLog(`CRITICAL: AI Player ${gameState.currentPlayer} hit API rate limits. Wait a minute, then open "Players" to try again, use another key or take command yourself.`);
       } else {
-        addBattlefieldLog("AI encountered an error during its turn.");
+        addBattlefieldLog(`AI Player ${mover} encountered an error during its turn. Open "Players" to try again or take command yourself.`);
       }
       
       // Update LangSmith parent run with error
@@ -782,12 +627,12 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
         }).catch(err => console.error("Failed to update LangSmith run with error:", err));
       }
     } finally {
-      setIsAiThinking(false);
+      if (run === aiRunRef.current) setIsAiThinking(false);
     }
-  }, [aiInstructions, getGameStateString, gameState]);
+  }, [aiInstructions, getGameStateString, gameState, match, mover]);
 
   useEffect(() => {
-    if (gameState.gameMode === 'ai' && !gameState.winner && !isAiThinking) {
+    if (inBattle && aiToMove && !gameState.winner && !isAiThinking) {
       // Check if we've already started processing this turn/player
       if (aiTurnRef.current?.turn === gameState.turn && aiTurnRef.current?.player === gameState.currentPlayer) {
         return;
@@ -800,10 +645,27 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
       }, 1000);
       return () => clearTimeout(timer);
     }
-  }, [gameState.gameMode, gameState.currentPlayer, gameState.winner, gameState.turn, isAiThinking, runAiTurn]);
+  }, [inBattle, aiToMove, gameState.currentPlayer, gameState.winner, gameState.turn, isAiThinking, runAiTurn, aiAttempt]);
+
+  /** Drops an AI turn in progress. If it is still an AI's turn afterwards, it starts afresh. */
+  const callOffAi = () => {
+    aiRunRef.current += 1;
+    aiTurnRef.current = null;
+    setAiAttempt(n => n + 1);
+    setIsAiThinking(false);
+    setAiMonologue(null);
+  };
+
+  const startBattle = (settings: MatchSettings) => {
+    callOffAi();
+    setMatch(settings);
+    setEditing(null);
+    setInBattle(true);
+  };
 
   const resetGame = () => {
-    aiTurnRef.current = null;
+    callOffAi();
+    setInBattle(false);
     animationsSeen.current.clear();
     setGameState(getInitialState(newSeed()));
   };
@@ -819,50 +681,48 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
     URL.revokeObjectURL(url);
   };
 
-  if (gameState.gameMode === null) {
+  const settingsDialog = editing && (
+    <MatchSettingsDialog
+      match={editing}
+      submitLabel={inBattle ? 'Apply' : 'To Battle'}
+      onSubmit={startBattle}
+      onClose={() => setEditing(null)}
+    />
+  );
+
+  if (!inBattle) {
+    const modes = [
+      { title: 'Two Players', text: 'Take turns at the same screen', icon: Users, onClick: () => startBattle(withControllers(match, 'human', 'human')) },
+      { title: 'Player vs AI', text: 'Face an AI general', icon: Sword, onClick: () => setEditing(withControllers(match, 'human', 'llm')) },
+      { title: 'AI vs AI', text: 'Watch AI generals battle', icon: Terminal, onClick: () => setEditing(withControllers(match, 'llm', 'llm')) },
+    ];
     return (
-      <div className="fixed inset-0 bg-[#E4E3E0] flex items-center justify-center z-50 p-8">
-        <div className="max-w-2xl w-full border border-[#141414] p-12 bg-white shadow-2xl flex flex-col gap-8">
+      <div className="fixed inset-0 bg-[#E4E3E0] flex items-center justify-center z-50 p-8 overflow-y-auto">
+        <div className="max-w-3xl w-full border border-[#141414] p-12 bg-white shadow-2xl flex flex-col gap-8">
           <div className="text-center space-y-2">
             <h1 className="text-6xl font-serif italic tracking-tighter leading-none">REGIMENTS</h1>
           </div>
-          
-          <div className="grid grid-cols-2 gap-6">
-            <button 
-              onClick={() => setGameState(prev => ({ ...prev, gameMode: 'manual' }))}
-              className="p-8 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] transition-all flex flex-col items-center gap-4 group"
-            >
-              <Users size={48} className="group-hover:scale-110 transition-transform" />
-              <div className="text-center">
-                <h2 className="text-xl font-bold uppercase">Manual Play</h2>
-                <p className="text-[10px] uppercase opacity-50 font-mono mt-1">Command your troops directly</p>
-              </div>
-            </button>
-            
-            <button 
-              onClick={() => setShowAiConfig(true)}
-              className="p-8 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] transition-all flex flex-col items-center gap-4 group"
-            >
-              <Terminal size={48} className="group-hover:scale-110 transition-transform" />
-              <div className="text-center">
-                <h2 className="text-xl font-bold uppercase">AI Gameplay</h2>
-                <p className="text-[10px] uppercase opacity-50 font-mono mt-1">Watch AI Generals battle</p>
-              </div>
-            </button>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {modes.map(({ title, text, icon: Icon, onClick }) => (
+              <button
+                key={title}
+                onClick={onClick}
+                className="p-8 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] transition-all flex flex-col items-center gap-4 group"
+              >
+                <Icon size={48} className="group-hover:scale-110 transition-transform" />
+                <div className="text-center">
+                  <h2 className="text-xl font-bold uppercase">{title}</h2>
+                  <p className="text-[10px] uppercase opacity-50 font-mono mt-1">{text}</p>
+                </div>
+              </button>
+            ))}
           </div>
-          
-          <AiConfigModal 
-            isOpen={showAiConfig}
-            onClose={() => setShowAiConfig(false)}
-            aiConfigs={gameState.aiConfigs}
-            onSave={(configs) => {
-              setGameState(prev => ({ ...prev, gameMode: 'ai', aiConfigs: configs }));
-              setShowAiConfig(false);
-            }}
-          />
+
+          {settingsDialog}
 
           <div className="border-t border-[#141414]/10 pt-6 text-center">
-            <p className="text-[10px] uppercase font-mono opacity-40">Bring your own API keys!</p>
+            <p className="text-[10px] uppercase font-mono opacity-40">AI generals need your own API key</p>
           </div>
         </div>
       </div>
@@ -925,11 +785,11 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
               <Terminal size={14} /> {isRightSidebarOpen ? 'Hide HUD' : 'Show HUD'}
             </button>
             <button 
-              onClick={() => setShowAiConfig(true)}
+              onClick={() => setEditing(match)}
               className="p-2 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] transition-colors flex items-center gap-2 text-[10px] uppercase font-bold tracking-tighter"
-              title="AI Settings"
+              title="Who commands each side"
             >
-              <Settings size={14} /> AI Settings
+              <Settings size={14} /> Players
             </button>
           </div>
           <div className="text-right">
@@ -1106,7 +966,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                             <div className="grid grid-cols-2 gap-1">
                               <button 
                                 onClick={() => giveOrder(`rtl ${selectedUnit.id}`)}
-                                disabled={selectedUnit.mp < 1 || selectedUnit.owner !== gameState.currentPlayer}
+                                disabled={selectedUnit.mp < 1 || !canCommand}
                                 className="py-3 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] disabled:opacity-30 transition-all flex items-center justify-center"
                                 title="Rotate CCW (1 MP)"
                               >
@@ -1114,7 +974,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                               </button>
                               <button 
                                 onClick={() => giveOrder(`rtr ${selectedUnit.id}`)}
-                                disabled={selectedUnit.mp < 1 || selectedUnit.owner !== gameState.currentPlayer}
+                                disabled={selectedUnit.mp < 1 || !canCommand}
                                 className="py-3 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] disabled:opacity-30 transition-all flex items-center justify-center"
                                 title="Rotate CW (1 MP)"
                               >
@@ -1123,7 +983,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                             </div>
                             <button 
                               onClick={() => giveOrder(`ent ${selectedUnit.id}`)}
-                              disabled={selectedUnit.mp < 1 || selectedUnit.isEntrenched || selectedUnit.owner !== gameState.currentPlayer}
+                              disabled={selectedUnit.mp < 1 || selectedUnit.isEntrenched || !canCommand}
                               className="py-3 border border-[#141414] uppercase text-[10px] font-bold tracking-widest hover:bg-[#141414] hover:text-[#E4E3E0] disabled:opacity-30 transition-all flex items-center justify-center gap-2"
                             >
                               <Shield size={14} /> Entrench
@@ -1133,7 +993,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                           {selectedUnit.type === 'line_infantry' && (
                             <button 
                               onClick={() => giveOrder(`box ${selectedUnit.id}`)}
-                              disabled={selectedUnit.mp < 1 || selectedUnit.owner !== gameState.currentPlayer}
+                              disabled={selectedUnit.mp < 1 || !canCommand}
                               className={cn(
                                 "w-full py-3 border border-[#141414] uppercase text-[10px] font-bold tracking-widest transition-all flex items-center justify-center gap-2",
                                 selectedUnit.isBoxFormation ? "bg-[#141414] text-[#E4E3E0]" : "hover:bg-[#141414] hover:text-[#E4E3E0]"
@@ -1146,7 +1006,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                           {selectedUnit.type === 'cannon' && (
                             <button 
                               onClick={() => giveOrder(`pal ${selectedUnit.id}`)}
-                              disabled={selectedUnit.mp < 1 || selectedUnit.owner !== gameState.currentPlayer}
+                              disabled={selectedUnit.mp < 1 || !canCommand}
                               className={cn(
                                 "w-full py-3 border border-[#141414] uppercase text-[10px] font-bold tracking-widest transition-all flex items-center justify-center gap-2",
                                 selectedUnit.isPalisaded ? "bg-[#141414] text-[#E4E3E0]" : "hover:bg-[#141414] hover:text-[#E4E3E0]"
@@ -1172,7 +1032,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                       <button
                         key={type}
                         onClick={() => giveOrder(`spawn ${type}`)}
-                        disabled={gameState.supply[gameState.currentPlayer] < UNIT_COSTS[type]}
+                        disabled={!humanToMove || gameState.supply[gameState.currentPlayer] < UNIT_COSTS[type]}
                         className="p-2 border border-[#141414] text-[10px] uppercase font-bold flex justify-between items-center hover:bg-[#141414] hover:text-[#E4E3E0] disabled:opacity-30 transition-all"
                       >
                         <span>{type.replace('_', ' ')}</span>
@@ -1222,7 +1082,8 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
               <BattlefieldView
                 gameState={gameState}
                 mapRotation={mapRotation}
-                aiMode={gameState.gameMode === 'ai'}
+                aiMode={match[1].controller === 'llm' || match[2].controller === 'llm'}
+                canCommand={canCommand}
                 onTileClick={(x, y) => handleTileClick(x, y, true)}
                 onTileHover={setHoveredTile}
               />
@@ -1248,8 +1109,8 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                 const dy = selectedUnit ? Math.abs(selectedUnit.y - y) : 0;
                 const dist = Math.max(dx, dy);
                 
-                const canMoveTo = selectedUnit && selectedUnit.owner === gameState.currentPlayer && !unit && dist === 1 && !selectedUnit.isBoxFormation && !selectedUnit.isPalisaded && reach !== null && costTo(reach, x, y) !== null;
-                const canAttack = selectedUnit && selectedUnit.owner === gameState.currentPlayer && unit && unit.owner !== gameState.currentPlayer && dist <= selectedUnit.range && !selectedUnit.hasAttacked && selectedUnit.mp >= 1 && isTargetInFiringLine(selectedUnit, x, y);
+                const canMoveTo = selectedUnit && canCommand && !unit && dist === 1 && !selectedUnit.isBoxFormation && !selectedUnit.isPalisaded && reach !== null && costTo(reach, x, y) !== null;
+                const canAttack = selectedUnit && canCommand && unit && unit.owner !== gameState.currentPlayer && dist <= selectedUnit.range && !selectedUnit.hasAttacked && selectedUnit.mp >= 1 && isTargetInFiringLine(selectedUnit, x, y);
 
                 const isDangerous = zocStatus.takesDamage;
 
@@ -1390,15 +1251,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
           </motion.div>
           )}
 
-          <AiConfigModal 
-        isOpen={showAiConfig}
-        onClose={() => setShowAiConfig(false)}
-        aiConfigs={gameState.aiConfigs}
-        onSave={(configs) => {
-          setGameState(prev => ({ ...prev, aiConfigs: configs }));
-          setShowAiConfig(false);
-        }}
-      />
+          {settingsDialog}
 
       {/* Winner Overlay */}
           <AnimatePresence>
@@ -1414,7 +1267,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                   onClick={resetGame}
                   className="px-12 py-4 border border-[#E4E3E0] hover:bg-[#E4E3E0] hover:text-[#141414] transition-all uppercase font-bold tracking-widest"
                 >
-                  New Campaign
+                  New Battle
                 </button>
               </motion.div>
             )}
@@ -1534,7 +1387,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                         autoFocus
                         rows={3}
                         value={commandInput}
-                        disabled={isAiThinking}
+                        disabled={!humanToMove}
                         onChange={(e) => {
                           setCommandInput(e.target.value);
                           if (commandError) setCommandError(null);
@@ -1560,7 +1413,8 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                       setCommandInput('');
                       setCommandError(null);
                     }}
-                    className="w-full py-6 bg-[#141414] text-[#E4E3E0] uppercase font-bold tracking-[0.2em] hover:bg-[#2a2a2a] transition-all flex items-center justify-center gap-3 group"
+                    disabled={!humanToMove}
+                    className="w-full py-6 disabled:opacity-30 bg-[#141414] text-[#E4E3E0] uppercase font-bold tracking-[0.2em] hover:bg-[#2a2a2a] transition-all flex items-center justify-center gap-3 group"
                   >
                     End Turn <ChevronRight size={20} className="group-hover:translate-x-1 transition-transform" />
                   </button>

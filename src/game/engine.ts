@@ -304,11 +304,6 @@ export const getInitialState = (seed: number): GameState => {
     capturePointTurns: 0,
     battlefieldLogs: ["Welcome Commander. 19th Century Warfare Simulation Active."],
     cliHistory: [],
-    gameMode: null,
-    aiConfigs: {
-      1: { apiKey: '', model: 'gemini-3-flash-preview', langsmithApiKey: '', langsmithProject: 'regiments-p1' },
-      2: { apiKey: '', model: 'gemini-3-flash-preview', langsmithApiKey: '', langsmithProject: 'regiments-p2' }
-    },
     monologueHistory: []
   };
 };

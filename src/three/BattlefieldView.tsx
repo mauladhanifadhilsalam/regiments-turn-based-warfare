@@ -9,7 +9,10 @@ import { MAP_N, TILE } from './core/constants';
 interface Props {
   gameState: GameState;
   mapRotation: number;
+  /** Whether an AI plays either side; the camera then follows the action by default. */
   aiMode: boolean;
+  /** Whether clicks can give orders to the selected regiment right now. */
+  canCommand: boolean;
   onTileClick: (x: number, y: number) => void;
   onTileHover: (tile: Tile | null) => void;
 }
@@ -119,7 +122,7 @@ const Minimap = ({ state, view, onPick }: { state: GameState; view: CameraView |
   );
 };
 
-export default function BattlefieldView({ gameState, mapRotation, aiMode, onTileClick, onTileHover }: Props) {
+export default function BattlefieldView({ gameState, mapRotation, aiMode, canCommand, onTileClick, onTileHover }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
   const bfRef = useRef<Battlefield | null>(null);
   const clickRef = useRef(onTileClick);
@@ -296,8 +299,8 @@ export default function BattlefieldView({ gameState, mapRotation, aiMode, onTile
               <div className="opacity-80">{tooltip.unit.id} · {tooltip.unit.men}/{tooltip.unit.maxMen} men · {tooltip.unit.mp} MP</div>
             </div>
           )}
-          {tooltip.info.attack && <div className="mt-1 font-bold text-red-700 uppercase">⚔ Click to engage</div>}
-          {tooltip.info.path && tooltip.info.cost !== null && (
+          {canCommand && tooltip.info.attack && <div className="mt-1 font-bold text-red-700 uppercase">⚔ Click to engage</div>}
+          {canCommand && tooltip.info.path && tooltip.info.cost !== null && (
             <div className="mt-1 font-bold text-blue-800 uppercase">→ March here · {tooltip.info.cost} MP</div>
           )}
         </div>

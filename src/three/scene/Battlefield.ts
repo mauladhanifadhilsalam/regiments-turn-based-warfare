@@ -123,7 +123,7 @@ export class Battlefield {
     if (sig !== this.sig || reset) {
       this.sig = sig;
       this.buildWorld(state);
-      this.focusOnPlayer(state.currentPlayer, false);
+      this.focusOnPlayer(this.rotationDeg === 180 ? 2 : 1, false);
     }
     this.state = state;
     this.units!.sync(state);

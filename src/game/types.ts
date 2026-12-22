@@ -43,16 +43,6 @@ export interface GameAnimation {
   damage?: number;
 }
 
-export interface AiConfig {
-  apiKey: string;
-  model: string;
-  langsmithApiKey?: string;
-  langsmithProject?: string;
-  useVertexAI?: boolean;
-  projectId?: string;
-  location?: string;
-}
-
 export interface MonologueEntry {
   turn: number;
   player: number;
@@ -81,7 +71,5 @@ export interface GameState {
   capturePointTurns: number;
   battlefieldLogs: string[];
   cliHistory: string[];
-  gameMode: 'manual' | 'ai' | null;
-  aiConfigs: { [key: number]: AiConfig };
   monologueHistory: MonologueEntry[];
 }
