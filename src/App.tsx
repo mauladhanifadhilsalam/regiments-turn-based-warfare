@@ -42,12 +42,13 @@ import { twMerge } from 'tailwind-merge';
 
 import { GoogleGenAI } from "@google/genai";
 import { Client } from "langsmith";
-import { Tile, GameState, UnitType, GameAnimation } from './game/types';
-import { defaultMatch, MatchSettings, Side, viewRotation, withControllers } from './game/match';
+import { Tile, GameState, UnitType, GameAnimation, Side } from './game/types';
+import { defaultMatch, MatchSettings, viewRotation, withControllers } from './game/match';
 import { MatchSettingsDialog } from './ui/MatchSettingsDialog';
 import { applyCommands } from './game/commands';
 import { computeReach, costTo } from './game/reach';
-import { getInitialState, getTerrainMpCost, isTargetInFiringLine, getZoCStatus, getTerrainDefenseFor, ENTRENCH_DEFENSE, PALISADE_DEFENSE, UNIT_COSTS } from './game/engine';
+import { createSkirmish } from './game/battle';
+import { getTerrainMpCost, isTargetInFiringLine, getZoCStatus, getTerrainDefenseFor, ENTRENCH_DEFENSE, PALISADE_DEFENSE, UNIT_COSTS } from './game/engine';
 
 // The 3D battlefield (three.js) is code-split so the 2D view stays light.
 const BattlefieldView = lazy(() => import('./three/BattlefieldView'));
@@ -205,7 +206,7 @@ const UnitIcon = ({ type }: { type: UnitType }) => {
 };
 
 export default function App() {
-  const [gameState, setGameState] = useState<GameState>(() => getInitialState(newSeed()));
+  const [gameState, setGameState] = useState<GameState>(() => createSkirmish(newSeed()));
   const [hoveredTile, setHoveredTile] = useState<Tile | null>(null);
   const [mapRotation, setMapRotation] = useState(0);
   const [commandInput, setCommandInput] = useState('');
@@ -668,7 +669,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
     callOffAi();
     setInBattle(false);
     animationsSeen.current.clear();
-    setGameState(getInitialState(newSeed()));
+    setGameState(createSkirmish(newSeed()));
   };
 
   const exportLogs = () => {

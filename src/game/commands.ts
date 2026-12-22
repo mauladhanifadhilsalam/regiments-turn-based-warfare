@@ -2,8 +2,11 @@ import {
   calculateDamage, createInitialRegiment, findPath, getTerrainMpCost, getZoCStatus,
   isTargetInFiringLine, SUPPLY_NODE_BONUS, SUPPLY_PER_TURN, UNIT_COSTS,
 } from './engine';
+import {
+  canWinByHolding, endBattle, getResult, holderOfAll, outcomeOfLosses, outcomeOnTime, ownerAt, rosterEntry, shareLost,
+} from './battle';
 import { randomStream } from './rng';
-import { Facing, GameAnimation, GameState, Regiment, Tile, UnitType } from './types';
+import { Facing, GameAnimation, GameState, Point, Side, Tile, UnitType } from './types';
 
 export interface CommandResult {
   newState: GameState;
@@ -17,30 +20,34 @@ export interface CommandResult {
 }
 
 /** Commands that change the battle. The rest only answer questions, so they still work after it ends. */
-const ORDERS = new Set(['mv', 'eg', 'ent', 'rtr', 'rtl', 'rlt', 'rtn', 'rte', 'rts', 'rtw', 'box', 'pal', 'spawn', 'end']);
+const ORDERS = new Set(['mv', 'eg', 'ent', 'rtr', 'rtl', 'rlt', 'rtn', 'rte', 'rts', 'rtw', 'box', 'pal', 'spawn', 'withdraw', 'end']);
 
-/** The winner once a side has no regiments left. If both fall together, the side that attacked wins. */
-const lastArmyStanding = (regiments: Regiment[], attacker: number): number | null => {
-  const enemy = attacker === 1 ? 2 : 1;
-  if (!regiments.some(r => r.owner === enemy)) return attacker;
-  if (!regiments.some(r => r.owner === attacker)) return enemy;
-  return null;
+const percent = (share: number) => `${Math.round(share * 100)}%`;
+
+/** The first free tile around a point that a new regiment can stand on. */
+const freeTileNear = ({ x, y }: Point, state: GameState, includeCenter: boolean): Point | undefined => {
+  const around = [[0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]];
+  return [...(includeCenter ? [[0, 0]] : []), ...around].map(([dx, dy]) => ({ x: x + dx, y: y + dy })).find(p => {
+    const terrain = state.map[p.y]?.[p.x]?.terrain;
+    return terrain && terrain !== 'river' && terrain !== 'mountain' && !state.regiments.some(r => r.x === p.x && r.y === p.y);
+  });
 };
 
 /** Passes the turn: capture point progress, supply income, and fresh MP for everyone. */
 export const processEndTurn = (prev: GameState): GameState => {
+  const { terms } = prev;
   const nextPlayer = prev.currentPlayer === 1 ? 2 : 1;
-  const isNewTurn = prev.currentPlayer === 2;
-  
-  // Capture Point Logic
-  let newCapturePointTurns = prev.capturePointTurns;
-  let winner = prev.winner;
-  
-  if (prev.capturePointOwner === prev.currentPlayer) {
-    newCapturePointTurns += 1;
-    if (newCapturePointTurns >= 5) {
-      winner = prev.currentPlayer;
-    }
+  const isNewTurn = nextPlayer === terms.firstPlayer;
+
+  // Progress towards winning by holding every objective
+  const holding = prev.capturePointOwner === prev.currentPlayer;
+  const capturePointTurns = prev.capturePointTurns + (holding ? 1 : 0);
+  const held = { ...prev, capturePointTurns };
+  if (holding && canWinByHolding(prev, prev.currentPlayer) && capturePointTurns >= terms.holdTurns) {
+    return endBattle(held, { winner: prev.currentPlayer as Side, ending: 'held' });
+  }
+  if (isNewTurn && terms.turnLimit !== null && prev.turn >= terms.turnLimit) {
+    return endBattle(held, outcomeOnTime(held));
   }
 
   // Check if next player has a Command Center and Supply Nodes
@@ -57,15 +64,14 @@ export const processEndTurn = (prev: GameState): GameState => {
     }
   }
 
-  const supplyGain = (hasCC ? SUPPLY_PER_TURN : 0) + (supplyNodesCount * SUPPLY_NODE_BONUS);
+  const supplyGain = terms.economy !== 'supply' ? 0 : (hasCC ? SUPPLY_PER_TURN : 0) + (supplyNodesCount * SUPPLY_NODE_BONUS);
 
   return {
     ...prev,
     currentPlayer: nextPlayer,
     turn: isNewTurn ? prev.turn + 1 : prev.turn,
     selectedUnitId: null,
-    winner,
-    capturePointTurns: newCapturePointTurns,
+    capturePointTurns,
     supply: {
       ...prev.supply,
       [nextPlayer]: prev.supply[nextPlayer] + supplyGain
@@ -104,6 +110,15 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
     cliToAdd = [msg, ...cliToAdd];
   };
 
+  const { terms } = state;
+  const objectiveAt = ({ x, y }: Point) => terms.objectives.find(o => o.x === x && o.y === y)?.name ?? 'Capture Point';
+
+  /** Ends the battle if one army has just been destroyed or has lost too many men to go on. */
+  const settleLosses = (attacker: number) => {
+    const outcome = currentState.winner ? null : outcomeOfLosses(currentState, attacker);
+    if (outcome) currentState = endBattle(currentState, outcome);
+  };
+
   const lines = cmd.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#'));
   
   for (const line of lines) {
@@ -120,13 +135,19 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
 
     if (action === 'end') {
       currentState = processEndTurn(currentState);
-      currentState.battlefieldLogs = [`Turn ${currentState.turn}: Player ${currentState.currentPlayer}'s turn.`, ...currentState.battlefieldLogs].slice(0, 20);
+      if (!currentState.winner) localAddBattlefieldLog(`Turn ${currentState.turn}: Player ${currentState.currentPlayer}'s turn.`);
       localAddCliOutput("Turn ended by command.");
       break;
     }
 
+    if (action === 'withdraw') {
+      currentState = endBattle(currentState, { winner: currentState.currentPlayer === 1 ? 2 : 1, ending: 'withdrew' });
+      localAddCliOutput("Your army leaves the field.");
+      break;
+    }
+
     if (action === 'help') {
-      localAddCliOutput("Commands: ls [all|types|map|supply|info <id>|tile <x>:<y>|costs], whoami, status, mv <id> <x>:<y>, eg <id> <targetId>, ent <id>, rtr <id>, rtl <id>, rtn|rte|rts|rtw <id>, box <id>, pal <id>, sel <id>, spawn <type>, end, clear, help, export");
+      localAddCliOutput("Commands: ls [all|types|map|supply|reserves|info <id>|tile <x>:<y>|costs], whoami, status, mv <id> <x>:<y>, eg <id> <targetId>, ent <id>, rtr <id>, rtl <id>, rtn|rte|rts|rtw <id>, box <id>, pal <id>, sel <id>, spawn <type|reserve id>, end, withdraw, clear, help, export");
       continue;
     }
 
@@ -137,16 +158,23 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
     }
 
     if (action === 'whoami') {
-      localAddCliOutput(`You are Player ${currentState.currentPlayer}. Supply: ${currentState.supply[currentState.currentPlayer]}`);
+      localAddCliOutput(`You are Player ${currentState.currentPlayer}.${terms.economy === 'supply' ? ` Supply: ${currentState.supply[currentState.currentPlayer]}` : ''}`);
       continue;
     }
 
     if (action === 'status') {
-      localAddCliOutput(`Turn: ${currentState.turn} | Player: ${currentState.currentPlayer} | Supply: ${currentState.supply[currentState.currentPlayer]}`);
-      if (currentState.capturePointOwner) {
-        localAddCliOutput(`Capture Point: Player ${currentState.capturePointOwner} (${currentState.capturePointTurns}/5)`);
-      } else {
-        localAddCliOutput("Capture Point: Neutral");
+      const { turn, currentPlayer, supply, capturePointOwner, capturePointTurns } = currentState;
+      localAddCliOutput(`Turn: ${turn}${terms.turnLimit ? ` of ${terms.turnLimit}` : ''} | Player: ${currentPlayer}${terms.economy === 'supply' ? ` | Supply: ${supply[currentPlayer]}` : ''}`);
+      for (const o of terms.objectives) {
+        const owner = ownerAt(currentState, o);
+        localAddCliOutput(`${o.name} at (${o.x},${o.y}): ${owner ? `Player ${owner}` : 'Neutral'}`);
+      }
+      if (capturePointOwner && canWinByHolding(currentState, capturePointOwner)) {
+        localAddCliOutput(`Player ${capturePointOwner} has held on for ${capturePointTurns} of ${terms.holdTurns} turns.`);
+      }
+      for (const side of [1, 2] as const) {
+        const { breakPoint } = terms.armies[side];
+        localAddCliOutput(`Player ${side} has lost ${percent(shareLost(currentState, side))} of its men${breakPoint !== null ? ` and breaks at ${percent(breakPoint)}` : ''}.`);
       }
       continue;
     }
@@ -166,13 +194,19 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
         localAddCliOutput("Unit Types: line_infantry, light_infantry, cannon, hussars, chasseurs");
       } else if (sub === 'map') {
         localAddCliOutput("--- Strategic Map ---");
+        const named = new Map(terms.objectives.map(o => [`${o.x},${o.y}`, ` (${o.name})`]));
         currentState.map.forEach(row => row.forEach(tile => {
           if (tile.terrain === 'command_center' || tile.terrain === 'supply_node' || tile.terrain === 'capture_point') {
-            localAddCliOutput(`${tile.terrain.replace('_', ' ')} at (${tile.x},${tile.y}) Owner: P${tile.owner || 0}`);
+            localAddCliOutput(`${tile.terrain.replace('_', ' ')}${named.get(`${tile.x},${tile.y}`) ?? ''} at (${tile.x},${tile.y}) Owner: P${tile.owner || 0}`);
           }
         }));
       } else if (sub === 'supply') {
         localAddCliOutput(`Supply - P1: ${currentState.supply[1]} | P2: ${currentState.supply[2]}`);
+      } else if (sub === 'reserves') {
+        localAddCliOutput("--- Your Reserves ---");
+        const waiting = currentState.reserves[currentState.currentPlayer];
+        if (waiting.length === 0) localAddCliOutput("None.");
+        waiting.forEach(({ regiment: r, arrives }) => localAddCliOutput(`[${r.id}] ${r.name} (${r.type.replace('_', ' ')}) ${r.men} men, ${arrives <= currentState.turn ? 'ready' : `arrives on turn ${arrives}`}`));
       } else if (sub === 'info') {
         const targetId = parts[2];
         const target = currentState.regiments.find(r => r.id.toLowerCase() === targetId);
@@ -200,6 +234,25 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
       continue;
     }
 
+    if (action === 'spawn' && terms.economy === 'reserves') {
+      const side = currentState.currentPlayer, wanted = parts.slice(1).join('_');
+      const waiting = currentState.reserves[side];
+      const candidates = waiting.filter(({ regiment: r }) => r.id.toLowerCase() === wanted || r.type === wanted);
+      const reserve = candidates.find(r => r.arrives <= currentState.turn);
+      if (!reserve) {
+        const next = Math.min(...candidates.map(r => r.arrives));
+        error = candidates.length ? `Not here yet. It arrives on turn ${next}.` : `No reserve called "${wanted}". Use ls reserves.`;
+        break;
+      }
+      const tile = freeTileNear(terms.armies[side as Side].entry!, currentState, true);
+      if (!tile) { error = "No space where reserves arrive."; break; }
+      const arrived = { ...reserve.regiment, ...tile, mp: 0, hasAttacked: true };
+      currentState.reserves = { ...currentState.reserves, [side]: waiting.filter(r => r !== reserve) };
+      currentState.regiments = [...currentState.regiments, arrived];
+      localAddBattlefieldLog(`Reserves arrived: [${arrived.id}] ${arrived.name} at (${tile.x}, ${tile.y}).`);
+      continue;
+    }
+
     if (action === 'spawn') {
       const typeInput = parts.slice(1).join('_');
       let type = typeInput as UnitType;
@@ -216,8 +269,7 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
       for (const row of currentState.map) for (const tile of row) if (tile.terrain === 'command_center' && tile.owner === currentState.currentPlayer) cc = tile;
       if (!cc) { error = "No Command Center found."; break; }
 
-      const neighbors = [{x:cc.x,y:cc.y-1},{x:cc.x,y:cc.y+1},{x:cc.x-1,y:cc.y},{x:cc.x+1,y:cc.y},{x:cc.x-1,y:cc.y-1},{x:cc.x+1,y:cc.y-1},{x:cc.x-1,y:cc.y+1},{x:cc.x+1,y:cc.y+1}];
-      const emptyNeighbor = neighbors.find(n => currentState.map[n.y]?.[n.x] && !currentState.regiments.some(r => r.x === n.x && r.y === n.y) && currentState.map[n.y][n.x].terrain !== 'river' && currentState.map[n.y][n.x].terrain !== 'mountain');
+      const emptyNeighbor = freeTileNear(cc, currentState, false);
       if (!emptyNeighbor) { error = "No space around CC."; break; }
 
       const raised = currentState.raised[currentState.currentPlayer] + 1;
@@ -227,6 +279,7 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
       const newUnit = createInitialRegiment(newId, type, currentState.currentPlayer, emptyNeighbor.x, emptyNeighbor.y, index, rng.next);
       newUnit.mp = 0; newUnit.hasAttacked = true;
       currentState.regiments = [...currentState.regiments, newUnit];
+      currentState.roster = [...currentState.roster, rosterEntry(newUnit)];
       currentState.supply = { ...currentState.supply, [currentState.currentPlayer]: currentState.supply[currentState.currentPlayer] - cost };
       localAddBattlefieldLog(`Reinforcements arrived: [${newUnit.id}] ${newUnit.name} at (${emptyNeighbor.x}, ${emptyNeighbor.y}).`);
       continue;
@@ -295,8 +348,8 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
         if (currentMen > 0) {
           const targetTile = currentState.map[currentY][currentX];
           if (targetTile.terrain === 'command_center' && targetTile.owner !== unit.owner) {
-            currentState.winner = unit.owner;
             localAddBattlefieldLog(`[${unit.id}] ${unit.name} has captured the enemy Command Center!`);
+            currentState = endBattle(currentState, { winner: unit.owner as Side, ending: 'command_center' });
           } else if (targetTile.terrain === 'supply_node' && targetTile.owner !== unit.owner) {
             currentState.map = currentState.map.map((row, ty) => row.map((tile, tx) => {
               if (tx === currentX && ty === currentY) return { ...tile, owner: unit.owner };
@@ -308,9 +361,12 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
               if (tx === currentX && ty === currentY) return { ...tile, owner: unit.owner };
               return tile;
             }));
-            currentState.capturePointOwner = unit.owner;
-            currentState.capturePointTurns = 0;
-            localAddBattlefieldLog(`[${unit.id}] ${unit.name} has captured the Strategic Point!`);
+            const holder = holderOfAll(currentState);
+            if (holder !== currentState.capturePointOwner) {
+              currentState.capturePointOwner = holder;
+              currentState.capturePointTurns = 0;
+            }
+            localAddBattlefieldLog(`[${unit.id}] ${unit.name} has captured the ${objectiveAt(targetTile)}!`);
           }
 
           // Add movement animation
@@ -321,6 +377,7 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
         } else {
           localAddCliOutput(`[${unit.id}] ${unit.name} was routed.`);
         }
+        settleLosses(unit.owner);
         break;
       }
       case 'eg': {
@@ -366,14 +423,14 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
         for (const r of [target, unit]) {
           if (!currentState.regiments.some(left => left.id === r.id)) localAddBattlefieldLog(`[${r.id}] ${r.name} has been routed!`);
         }
-        currentState.winner = lastArmyStanding(currentState.regiments, unit.owner) ?? currentState.winner;
+        settleLosses(unit.owner);
         localAddCliOutput(`Attacked [${target.id}] with [${unit.id}].`);
         break;
       }
       case 'ent': {
         const tile = currentState.map[unit.y][unit.x];
         if (unit.mp < 1 || unit.isEntrenched || tile.terrain === 'capture_point') { 
-          error = tile.terrain === 'capture_point' ? "Cannot entrench on Strategic Point." : "Cannot entrench."; 
+          error = tile.terrain === 'capture_point' ? `Cannot entrench on the ${objectiveAt(tile)}.` : "Cannot entrench."; 
           break; 
         }
         currentState.regiments = currentState.regiments.map(r => r.id === unit.id ? { ...r, isEntrenched: true, mp: 0 } : r);
@@ -431,6 +488,8 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
         error = `Unknown command: ${action}`;
     }
   }
+
+  if (currentState.winner && !state.winner) localAddBattlefieldLog(getResult(currentState)!.reason);
 
   return {
     newState: {

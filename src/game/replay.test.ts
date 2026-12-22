@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyCommands } from './commands';
-import { getInitialState, isTargetInFiringLine } from './engine';
+import { createSkirmish } from './battle';
+import { isTargetInFiringLine } from './engine';
 import { computeReach } from './reach';
 import { randomStream } from './rng';
 import { GameState } from './types';
@@ -10,7 +11,7 @@ const playRandomly = (seed: number, turns: number) => {
   const random = randomStream(seed ^ 0xbad).next;
   const pick = <T,>(list: T[]) => list[Math.floor(random() * list.length)];
   const orders: string[] = [];
-  let state = getInitialState(seed);
+  let state = createSkirmish(seed);
   const order = (cmd: string) => {
     orders.push(cmd);
     state = applyCommands(state, cmd).newState;
@@ -40,7 +41,7 @@ const playRandomly = (seed: number, turns: number) => {
 };
 
 const replay = (seed: number, orders: string[]) =>
-  orders.reduce<GameState>((s, cmd) => applyCommands(s, cmd).newState, getInitialState(seed));
+  orders.reduce<GameState>((s, cmd) => applyCommands(s, cmd).newState, createSkirmish(seed));
 
 describe('replay', () => {
   beforeEach(() => {
@@ -64,14 +65,14 @@ describe('replay', () => {
   });
 
   it('gives different maps for different seeds', () => {
-    expect(getInitialState(1).map).not.toEqual(getInitialState(2).map);
-    expect(getInitialState(1)).toEqual(getInitialState(1));
+    expect(createSkirmish(1).map).not.toEqual(createSkirmish(2).map);
+    expect(createSkirmish(1)).toEqual(createSkirmish(1));
   });
 
   it('never reuses the id of a reinforcement', () => {
     const { orders } = playRandomly(3, 25);
     const ids = new Set<string>();
-    let s = getInitialState(3), raised = 0;
+    let s = createSkirmish(3), raised = 0;
     for (const cmd of orders) {
       s = applyCommands(s, cmd).newState;
       if (s.raised[1] + s.raised[2] > raised) { raised += 1; ids.add(s.regiments.at(-1)!.id); }

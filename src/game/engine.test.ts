@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { createSkirmish } from './battle';
 import {
-  calculateDamage, findPath, generateMap, getInitialState, getTerrainDefenseBonus,
+  calculateDamage, findPath, generateMap, getTerrainDefenseBonus,
   getTerrainMpCost, getZoCStatus, isTargetInFiringLine,
 } from './engine';
 import { randomStream } from './rng';
@@ -109,7 +110,7 @@ describe('movement', () => {
 
 describe('starting position', () => {
   it('has 13 regiments a side, two command centres, one capture point and three supply nodes', () => {
-    const s = getInitialState(7);
+    const s = createSkirmish(7);
     const count = (t: Tile['terrain']) => s.map.flat().filter(tile => tile.terrain === t).length;
     expect(s.regiments.filter(r => r.owner === 1)).toHaveLength(13);
     expect(s.regiments.filter(r => r.owner === 2)).toHaveLength(13);

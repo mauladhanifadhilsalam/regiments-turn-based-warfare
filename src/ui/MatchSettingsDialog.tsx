@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { X } from 'lucide-react';
-import { AiConfig, Controller, MatchSettings, SIDES, Side, sidesMissingKey } from '../game/match';
+import { AiConfig, Controller, MatchSettings, SIDES, sidesMissingKey } from '../game/match';
+import { Side } from '../game/types';
 
 /** Chooses who commands each side, and sets up the AI generals. Mount it to open it. */
 export const MatchSettingsDialog = ({ match, submitLabel, onSubmit, onClose }: {

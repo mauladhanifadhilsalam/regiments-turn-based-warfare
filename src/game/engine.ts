@@ -1,5 +1,5 @@
-import { Random, randomStream } from './rng';
-import { Regiment, UnitType, Tile, GameState, Facing } from './types';
+import { Random } from './rng';
+import { Regiment, UnitType, Tile, Facing } from './types';
 
 const MAP_SIZE = 20;
 
@@ -252,71 +252,6 @@ export const getTerrainMpCost = (terrain: Tile['terrain']): number => {
     case 'road': return 0.5;
     default: return 1;
   }
-};
-
-export const getInitialState = (seed: number): GameState => {
-  const rng = randomStream(seed);
-  const map = generateMap(rng.next);
-  const raise = (id: string, type: UnitType, owner: number, x: number, y: number, index: number) =>
-    createInitialRegiment(id, type, owner, x, y, index, rng.next);
-  
-  // Place Command Centers
-  // Player 1 (Bottom)
-  map[19][10] = { x: 10, y: 19, terrain: 'command_center', owner: 1 };
-  // Player 2 (Top)
-  map[0][10] = { x: 10, y: 0, terrain: 'command_center', owner: 2 };
-
-  const regiments: Regiment[] = [
-    // Player 2 (Top) - 6 Line, 2 Light, 2 Cannon, 2 Hussar, 1 Chasseur
-    raise('p2-l1', 'line_infantry', 2, 5, 2, 0),
-    raise('p2-l2', 'line_infantry', 2, 7, 2, 1),
-    raise('p2-l3', 'line_infantry', 2, 9, 2, 2),
-    raise('p2-l4', 'line_infantry', 2, 11, 2, 3),
-    raise('p2-l5', 'line_infantry', 2, 13, 2, 4),
-    raise('p2-l6', 'line_infantry', 2, 15, 2, 5),
-    raise('p2-li1', 'light_infantry', 2, 4, 3, 0),
-    raise('p2-li2', 'light_infantry', 2, 16, 3, 1),
-    raise('p2-c1', 'cannon', 2, 8, 1, 0),
-    raise('p2-c2', 'cannon', 2, 12, 1, 1),
-    raise('p2-h1', 'hussars', 2, 2, 2, 0),
-    raise('p2-h2', 'hussars', 2, 18, 2, 1),
-    raise('p2-ch1', 'chasseurs', 2, 10, 1, 0), // Moved slightly to avoid CC
-
-    // Player 1 (Bottom) - 6 Line, 2 Light, 2 Cannon, 2 Hussar, 1 Chasseur
-    raise('p1-l1', 'line_infantry', 1, 5, 17, 0),
-    raise('p1-l2', 'line_infantry', 1, 7, 17, 1),
-    raise('p1-l3', 'line_infantry', 1, 9, 17, 2),
-    raise('p1-l4', 'line_infantry', 1, 11, 17, 3),
-    raise('p1-l5', 'line_infantry', 1, 13, 17, 4),
-    raise('p1-l6', 'line_infantry', 1, 15, 17, 5),
-    raise('p1-li1', 'light_infantry', 1, 4, 16, 0),
-    raise('p1-li2', 'light_infantry', 1, 16, 16, 1),
-    raise('p1-c1', 'cannon', 1, 8, 18, 0),
-    raise('p1-c2', 'cannon', 1, 12, 18, 1),
-    raise('p1-h1', 'hussars', 1, 2, 17, 0),
-    raise('p1-h2', 'hussars', 1, 18, 17, 1),
-    raise('p1-ch1', 'chasseurs', 1, 10, 18, 0), // Moved slightly to avoid CC
-  ];
-
-  return {
-    seed,
-    rng: rng.state(),
-    nextAnimation: 1,
-    raised: { 1: 0, 2: 0 },
-    map,
-    regiments,
-    turn: 1,
-    currentPlayer: 1,
-    selectedUnitId: null,
-    winner: null,
-    animations: [],
-    supply: { 1: 100, 2: 100 },
-    capturePointOwner: null,
-    capturePointTurns: 0,
-    battlefieldLogs: ["Welcome Commander. 19th Century Warfare Simulation Active."],
-    cliHistory: [],
-    monologueHistory: []
-  };
 };
 
 export const calculateDamage = (attacker: Regiment, defender: Regiment, defenderTerrain: Tile['terrain'], random: Random): number => {

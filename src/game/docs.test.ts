@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { applyCommands } from './commands';
-import { createInitialRegiment, ENTRENCH_DEFENSE, getInitialState, getTerrainDefenseBonus, getTerrainMpCost, PALISADE_DEFENSE, SUPPLY_NODE_BONUS, SUPPLY_PER_TURN, UNIT_COSTS } from './engine';
+import { createSkirmish } from './battle';
+import { createInitialRegiment, ENTRENCH_DEFENSE, getTerrainDefenseBonus, getTerrainMpCost, PALISADE_DEFENSE, SUPPLY_NODE_BONUS, SUPPLY_PER_TURN, UNIT_COSTS } from './engine';
 import { find, openField, unit } from './testUtils';
 import { GameState, Tile, UnitType } from './types';
 
@@ -44,7 +45,7 @@ describe('RULES.md', () => {
 
 describe('command documentation', () => {
   it('lists the starting positions', () => {
-    for (const r of getInitialState(1).regiments) expect(row('commands.md', r.id)[2]).toBe(`${r.x}:${r.y}`);
+    for (const r of createSkirmish(1).regiments) expect(row('commands.md', r.id)[2]).toBe(`${r.x}:${r.y}`);
   });
 
   it.each(['commands.md', 'public/llm_instruction.md'])('%s names only commands that exist', file => {
@@ -53,7 +54,7 @@ describe('command documentation', () => {
       : [...read(file).matchAll(/\b(\w+) <id>/g)].map(m => m[1]);
     expect(used.length).toBeGreaterThan(5);
     for (const command of used) {
-      expect(applyCommands(getInitialState(1), `${command} p1-l1`).error ?? '').not.toMatch(/Unknown command/);
+      expect(applyCommands(createSkirmish(1), `${command} p1-l1`).error ?? '').not.toMatch(/Unknown command/);
     }
   });
 });
@@ -86,13 +87,13 @@ describe('claims made in the documentation', () => {
   });
 
   it('player 1 gets no income on turn 1, and player 2 does', () => {
-    expect(getInitialState(1).supply).toEqual({ 1: 100, 2: 100 });
-    expect(orders(getInitialState(1), 'end').supply).toEqual({ 1: 100, 2: 150 });
+    expect(createSkirmish(1).supply).toEqual({ 1: 100, 2: 100 });
+    expect(orders(createSkirmish(1), 'end').supply).toEqual({ 1: 100, 2: 150 });
   });
 
   it('there are always three supply nodes within 4 tiles of the center', () => {
     for (let seed = 1; seed <= 200; seed++) {
-      const nodes = getInitialState(seed).map.flat().filter(t => t.terrain === 'supply_node');
+      const nodes = createSkirmish(seed).map.flat().filter(t => t.terrain === 'supply_node');
       expect(nodes).toHaveLength(3);
       for (const n of nodes) expect(Math.max(Math.abs(n.x - 10), Math.abs(n.y - 10))).toBeLessThanOrEqual(4);
     }

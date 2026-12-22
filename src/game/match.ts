@@ -1,3 +1,5 @@
+import { Side } from './types';
+
 /** Who commands a side. */
 export type Controller = 'human' | 'llm';
 
@@ -26,7 +28,6 @@ export interface MatchSettings {
   2: SideSettings;
 }
 
-export type Side = 1 | 2;
 export const SIDES: Side[] = [1, 2];
 
 export const defaultMatch = (): MatchSettings => ({
