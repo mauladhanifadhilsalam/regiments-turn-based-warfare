@@ -1,0 +1,93 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { applyCommands } from './commands';
+import { createInitialRegiment, getInitialState, getTerrainDefenseBonus, getTerrainMpCost, SUPPLY_NODE_BONUS, SUPPLY_PER_TURN, UNIT_COSTS } from './engine';
+import { find, openField, unit } from './testUtils';
+import { GameState, Tile, UnitType } from './types';
+
+const read = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
+
+/** The cells of the table row that starts with this name. */
+const row = (file: string, name: string) => {
+  const line = read(file).split('\n').find(l => new RegExp(`^\\| \\W*${name}\\W* \\|`).test(l));
+  if (!line) throw new Error(`${file} has no row for "${name}"`);
+  return line.split('|').slice(1, -1).map(c => c.trim());
+};
+const title = (id: string) => id.split('_').map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
+
+describe('RULES.md', () => {
+  it.each(Object.keys(UNIT_COSTS) as UnitType[])('describes %s as the game plays it', type => {
+    const u = createInitialRegiment('u', type, 1, 0, 0, 0, () => 0);
+    expect(row('RULES.md', title(type)).slice(1).map(Number))
+      .toEqual([u.maxMen, Math.round(u.attack * 100), Math.round(u.defense * 100), u.maxMp, u.range, UNIT_COSTS[type]]);
+  });
+
+  const terrains: Tile['terrain'][] = ['grass', 'road', 'forest', 'buildings', 'mountain', 'river', 'command_center', 'supply_node', 'capture_point'];
+  it.each(terrains)('gives the right cost and defense for %s', terrain => {
+    const [, mp, defense] = row('RULES.md', title(terrain));
+    expect(Number(mp)).toBe(getTerrainMpCost(terrain));
+    expect(parseInt(defense, 10)).toBe(Math.round(getTerrainDefenseBonus(terrain) * 100));
+  });
+
+  it('gives the right income', () => {
+    expect(Number(row('RULES.md', 'Your Command Center')[1])).toBe(SUPPLY_PER_TURN);
+    expect(Number(row('RULES.md', 'Each supply node you own')[1])).toBe(SUPPLY_NODE_BONUS);
+  });
+});
+
+describe('command documentation', () => {
+  it('lists the starting positions', () => {
+    for (const r of getInitialState(1).regiments) expect(row('commands.md', r.id)[2]).toBe(`${r.x}:${r.y}`);
+  });
+
+  it.each(['commands.md', 'public/llm_instruction.md'])('%s names only commands that exist', file => {
+    const used = file === 'commands.md'
+      ? [...read(file).matchAll(/^\| `\w+`(?: `\w+`)*/gm)].flatMap(m => m[0].match(/\w+/g)!)
+      : [...read(file).matchAll(/\b(\w+) <id>/g)].map(m => m[1]);
+    expect(used.length).toBeGreaterThan(5);
+    for (const command of used) {
+      expect(applyCommands(getInitialState(1), `${command} p1-l1`).error ?? '').not.toMatch(/Unknown command/);
+    }
+  });
+});
+
+describe('claims made in the documentation', () => {
+  const orders = (state: GameState, ...lines: string[]) => lines.reduce((s, line) => {
+    const { newState, error } = applyCommands(s, line);
+    expect(error).toBeNull();
+    return newState;
+  }, state);
+
+  it('the capture point needs no garrison and wins at the end of the fifth turn, counting the first', () => {
+    let s = orders(openField([unit('a', 'line_infantry', 1, 10, 11), unit('b', 'line_infantry', 2, 0, 0)]), 'mv a 10:10', 'mv a 10:9');
+    for (let turn = 1; turn <= 4; turn++) s = orders(s, 'end', 'end');
+    expect(s.winner).toBeNull();
+    expect(orders(s, 'end').winner).toBe(1);
+  });
+
+  it('a guarded gap stops infantry and cannon and costs cavalry 15%', () => {
+    const enter = (type: UnitType) => applyCommands(
+      openField([unit('l', 'line_infantry', 2, 5, 5), unit('r', 'line_infantry', 2, 7, 5), unit('u', type, 1, 6, 6)]), 'mv u 6:5');
+    for (const type of ['line_infantry', 'light_infantry', 'cannon'] as const) expect(enter(type).error).toBe('No valid path found.');
+    for (const type of ['hussars', 'chasseurs'] as const) expect(find(enter(type).newState, 'u').men).toBe(340);
+  });
+
+  it('a unit faces the way it last moved, and stays entrenched when it turns', () => {
+    const start = openField([unit('a', 'line_infantry', 1, 5, 5), unit('b', 'line_infantry', 2, 0, 0)]);
+    expect(find(orders(start, 'mv a 6:5'), 'a')).toMatchObject({ facing: 'east', mp: 2 });
+    expect(find(orders(start, 'ent a', 'end', 'end', 'rtw a'), 'a')).toMatchObject({ facing: 'west', isEntrenched: true });
+  });
+
+  it('player 1 gets no income on turn 1, and player 2 does', () => {
+    expect(getInitialState(1).supply).toEqual({ 1: 100, 2: 100 });
+    expect(orders(getInitialState(1), 'end').supply).toEqual({ 1: 100, 2: 150 });
+  });
+
+  it('there are always three supply nodes within 4 tiles of the center', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const nodes = getInitialState(seed).map.flat().filter(t => t.terrain === 'supply_node');
+      expect(nodes).toHaveLength(3);
+      for (const n of nodes) expect(Math.max(Math.abs(n.x - 10), Math.abs(n.y - 10))).toBeLessThanOrEqual(4);
+    }
+  });
+});

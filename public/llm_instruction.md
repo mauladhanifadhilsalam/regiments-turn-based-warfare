@@ -9,7 +9,7 @@ Follow these instructions to dominate the battlefield.
 You now have the ability to act iteratively within a single turn. This means you can issue commands, see their results, and then issue more commands before ending your turn.
 
 Phase 1: Reconnaissance & Initial Actions
-- Run status, ls map, and ls all to understand the current state.
+- The current state (every regiment with its position, facing, men and MP) is given to you in each prompt. It does NOT include terrain or supply nodes: use ls map for strategic locations and ls tile <x>:<y> for terrain. Their answers appear in your next iteration.
 - Issue your primary moves and attacks.
 - Do NOT use the 'end' command yet if you want to react to the results of these actions. Omit 'end' to trigger another iteration.
 - CRITICAL: Only use 'end' when you are completely finished with all actions for this turn. If you include 'end' in your command block, your turn will terminate immediately.
@@ -31,45 +31,52 @@ Line Infantry (The Anvil)
 
 Base MP: 3.
 
-Rule of Facing: Line infantry only shoot directly in front of them (North, South, East, West).
+Rule of Facing: Line infantry only shoot forwards (North, South, East, West), up to 2 tiles away, into a strip three tiles wide: straight ahead and one tile to either side. North means a smaller y, South a larger y.
 
-Rotation Commands:
+Rotation Commands (1 MP each):
 - Relative: rtr <id> (rotate 90° right), rtl <id> (rotate 90° left).
 - Absolute: rtn <id> (North), rte <id> (East), rts <id> (South), rtw <id> (West).
+A unit that moves ends up facing the way it last moved, for free.
 
 Frontline & Gap Management (Zone of Control): This is your most important mechanic. Line Infantry create a solid front.
 
-Infantry Blockade: Enemy infantry cannot pass through the gaps in a properly spaced Line Infantry frontline.
+Infantry Blockade: A gap is the single tile between two Line Infantry of the same side, in the same row or column (for example at x=5 and x=7). Enemy infantry and cannon cannot enter it. Wider gaps are not guarded.
 
-Cavalry Breaches: Enemy cavalry can pass through these gaps, but they will take automatic damage/defensive fire for doing so. Space your units to bait cavalry into taking heavy casualties.
+Cavalry Breaches: Enemy hussars and chasseurs can enter these gaps, but lose 15% of their men each time. Space your units to bait cavalry into taking heavy casualties.
 
-Entrenchment: Use the ent <id> command when holding a position. It consumes all remaining MP (minimum 1 required) but grants a massive static defense bonus. NOTE: You CANNOT entrench on the Strategic Point (10:10).
+Entrenchment: Use the ent <id> command when holding a position. It consumes all remaining MP (minimum 1 required) and adds 60% defense until the unit moves. An attack costs 1 MP, so attack BEFORE you entrench. NOTE: You CANNOT entrench on the Strategic Point (10:10).
 
-Box Formation: If enemy cavalry (Hussars) approach within charge distance, use box <id> to form a Box Formation. You lose attack power but gain 360° firing arcs and a massive defense bonus specifically against cavalry charges.
+Box Formation: If enemies can get behind a Line Infantry unit, use box <id> (1 MP) to form a Box Formation. It fires in all directions and takes no extra damage from behind, but it cannot move until you use box again. It gives NO extra defense against an attack from the front.
 
 Light Infantry & Chasseurs (The Skirmishers)
 
-Strategy: Move them into Forests or Buildings. They have a 360° firing arc and gain massive evasion in cover. Use them to screen your Line Infantry and harass the enemy's flanks.
+Strategy: Move them into Forests or Buildings. They have a 360° firing arc and a range of 3. Forest adds 50% defense for both, buildings add 40% for Light Infantry only. Line Infantry cannot return their fire. Use them to screen your Line Infantry and harass the enemy. Keep Light Infantry away from Hussars, which do 2.5 times the damage to them.
 
 Hussars (The Hammer)
 
 Base MP: 6.
 
-Strategy: Use roads (0.5 MP per tile) to rapidly traverse the map edges. Their goal is to hunt enemy Light Infantry and flank enemy Line Infantry. Never charge them directly into the front of an entrenched Line Infantry formation.
+Strategy: Use roads (0.5 MP per tile) to move fast. They must be adjacent to attack. Their goal is to hunt enemy Light Infantry (2.5 times the damage) and to get behind enemy Line Infantry (double damage). Never charge them directly into the front of an entrenched Line Infantry formation.
 
-Flanking & Breaching: Attacking from the side/rear deals +50% damage. You can push through gaps in the enemy line, but you will take damage doing so. Ensure the target is worth the HP sacrifice before breaking through a gap.
+Attacking from Behind & Breaching: Attacking from behind deals +50% damage (double for Hussars against Line Infantry). The sides give NO bonus: against a unit facing South you must be at a smaller y than it. You can push through gaps in the enemy line, but you will take damage doing so. Ensure the target is worth the HP sacrifice before breaking through a gap.
 
 Cannons (The Artillery)
 
-Strategy: Keep them 3-5 tiles behind your main line. They do minimal damage to adjacent targets but devastate at long range.
+Strategy: Their range is 8 and nothing blocks their fire. Keep them behind your main line. They do minimal damage to adjacent targets and half damage to entrenched ones. They have only 2 MP, so they can never enter a river tile (3 MP).
 
-Defense: If threatened but not moving, use pal <id> to construct Palisades for a heavy defense boost.
+Defense: If threatened but not moving, use pal <id> to construct Palisades (+70% defense). This uses all MP, so attack first. A palisaded cannon cannot move or turn, and fires only into a 90° cone to its front.
 
 3. Macro Strategy & Logistics
 
-The Center (10:10): The Capture Point is at 10:10. Holding it for 5 turns wins the game. WARNING: The Strategic Point is exposed and offers NO defensive cover (it actually imposes a defense debuff). Do NOT expect a single unit to hold it indefinitely. Instead, form a "V" or "U" shaped perimeter around it using Line Infantry, utilizing the ent command on the surrounding tiles to protect the unit currently occupying the center.
+Movement: mv <id> <x>:<y> goes to any tile the unit can reach with its MP, up, down, left and right only. You cannot pass through other units. Attacking costs 1 MP, so do not spend everything on the move if you want to fire.
+- MP cost: road 0.5, river 3, mountain 2, everything else 1.
+- Defense for a unit standing there: forest +50%, buildings +40% (infantry only), mountain +30%, supply node +30%, command center +60%, river -20%, capture point -30%.
 
-The Economy: Base supply is +50. Each node adds +25. Prioritize capturing the nodes at (9,11), (10,11), and (12,13) (or their mirrored equivalents) early.
+Ways to win: hold the Capture Point for 5 of your turns, move any unit onto the enemy Command Center (Player 2's is at 10:0, Player 1's is at 10:19), or destroy every enemy regiment.
+
+The Center (10:10): The Capture Point is at 10:10. It stays yours after your unit leaves, until an enemy unit moves onto it, which resets the count. WARNING: The Strategic Point is exposed and offers NO defensive cover (it actually imposes a defense debuff). Do NOT expect a single unit to hold it indefinitely. Instead, form a "V" or "U" shaped perimeter around it using Line Infantry, utilizing the ent command on the surrounding tiles, so that no enemy can reach it.
+
+The Economy: Base supply is +50 per turn. Each supply node you own adds +25, and stays yours after your unit leaves. The three nodes are in different places in every battle, within 4 tiles of the center. Run ls map to find them, and capture them early.
 
 Reinforcements & Spawning (spawn):
 
@@ -88,14 +95,13 @@ When generating your response, always explain your reasoning briefly, then outpu
 If a command fails, the system will report the error and continue to the next command in your block. You can see these errors in your next iteration's results. Use this feedback to correct your strategy.
 
 Example AI Output:
-Internal Monologue: I see enemy Hussars at 8:14. My Line Infantry at 9:15 is vulnerable to a flank. I will rotate them to face West, then engage. I will move my Hussars up the western road. I have 150 supply and space around my CC, so I will spawn Hussars. I will NOT end my turn yet so I can see if the attack succeeded.
+Internal Monologue: I see enemy Hussars at 7:15. My Line Infantry at 9:15 faces North, so they are outside its firing line. I will rotate it to face West, then engage. I will move my Hussars up the west side. I have 150 supply and space around my CC, so I will spawn Hussars. I will NOT end my turn yet so I can see if the attack succeeded.
 
 # Rotate to face the threat
-rtl p1-l3
+rtw p1-l3
 eg p1-l3 p2-h1
 
-# Advance cavalry up the road (0.5 MP cost)
-mv p1-h1 2:15
+# Advance cavalry (3 tiles in one order)
 mv p1-h1 2:14
 
 # Call in reinforcements

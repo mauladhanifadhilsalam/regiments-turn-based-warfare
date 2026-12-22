@@ -3,6 +3,26 @@ It's kinda mix of chess and Total War mechanics, you move your Regiments per tur
 This game specifically made to be playable by Large-Language Model, my purpose is to study LLM tactical awareness and how LLM compete strategically to achieve desired objectives with resource in mind.
 
 
+# How to Play
+Pick one of three modes in the menu:
+- **Two Players**: take turns at the same screen.
+- **Player vs AI**: you against an LLM general.
+- **AI vs AI**: watch two LLM generals fight.
+
+AI generals need your own Gemini API key. It is kept in memory only: it is not saved, and it is not part of the battle state or the logs. **Players** in the header can hand either side to a human or an AI in the middle of a battle.
+
+The rules are in [RULES.md](RULES.md) and the commands in [commands.md](commands.md). What the AI generals are told is in [public/llm_instruction.md](public/llm_instruction.md). The plan for scenarios and a campaign is in [docs/CAMPAIGN_PLAN.md](docs/CAMPAIGN_PLAN.md).
+
+# Development
+```bash
+npm install
+npm run dev     # http://localhost:3000
+npm test        # rules, replay and documentation tests
+npm run lint    # type check
+```
+
+The rules live in `src/game/`, without any React, clock or unseeded randomness. The mouse, the command line and the AI generals all go through `applyCommands` in `src/game/commands.ts`. Every battle is made from a seed, so the same seed and the same orders always give the same battle.
+
 # 3D Battlefield
 The battle now plays out on a fully 3D field (toggle **3D / 2D** in the header; 3D is the default). It is a view over the exact same engine: rules, the CLI and the AI generals are unchanged, and everything is generated procedurally in code with no model, texture or audio files.
 
@@ -26,7 +46,7 @@ The number of figures tracks each regiment's strength.
 - Flags, trees and grass move in the wind, and the water flows.
 - Sound (volleys, cannon, hooves, sabres, drums, a bugle) is synthesised with WebAudio.
 
-**Playing in 3D.** Hovering a tile shows its terrain, MP cost and defence, plus a march path or an "engage" hint. The selected regiment's march range, dangerous gaps in the enemy line, firing arc and attackable targets are painted on the ground. Clicking a distant reachable tile marches there using the same `mv` command the CLI and the AI use. The **Follow** camera (on by default in AI mode) flies to the action, and a minimap shows where you are looking.
+**Playing in 3D.** Hovering a tile shows its terrain, MP cost and defence, plus a march path or an "engage" hint. The selected regiment's march range, dangerous gaps in the enemy line, firing arc and attackable targets are painted on the ground. Clicking a distant reachable tile marches there using the same `mv` command the CLI and the AI use. The **Follow** camera (on by default when an AI plays either side) flies to the action, and a minimap shows where you are looking.
 
 | Input | Action |
 | :--- | :--- |
