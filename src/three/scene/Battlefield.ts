@@ -95,7 +95,7 @@ export class Battlefield {
 
     this.rig = new CameraRig(this.renderer.domElement);
     this.audio = new BattleAudio(this.rig.camera);
-    this.env = new Environment(this.scene, 2048);
+    this.env = new Environment(this.scene, 2048, this.renderer);
     this.effects = new Effects(this.scene, (x, z) => (this.model ? this.model.ground(x, z) : 0));
     this.applyQuality();
 
@@ -290,6 +290,7 @@ export class Battlefield {
       },
     );
     this.units.setLabelsVisible(this.opts.labels);
+    this.applyQuality();
     this.reachCache = null;
     this.cb.onReady?.();
   }
@@ -318,6 +319,7 @@ export class Battlefield {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, high ? 2 : 1));
     this.env.sun.castShadow = high;
     this.effects.density = high ? 1 : 0.5;
+    this.units?.setLodBias(high ? 1 : 1.9, high);
     this.resize();
   }
 
@@ -482,8 +484,8 @@ export class Battlefield {
     });
     this.effects.campfires(this.scenery.campfires, dt);
 
-    this.units.update(dt);
-    this.effects.update(dt);
+    this.units.update(dt, this.rig.camera.position);
+    this.effects.update(dt, this.rig.camera.position);
 
     this.cameraTick += dt;
     if (this.cameraTick > 0.12 && this.cb.onCamera) {

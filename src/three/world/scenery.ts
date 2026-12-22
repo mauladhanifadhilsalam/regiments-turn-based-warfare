@@ -5,7 +5,9 @@ import { Nation } from '../../game/types';
 import { ARMY_COAT } from '../models/uniforms';
 import { hash2, makeRng } from '../core/noise';
 import * as P from '../models/propModels';
-import { buildGun, buildHorseBody, buildHorseLeg, buildWheel, HORSE_LEGS, HORSE_LEG_TOP, WHEEL_R, WHEEL_X } from '../models/unitModels';
+import { buildGun, buildWheel, WHEEL_R, WHEEL_X } from '../models/gunModels';
+import { buildTetheredHorse, HORSE_VARIANTS } from '../models/horseModels';
+import { makeSurfaceMaterial } from '../materials/surfaces';
 import { makeBannerTexture, makeFlagMesh } from '../models/flags';
 import { Obstacles } from './obstacles';
 import { TerrainModel, deckHeight, deckPoint } from './TerrainModel';
@@ -69,7 +71,7 @@ export class Scenery {
   private geos = new Map<string, THREE.BufferGeometry>();
   private disposables: { dispose(): void }[] = [];
   private bannerTex: Record<number, THREE.Texture> = {};
-  private propMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.02 });
+  private propMat = makeSurfaceMaterial();
   private treeMat = makeSwayMaterial(0.035, 0.3, 'tree-sway');
   private grassMat = makeSwayMaterial(2.2, 0.0, 'grass-sway');
 
@@ -422,8 +424,8 @@ export class Scenery {
         for (let i = 0; i < 2; i++) this.campfires.push(new THREE.Vector3(cx + side * (2.7 + i * 1.3), m.ground(cx + side * (2.7 + i * 1.3), fz) + 0.03, fz));
       }
       // Artillery park
-      const gunGeo = this.geo(`gun-${nation}`, () => buildGun(nation));
-      const wheelGeo = this.geo(`wheel-${nation}`, () => buildWheel(nation));
+      const gunGeo = this.geo(`gun-${nation}`, () => buildGun(nation, 1));
+      const wheelGeo = this.geo(`wheel-${nation}`, () => buildWheel(nation, 1));
       for (let i = 0; i < 3; i++) {
         const x = cx - 6.4 - i * 0.55, z = ccz + dir * 3.2;
         const y = m.ground(x, z);
@@ -432,21 +434,16 @@ export class Scenery {
         for (const s of [-1, 1]) {
           _m.makeRotationY(rot);
           _v.set(s * WHEEL_X, 0, 0).applyMatrix4(_m);
-          this.put(`wheel-${nation}`, () => wheelGeo, x + _v.x, z + _v.z, rot, 1, { y: y + WHEEL_R });
+          this.put(`wheel-${nation}`, () => wheelGeo, x + _v.x, z + _v.z, rot + (s < 0 ? Math.PI : 0), 1, { y: y + WHEEL_R });
         }
       }
       // Horse lines
       for (let i = 0; i < 5; i++) {
-        const v = Math.floor(rng() * 4);
-        const x = cx + 5.6 + i * 0.32, z = ccz + dir * 3.3;
+        const v = Math.floor(rng() * HORSE_VARIANTS);
+        const x = cx + 5.4 + i * 0.4, z = ccz + dir * 3.3;
         const y = m.ground(x, z);
         const rot = (dir > 0 ? Math.PI : 0) + (rng() - 0.5) * 0.4;
-        this.put(`horse-${nation}-${v}`, () => buildHorseBody(v, nation, 'hussar'), x, z, rot, 1, { y });
-        for (const leg of HORSE_LEGS) {
-          _m.makeRotationY(rot);
-          _v.set(leg.x, 0, leg.z).applyMatrix4(_m);
-          this.put(`hleg-${v}`, () => buildHorseLeg(v), x + _v.x, z + _v.z, rot, 1, { y: y + HORSE_LEG_TOP });
-        }
+        this.put(`horse-${nation}-${v}`, () => buildTetheredHorse(v, nation), x, z, rot, 1, { y });
       }
       this.put('fence', () => P.buildFence(0.8), cx + 6.2, ccz + dir * 3.62, 0, 1);
       this.put('fence', () => P.buildFence(0.8), cx + 7.0, ccz + dir * 3.62, 0, 1);

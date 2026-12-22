@@ -7,7 +7,8 @@ import { BattleAudio } from '../scene/audio';
 import { Effects } from '../scene/effects';
 import { Obstacles } from '../world/obstacles';
 import { TerrainModel } from '../world/TerrainModel';
-import { BatchSet } from './batches';
+import { BatchSet, ModelLibrary, makeFigureMaterial } from './batches';
+import { ContactShadows } from './contactShadows';
 import { RANK_FIGURES } from './formations';
 import { Corpses, RegimentVisual, UnitContext } from './RegimentVisual';
 
@@ -29,7 +30,11 @@ export class UnitManager {
   private regs = new Map<string, RegimentVisual>();
   private fading: RegimentVisual[] = [];
   private batches: BatchSet;
-  private corpses = new Corpses();
+  private models = new ModelLibrary();
+  private material = makeFigureMaterial();
+  private fallen: BatchSet;
+  private corpses: Corpses;
+  private contact: ContactShadows;
   private seen = new Set<string>();
   private time = 0;
   private initialized = false;
@@ -50,8 +55,11 @@ export class UnitManager {
     onLabelClick: (x: number, y: number) => void,
     shake: (pos: THREE.Vector3, amount: number) => void,
   ) {
-    this.batches = new BatchSet(this.group);
-    this.ctx = { model, obstacles, batches: this.batches, effects, audio, group: this.group, corpses: this.corpses, onLabelClick, shake };
+    this.batches = new BatchSet(this.group, this.models, this.material);
+    this.fallen = new BatchSet(this.group, this.models, this.material);
+    this.corpses = new Corpses(this.fallen);
+    this.contact = new ContactShadows(this.group);
+    this.ctx = { model, obstacles, batches: this.batches, contact: this.contact, eye: new THREE.Vector3(), lodBias: 1, effects, audio, group: this.group, corpses: this.corpses, onLabelClick, shake };
     scene.add(this.group);
   }
 
@@ -93,7 +101,7 @@ export class UnitManager {
       if (!attacker) continue;
       const tc = tileCenter(a.toX, a.toY);
       const tpos = target ? target.pos3() : new THREE.Vector3(tc.x, this.model.ground(tc.x, tc.z), tc.z);
-      const impact = attacker.attack(tpos, now, 0, { intoSquare: !!target?.data.isBoxFormation, bayonet: a.bayonet });
+      const impact: number = attacker.attack(tpos, now, 0, { intoSquare: !!target?.data.isBoxFormation, bayonet: a.bayonet });
       if (target) target.impactAt = Math.max(target.impactAt, impact);
       const counter = damages.some(d => d.fromX === a.fromX && d.fromY === a.fromY);
       if (a.bayonet) {
@@ -101,6 +109,9 @@ export class UnitManager {
         // sides' losses fall at the clash rather than in an exchange of volleys.
         target?.brace(now, impact);
         if (counter) attacker.impactAt = Math.max(attacker.impactAt, impact + 0.3);
+      } else if (attacker.type === 'hussars' && !counter) {
+        // Infantry with no volley left to give meet the sabres with levelled bayonets.
+        target?.brace(now, impact);
       } else if (counter && target && ids.has(target.id)) {
         const back = target.attack(attacker.pos3(), now, Math.max(0, impact - now) + 0.25);
         attacker.impactAt = Math.max(attacker.impactAt, back);
@@ -224,7 +235,15 @@ export class UnitManager {
     for (const r of this.regs.values()) r.setLabelVisible(v);
   }
 
-  update(dt: number) {
+  /** How soon figures switch to simpler models with distance: 1 is full quality, higher is sooner. */
+  setLodBias(bias: number, castShadows: boolean) {
+    this.ctx.lodBias = bias;
+    // Without cast shadows the contact patches have to do all the grounding.
+    this.contact.strength = castShadows ? 0.42 : 0.66;
+  }
+
+  update(dt: number, eye: THREE.Vector3) {
+    this.ctx.eye.copy(eye);
     this.time += dt;
     const now = this.time;
     if (this.pending.length) {
@@ -241,7 +260,8 @@ export class UnitManager {
       v.dispose();
       return false;
     });
-    this.corpses.push();
+    this.corpses.update(dt, eye, this.ctx.lodBias);
+    this.contact.commit();
     this.batches.commit();
     this.popups = this.popups.filter(p => {
       if (p.until > now) return true;
@@ -274,6 +294,10 @@ export class UnitManager {
     for (const p of this.popups) { p.obj.removeFromParent(); p.obj.element.remove(); }
     this.regs.clear();
     this.batches.dispose();
+    this.fallen.dispose();
+    this.contact.dispose();
+    this.models.dispose();
+    this.material.dispose();
     this.group.removeFromParent();
   }
 
