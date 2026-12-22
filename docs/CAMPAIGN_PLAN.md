@@ -1,13 +1,13 @@
 # Campaign and scenario plan
 
-Status: direction decided (WARNO-style operation). **Phases 0 to 2 are done**: the game has three scenarios, a computer opponent and auto-resolve. Phase 3 (the operation) is next.
+Status: direction decided (WARNO-style operation). **Phases 0 to 3 are done**: the game has three scenarios, a computer opponent, auto-resolve, and an operation you can play in the terminal ([how to play it](OPERATION.md)). Phase 4 (the campaign screen) is next.
 
 ## 1. Direction
 
 Two things get built, in this order:
 
 1. **Scenarios**: single, hand-designed battles with their own map, forces, objectives and turn limit.
-2. **An operation**: a WARNO-style campaign. 11 regions, 8 turns, fixed forces, permanent losses, a clear end.
+2. **An operation**: a WARNO-style campaign. 13 regions, 8 turns, fixed forces, permanent losses, a clear end.
 
 A Total War-style grand campaign (economy, recruitment, diplomacy) is **out of scope**. It would need several more systems, and it runs too long to compare LLM generals fairly. Nothing here blocks adding one later.
 
@@ -188,7 +188,7 @@ Each region has terrain, a controller, an optional depot and a **fixed map seed*
 
 ### 3.3 Rules for the first version
 
-All numbers are starting guesses to be tuned by simulation.
+This is the design from before phase 3. Simulation changed several of these rules and most of the numbers. [OPERATION.md](OPERATION.md) has the rules as they are played now, and "Phase 3 in detail" says what changed and why.
 
 | Topic | Rule |
 | :--- | :--- |
@@ -234,6 +234,8 @@ end
 For research, log every run with its seed, side, model, orders and results. Always play each match-up twice with sides swapped (see 2.3).
 
 ### 3.6 First operation: the Hundred Days, 15 to 18 June 1815
+
+As with 3.3, this is the design from before phase 3. The map, the armies and the ways to win have changed since.
 
 Two turns per day, 8 turns. It suits this game: small, famous, two coalitions, and one real strategic problem (the French must beat two armies separately before they join). The existing regiment names are already British and French.
 
@@ -290,7 +292,7 @@ The coalition has 52 regiments against 29, but on turn 1 the French are together
 | Coalition decisive | The French army is below 40%, or the coalition holds Charleroi. Ends the game at once. |
 | Coalition minor | None of the above. |
 
-None of this has been played or simulated as a whole yet. That is the job of the checkpoint after phase 3.
+None of this had been played or simulated as a whole when it was written.
 
 ### 3.7 Code layout
 
@@ -304,7 +306,13 @@ src/game/       rules only: no React, no Date.now, no Math.random
   bot.ts        rule-based player (done)
   resolve.ts    auto-resolve and odds (done)
 src/scenarios/  one file per scenario (done)
-src/campaign/   types, rules, commands, supply; hundredDays.ts
+src/campaign/   (done)
+  hundredDays.ts  the map, the armies and the ways to win
+  rules.ts      every rule and number of the campaign
+  field.ts      the battlefield of each region
+  commands.ts   the single way to give orders; saving and loading
+  bot.ts        the computer's commander
+  terminal.ts   the text game, played with scripts/campaign.ts
 src/ai/         generated briefings (done); LLM runner shared by battle and campaign
 src/ui/         menu, battle screen, campaign screen
 src/three/      mostly unchanged; map limits from 2.10 lifted later
@@ -319,7 +327,7 @@ Sizes are relative. Each phase ends with something you can check.
 | **0. Foundations** (done) | One rules path for mouse, CLI and LLM. Seeded randomness. Human / LLM setting per side. API keys out of `GameState`. Add tests. Fix 2.2 and make the docs match the code. | M | Every row in 2.2 has a test. The same seed and orders give the same battle. Skirmish looks and plays as before, apart from the fixes. |
 | **1. Scenarios** (done) | `BattleSetup` / `BattleResult`, objectives, turn limits, the 40% break point, `withdraw`, scenario menu, generated LLM briefings that include terrain and hide the enemy's monologue. Settle entrenchment (2.5) and the box formation (section 6). Three scenarios: a meeting engagement, a village defence, a rearguard action. | M | All three can be played by a human or an LLM on either side. |
 | **2. Bot and auto-resolve** (done) | A competent bot, headless runner, odds preview, balance report. | M | You can play against the bot with no API key. Swapping sides on a symmetrical map changes the win rate by less than 10 points. |
-| **3. Campaign rules, no graphics** | Regions, movement, supply, battle hand-off, casualties, victory, save/load. Played by text commands. | L | Bots finish 100 full operations without errors. |
+| **3. Campaign rules, no graphics** (done) | Regions, movement, supply, battle hand-off, casualties, victory, save/load. Played by text commands. | L | Bots finish 100 full operations without errors. |
 | **4. Campaign screen** | 2D map, formation panel, battle prompt (fight / auto / withdraw), results, save slots. | L | A new player finishes the Hundred Days without using the CLI. |
 | **5. LLM high command** | Campaign briefing and commands, run logs, side-swapped matches, cost cap. | M | Two models finish an operation, and the log can replay it. |
 | **6. Depth** | Fog of war, regiment experience and battle honours, rivers between armies in 3D, a second operation. | L | Decided after playing phase 4. |
@@ -331,6 +339,8 @@ Sizes are relative. Each phase ends with something you can check.
 - Does one opening move win nearly always? Then the map has no real decision in it.
 
 Fix these while the campaign is still a text program. They cost far more to fix under a finished interface.
+
+The answers are in "Phase 3 in detail": no, no and no, but only as far as bots can tell.
 
 ### Phase 0 in detail (done)
 
@@ -376,6 +386,43 @@ What to keep in mind:
 - *The balance is the bot's.* It has been measured against itself only. No person and no real LLM has played it yet.
 - *The bot looks one move ahead.* In the battle I followed move by move, it attacked the village in a column instead of going around it. A good player should beat it.
 
+### Phase 3 in detail (done)
+
+The Hundred Days can be played in the terminal with `npm run campaign`, by a person or by the computer on either side. Battles can be fought move by move or resolved.
+
+**Done when: bots finish 100 full operations without errors.** They finished 880 for the last report, with no order refused.
+
+**The checkpoint.** `npm run operations` answers the three questions above, and adds a fourth. The full numbers are in [OPERATION_REPORT.md](OPERATION_REPORT.md).
+
+| Question | Goal | Found |
+| :--- | :--- | :--- |
+| Does the winner of the first battle win the operation? | at most 75% | 59%, give or take 5 |
+| Does it last to the end with no battle in the second half? | less than 50% | 17% |
+| Does one opening nearly always win? The best of 6 forced on the French: | at most 75% | 56%, give or take 11 |
+| Can both sides win? The French win: | 40 to 60% | 43%, give or take 5 |
+
+**What changed from 3.3 and 3.6, and why**
+
+| Change | Because |
+| :--- | :--- |
+| Thuin and Beaumont were added, and the French depot moved to Beaumont. | From Charleroi alone there was one sensible way north. |
+| Forces are nearly even in men (28,350 to 26,650). 1815 was almost 2 to 1. | With the real proportions the French hardly ever won. The game has no quality of troops, so newly raised units have half their men. |
+| Roads and regions count regiments, not corps. | Corps differ too much in size. |
+| Stragglers replaced fatigue. | A forced march, a retreat or a lack of supply now has one price, in men who come back if they rest. |
+| Pursuit takes prisoners, and falling back costs stragglers. The winner of a battle gets 60% of his losses back, the loser 20%. | Without it, throwing 900 men at 6,000 was a good trade. |
+| Only corps of one army fight together. | Otherwise the Coalition is one big army, and beating it in parts is impossible. |
+| A broken army leaves the campaign, but breaking one is not a victory. | As a victory it gave the French a safe way to win in three turns, and the rest was dead time. |
+| Holding Mont-Saint-Jean at the end is a minor French victory. | The French need something to fight for when Brussels is out of reach. |
+| Corps that are surprised wake up when the enemy is one march away by road. | Everybody to Quatre Bras on the first turn won 92%. |
+| A corps has to rest for a turn after a forced march. | The French walked into Brussels on 16 June without a battle. |
+
+**What to keep in mind**
+
+- *The balance is the bot's, even more than in phase 2.* One corrected mistake in the bot took the strongest French opening from 88% to 42%, without any change to the rules. A person who plays better than the bot may find a very different campaign.
+- *The first turn hardly matters.* Bots that sat still for the first turn won as often as those that marched (58% and 53%). Hurry sets in later: 40% after two idle turns, 22% after three, 2% after four (45 operations each, so give or take 15). The French reserves only arrive on turn 2, which is part of the reason.
+- *No person has played an operation from start to finish.* That should happen before phase 4 fixes this version in an interface.
+- *The bot looks one enemy turn ahead.* It has no plan for the whole campaign, and it nearly always opens at Ligny.
+
 ## 5. Risks
 
 | Risk | Answer |
@@ -391,7 +438,7 @@ What to keep in mind:
 | Question | Status |
 | :--- | :--- |
 | Operation or grand campaign? | **Decided: operation.** |
-| Setting | Assumed: the Hundred Days. Easy to change until phase 3. |
+| Setting | The Hundred Days, since phase 3. The map, the armies and the goals are one file, so a second operation does not need new rules. |
 | Human players or LLM research first? | Assumed: human players. If research matters more, swap phases 4 and 5. |
 | Which rules are right where docs and code disagree? | Assumed: the code. The docs now say what the code does. |
 | Entrenchment: keep 60% or lower it to 45%? | **Decided: 45%.** Its effect turned out smaller than I expected (2.5). |
@@ -418,4 +465,4 @@ The rule conflicts were these. Box formation was one more: it was documented as 
 
 The WARNO description (persistent losses, action points, objectives with a time limit, auto-resolve) comes from reviews and community guides, not official documentation: [Matchstick Eyes review](https://www.matchstickeyes.com/series/warno/), [Steam guide](https://steamcommunity.com/sharedfiles/filedetails/?id=2727549821), [Steel Division wiki on Army General](https://steeldivision.fandom.com/wiki/Army_General). None of the numbers in this plan are copied from it.
 
-Corps strengths come from Wikipedia: [order of battle](https://en.wikipedia.org/wiki/Waterloo_campaign_order_of_battle) and [Waterloo campaign](https://en.wikipedia.org/wiki/Waterloo_campaign). The two pages disagree on several corps by up to about 5,000 men, and I found no total for the Imperial Guard, so its 5 regiments are my estimate. Starting regions are simplified for play. Check both before the operation is final.
+Corps strengths come from Wikipedia: [order of battle](https://en.wikipedia.org/wiki/Waterloo_campaign_order_of_battle) and [Waterloo campaign](https://en.wikipedia.org/wiki/Waterloo_campaign). The two pages disagree on several corps by up to about 5,000 men, and I found no total for the Imperial Guard, so its size in 3.6 is my estimate. The sizes in the game are not historical at all: they were set to make the operation even (see "Phase 3 in detail"). Starting regions are simplified for play.

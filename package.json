@@ -10,7 +10,9 @@
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "test": "vitest run",
-    "balance": "tsx scripts/balance.ts"
+    "balance": "tsx scripts/balance.ts",
+    "campaign": "tsx scripts/campaign.ts",
+    "operations": "tsx scripts/operations.ts"
   },
   "dependencies": {
     "@google/genai": "^1.29.0",

@@ -7,14 +7,12 @@
  *
  * The seeds are fixed, so the report only changes when the game does.
  */
-import { fork } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
-import { availableParallelism } from 'node:os';
-import { fileURLToPath } from 'node:url';
 import { createBattle, getResult } from '../src/game/battle';
 import { autoResolve } from '../src/game/resolve';
 import { Ending } from '../src/game/types';
 import { SCENARIOS } from '../src/scenarios';
+import { shareOut, work } from './parallel';
 
 interface Job { id: string; from: number; battles: number }
 interface Outcome { id: string; winner: 1 | 2 | 'draw'; ending: Ending; turns: number; lost: [number, number] }
@@ -25,20 +23,6 @@ const fight = ({ id, from, battles }: Job): Outcome[] => {
     const { winner, ending, turns, armies } = getResult(autoResolve(createBattle(setup(from + i))))!;
     return { id, winner, ending, turns, lost: [1 - armies[1].left / armies[1].men, 1 - armies[2].left / armies[2].men] };
   });
-};
-
-/** Shares the jobs out over child processes running this same file. */
-const fightAll = (jobs: Job[]): Promise<Outcome[]> => {
-  const queue = [...jobs], outcomes: Outcome[] = [];
-  const work = () => new Promise<void>((resolve, reject) => {
-    const child = fork(fileURLToPath(import.meta.url), ['--worker']);
-    const next = () => { const job = queue.shift(); if (job) child.send(job); else child.disconnect(); };
-    child.on('message', (done: Outcome[]) => { outcomes.push(...done); next(); });
-    child.on('error', reject);
-    child.on('exit', code => (code ? reject(new Error(`A worker stopped with code ${code}`)) : resolve()));
-    next();
-  });
-  return Promise.all(Array.from({ length: Math.min(availableParallelism(), jobs.length) }, work)).then(() => outcomes);
 };
 
 const percent = (share: number) => `${Math.round(share * 100)}%`;
@@ -86,14 +70,14 @@ ${rows.map(r => r.row).join('\n')}
 };
 
 if (process.argv[2] === '--worker') {
-  process.on('message', (job: Job) => process.send!(fight(job)));
+  work(fight);
 } else {
   const battles = Number(process.argv[2] ?? 1200);
   if (!Number.isInteger(battles) || battles < 1) throw new Error('Usage: npm run balance -- <battles per scenario>');
   const PART = 25;
   const jobs = SCENARIOS.flatMap(({ terms }) => Array.from({ length: Math.ceil(battles / PART) }, (_, i): Job =>
     ({ id: terms.id, from: 1 + i * PART, battles: Math.min(PART, battles - i * PART) })));
-  const { unfair, text } = report(await fightAll(jobs), battles);
+  const { unfair, text } = report(await shareOut<Job, Outcome>(import.meta.url, jobs), battles);
   writeFileSync(new URL('../docs/BALANCE.md', import.meta.url), text);
   console.log(`${text}\nWritten to docs/BALANCE.md`);
   if (unfair) process.exitCode = 1;

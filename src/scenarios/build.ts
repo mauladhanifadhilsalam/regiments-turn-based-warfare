@@ -37,7 +37,7 @@ export const turnedAround = (north: string[]) => [...north, ...north.map(row => 
 export const heldBy = (map: Tile[][], side: Side, objectives: Objective[]): Tile[][] =>
   map.map(row => row.map(t => (objectives.some(o => o.x === t.x && o.y === t.y) ? { ...t, owner: side } : t)));
 
-const PREFIX: Record<UnitType, string> = { line_infantry: 'l', light_infantry: 'li', cannon: 'c', hussars: 'h', chasseurs: 'ch' };
+export const PREFIX: Record<UnitType, string> = { line_infantry: 'l', light_infantry: 'li', cannon: 'c', hussars: 'h', chasseurs: 'ch' };
 
 /** Raises the regiments of one army, numbered p1-l1, p1-l2 and so on. */
 export const recruiter = (owner: Side, front: Facing) => {
