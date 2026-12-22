@@ -343,8 +343,8 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
           counterDamage = 0;
         }
 
-        // Hussars are fast and hard to hit during a charge
-        if (unit.type === 'hussars') {
+        // Hussars are fast and hard to hit during a charge, unless the infantry is waiting in a box
+        if (unit.type === 'hussars' && !target.isBoxFormation) {
           counterDamage = Math.floor(counterDamage * 0.4); // Take 60% less return fire when attacking
         }
 

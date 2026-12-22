@@ -38,7 +38,7 @@ describe('damage', () => {
   });
 
   it('is cut hard by entrenchment and never drops below 5%', () => {
-    expect(averageDamage(line, { ...target, isEntrenched: true })).toBeCloseTo(50, -1);
+    expect(averageDamage(line, { ...target, isEntrenched: true })).toBeCloseTo(77.4, -1);
     expect(averageDamage(line, { ...target, isEntrenched: true }, 'buildings')).toBeCloseTo(8.5, 0);
   });
 
@@ -56,12 +56,17 @@ describe('damage', () => {
     expect(averageDamage(unit('l', 'line_infantry', 1, 5, 6), facingNorth)).toBeCloseTo(158.4 * 1.5, -1);
   });
 
-  it('gives box formation protection from behind only', () => {
+  it('gives a box formation no rear, and breaks a hussar charge on it', () => {
     const box = { ...target, facing: 'north' as const, isBoxFormation: true };
-    const front = averageDamage(unit('h', 'hussars', 1, 5, 4), box);
-    const rear = averageDamage(unit('h', 'hussars', 1, 5, 6), box);
-    expect(rear / front).toBeCloseTo(1, 1);
-    expect(front / averageDamage(unit('h', 'hussars', 1, 5, 4), { ...box, isBoxFormation: false })).toBeCloseTo(1, 1);
+    const shot = (y: number) => averageDamage(unit('l', 'line_infantry', 1, 5, y), box);
+    expect(shot(6) / shot(4)).toBeCloseTo(1, 1);
+    const charge = (y: number) => averageDamage(unit('h', 'hussars', 1, 5, y), box);
+    expect(charge(4) / averageDamage(unit('h', 'hussars', 1, 5, 4), { ...box, isBoxFormation: false })).toBeCloseTo(0.25, 1);
+    expect(charge(6) / charge(4)).toBeCloseTo(1, 1);
+  });
+
+  it('halves the fire of a box formation', () => {
+    expect(averageDamage({ ...line, isBoxFormation: true }, target) / averageDamage(line, target)).toBeCloseTo(0.5, 1);
   });
 });
 

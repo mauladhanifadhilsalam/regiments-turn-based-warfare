@@ -238,8 +238,12 @@ export const getTerrainDefenseBonus = (terrain: Tile['terrain']): number => {
 export const getTerrainDefenseFor = (type: UnitType, terrain: Tile['terrain']): number =>
   terrain === 'buildings' && type !== 'line_infantry' && type !== 'light_infantry' ? 0 : getTerrainDefenseBonus(terrain);
 
-export const ENTRENCH_DEFENSE = 0.6;
+export const ENTRENCH_DEFENSE = 0.45;
 export const PALISADE_DEFENSE = 0.7;
+/** A box faces every way at once, so only part of its men can fire at one target. */
+export const BOX_FIREPOWER = 0.5;
+/** What is left of a hussar charge that meets a wall of bayonets. */
+export const CHARGE_AGAINST_BOX = 0.25;
 
 export const getTerrainMpCost = (terrain: Tile['terrain']): number => {
   switch (terrain) {
@@ -349,6 +353,9 @@ export const calculateDamage = (attacker: Regiment, defender: Regiment, defender
   } else if (attacker.type === 'chasseurs' && defender.type === 'light_infantry') {
     bonus = 1.5 * flankingBonus;
   }
+  if (attacker.isBoxFormation) bonus *= BOX_FIREPOWER;
+  if (attacker.type === 'hussars' && defender.isBoxFormation) bonus *= CHARGE_AGAINST_BOX;
+
   // Cannon vs close range penalty
   if (attacker.type === 'cannon') {
     const dist = Math.max(Math.abs(attacker.x - defender.x), Math.abs(attacker.y - defender.y));

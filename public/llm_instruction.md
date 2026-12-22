@@ -44,9 +44,9 @@ Infantry Blockade: A gap is the single tile between two Line Infantry of the sam
 
 Cavalry Breaches: Enemy hussars and chasseurs can enter these gaps, but lose 15% of their men each time. Space your units to bait cavalry into taking heavy casualties.
 
-Entrenchment: Use the ent <id> command when holding a position. It consumes all remaining MP (minimum 1 required) and adds 60% defense until the unit moves. An attack costs 1 MP, so attack BEFORE you entrench. NOTE: You CANNOT entrench on the Strategic Point (10:10).
+Entrenchment: Use the ent <id> command when holding a position. It consumes all remaining MP (minimum 1 required) and adds 45% defense until the unit moves. An attack costs 1 MP, so attack BEFORE you entrench. NOTE: You CANNOT entrench on the Strategic Point (10:10).
 
-Box Formation: If enemies can get behind a Line Infantry unit, use box <id> (1 MP) to form a Box Formation. It fires in all directions and takes no extra damage from behind, but it cannot move until you use box again. It gives NO extra defense against an attack from the front.
+Box Formation: If enemy Hussars can reach a Line Infantry unit next turn, use box <id> (1 MP) to form a Box Formation. Hussars then do only a quarter of their damage and take full return fire, and nobody gets a bonus from behind. The price: it fires at half strength, cannot move until you use box again, and is no safer against infantry or cannon.
 
 Light Infantry & Chasseurs (The Skirmishers)
 

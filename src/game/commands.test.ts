@@ -60,6 +60,15 @@ describe('eg', () => {
     expect(errorOf(s, 'eg a b')).toMatch(/Already attacked/);
   });
 
+  it('makes a box formation beat the hussars that charge it', () => {
+    const charge = (isBoxFormation: boolean) => {
+      const s = ok(openField([unit('h', 'hussars', 1, 5, 6), unit('l', 'line_infantry', 2, 5, 5, 'south', { isBoxFormation })]), 'eg h l');
+      return { hussars: 400 - find(s, 'h')!.men, line: 1000 - find(s, 'l')!.men };
+    };
+    expect(charge(false).line).toBeGreaterThan(charge(false).hussars);
+    expect(charge(true).line * 2).toBeLessThan(charge(true).hussars);
+  });
+
   it('lets skirmishers harass line infantry without return fire', () => {
     const s = ok(openField([unit('a', 'light_infantry', 1, 5, 7), unit('b', 'line_infantry', 2, 5, 5, 'south')]), 'eg a b');
     expect(find(s, 'a')!.men).toBe(600);

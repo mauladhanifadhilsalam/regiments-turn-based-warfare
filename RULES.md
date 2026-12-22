@@ -78,7 +78,7 @@ Both sides start with 100 supply. You are paid at the start of your turn (Player
 *   **Defense** adds up the unit's own value, terrain, entrenchment and palisades, up to 95%.
 *   **Return Fire**: The target shoots back at the same moment if the attacker is in its range and firing line.
     *   Line infantry cannot return fire against light infantry or chasseurs.
-    *   Attacking hussars take 60% less return fire.
+    *   Attacking hussars take 60% less return fire, unless they attack a box formation.
 
 | Bonus | Damage |
 | :--- | :--- |
@@ -86,18 +86,20 @@ Both sides start with 100 supply. You are paid at the start of your turn (Player
 | Hussars attacking line infantry from behind | ×2 instead |
 | Hussars against light infantry | ×2.5, multiplied by any bonus from behind |
 | Chasseurs against light infantry | ×1.5, multiplied by any bonus from behind |
+| Hussars against a box formation | ×0.25 |
+| Any attack or return fire **by** a box formation | ×0.5 |
 | Cannon against an adjacent target | ×0.3, and no other bonus |
 | Cannon against an entrenched target | ×0.5 |
 
 ---
 
 ## 🛡️ Special Abilities
-*   **Entrench (at least 1 MP, uses all of it)**: +60% defense for any unit. Lost when the unit moves, kept when it turns. Not possible on the Capture Point.
+*   **Entrench (at least 1 MP, uses all of it)**: +45% defense for any unit. Lost when the unit moves, kept when it turns. Not possible on the Capture Point.
 *   **Box Formation (1 MP to form, 1 MP to disband)**: Line infantry only.
-    *   Fires in all directions.
+    *   Fires in all directions, but at half strength.
     *   Has no rear, so attacks from behind get no bonus.
-    *   Cannot move.
-    *   Gives no extra defense, not even against cavalry attacking from the front.
+    *   Hussars do a quarter of their usual damage to it, and take its return fire in full.
+    *   Cannot move, and is no better protected against infantry or cannon.
 *   **Palisades (at least 1 MP, uses all of it, to erect or remove)**: Cannon only.
     *   +70% defense.
     *   Cannot move or turn, and fires only into a 90° cone to the front.
@@ -106,7 +108,8 @@ Both sides start with 100 supply. You are paid at the start of your turn (Player
 
 ## 💡 Tactical Tips
 *   **Watch Your Rear**: Damage from behind is half as much again, and double from hussars.
-*   **Dig In**: An entrenched line regiment takes about a third of the damage it would take in the open. On good ground it is close to untouchable.
+*   **Dig In**: An entrenched line regiment takes about half the damage it would take in the open. On good ground it is close to untouchable.
+*   **Form a Box in Time**: A box formation shrugs off hussars, but loses a firefight against a line.
 *   **Combined Arms**: Use hussars to hunt down light infantry, and skirmishers to wear down line infantry without losses.
 *   **Supply is Key**: Two supply nodes double your income.
 *   **The Center Holds**: The Capture Point is the fastest way to win. Block the ways to it, because one enemy unit reaching it resets your count.

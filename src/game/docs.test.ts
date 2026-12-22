@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { applyCommands } from './commands';
-import { createInitialRegiment, getInitialState, getTerrainDefenseBonus, getTerrainMpCost, SUPPLY_NODE_BONUS, SUPPLY_PER_TURN, UNIT_COSTS } from './engine';
+import { createInitialRegiment, ENTRENCH_DEFENSE, getInitialState, getTerrainDefenseBonus, getTerrainMpCost, PALISADE_DEFENSE, SUPPLY_NODE_BONUS, SUPPLY_PER_TURN, UNIT_COSTS } from './engine';
 import { find, openField, unit } from './testUtils';
 import { GameState, Tile, UnitType } from './types';
 
@@ -27,6 +27,13 @@ describe('RULES.md', () => {
     const [, mp, defense] = row('RULES.md', title(terrain));
     expect(Number(mp)).toBe(getTerrainMpCost(terrain));
     expect(parseInt(defense, 10)).toBe(Math.round(getTerrainDefenseBonus(terrain) * 100));
+  });
+
+  it('and the other documents give the right defense for entrenching and palisades', () => {
+    for (const file of ['RULES.md', 'commands.md', 'public/llm_instruction.md']) {
+      expect(read(file)).toMatch(new RegExp(`[Ee]ntrench.*\\b${ENTRENCH_DEFENSE * 100}% defense`));
+      expect(read(file)).toMatch(new RegExp(`\\+${PALISADE_DEFENSE * 100}% defense`));
+    }
   });
 
   it('gives the right income', () => {

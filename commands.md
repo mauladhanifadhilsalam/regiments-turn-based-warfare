@@ -35,12 +35,12 @@ The mouse, the command line and the AI generals all use these same commands. You
 | `sel` | `sel <id>` | Selects a unit on the map (visual only). |
 | `mv` | `mv <id> <x>:<y>` | Moves a unit to any tile it can reach with its MP, by the cheapest route. Costs MP based on terrain. |
 | `eg` | `eg <id> <targetId>` | Engages (attacks) an enemy unit in range and in the firing line. Costs 1 MP, once per turn. |
-| `ent` | `ent <id>` | Entrenches a unit: +60% defense until it moves. Needs at least 1 MP and uses all of it. |
+| `ent` | `ent <id>` | Entrenches a unit: +45% defense until it moves. Needs at least 1 MP and uses all of it. |
 | `rtr` | `rtr <id>` | Rotates a unit 90° clockwise. Costs 1 MP. |
 | `rtl` | `rtl <id>` | Rotates a unit 90° counter-clockwise. Costs 1 MP. |
 | `rlt` | `rlt <id>` | Alias for `rtl`. |
 | `rtn` `rte` `rts` `rtw` | `rtn <id>` | Turns a unit to face north, east, south or west. Costs 1 MP, or nothing if it already does. |
-| `box` | `box <id>` | Toggles Box Formation (Line Infantry only): fires all around and has no rear, but cannot move. Costs 1 MP. |
+| `box` | `box <id>` | Toggles Box Formation (Line Infantry only): strong against hussars, fires all around and has no rear, but at half strength, and it cannot move. Costs 1 MP. |
 | `pal` | `pal <id>` | Toggles Palisades (Cannons only): +70% defense, but cannot move or turn, and fires only to the front. Needs at least 1 MP and uses all of it. |
 | `spawn` | `spawn <type>` | Raises a new unit next to your Command Center, for example `spawn line infantry`. |
 
