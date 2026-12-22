@@ -77,13 +77,14 @@ The battle now plays out on a fully 3D field (toggle **3D / 2D** in the header; 
 - Gunners crew their field pieces.
 - Hussars ride in busbies and pelisses, chasseurs carry carbines, and each squadron has a guidon.
 
-The number of figures tracks each regiment's strength.
+The number of figures tracks each regiment's strength. Shakos, crossbelts, lapels, packs and saddlery are modelled, and wool, leather, walnut, brass, steel and horsehide each have their own surface. Faces are left plain on purpose, since the men are seen from afar. Figures switch to simpler models with distance; zoom right in to inspect a regiment.
 
 **The animations.**
 - Line infantry march in column and deploy back into line, and they form a two-rank hollow square in box formation.
-- Line volleys ripple down the ranks with muzzle flashes and drifting powder smoke, and the target returns fire.
-- Cannon recoil, and the round shot arcs, grazes and bounces through its target.
-- Hussars charge in with sabres raised, clash, and wheel back.
+- Men and horses are jointed: soldiers march, make ready, present, prime, ram and shoulder arms, and horses walk and gallop.
+- Line volleys ripple down the ranks. Each musket flashes at the pan and the muzzle, and the smoke is lit by the sun and by the flashes, rolls out, drifts and frays. The target returns fire.
+- Cannon recoil, and the round shot arcs, grazes and bounces through its target. The crew stop their ears as it fires, then heave the gun back into line, sponge and ram.
+- Hussars charge in with sabres raised and cut left and right. Their blades leave a gleam in the air and strike sparks. Then they wheel back.
 - Cavalry riding through a gap in an enemy line draw a volley from the regiments either side, which wheel to fire into the gap as the riders pass.
 - Line infantry engaging an adjacent enemy level their bayonets and charge to the drum behind their officer; the defenders brace to meet them, and both sides' losses fall at the clash.
 - Men fall when the shot lands and stay on the field. Regiments that are wiped out drop their colours with a "ROUTED" marker.
@@ -107,11 +108,14 @@ The number of figures tracks each regiment's strength.
 | Double-click / `F` | Focus a tile / the selected regiment |
 | `Home` | Overview of the whole field |
 
+**Picture quality.** The **High / Low** button switches shadows, bloom, colour grading and full resolution on or off. On *High*, a machine that cannot keep up gives things up by itself, one step at a time: first sharpness, then the glow, then shadows and detail. Pressing the button starts again from the top.
+
 The 3D code lives in `src/three/`, and three.js is code-split so the 2D view stays light. The folders are:
 - `world/`: the landscape, water, sky and scenery.
-- `models/`: procedural soldiers, horses, guns, flags and buildings.
-- `units/`: formations and per-figure animation.
-- `scene/`: the renderer, camera, effects, audio and overlays.
+- `materials/`: the surfaces of cloth, leather, metal, hide, stone, turf and water, painted in code.
+- `models/`: procedural soldiers, horses, guns, flags, trees and buildings.
+- `units/`: formations, the jointed rig and its poses, and per-figure animation.
+- `scene/`: the renderer, camera, effects, bloom and grading, audio and overlays.
 
 # Deploy to Google Cloud (Cloud Run)
 Regiments is a static single-page app, so it deploys as a small nginx container on [Cloud Run](https://cloud.google.com/run). Cloud Run scales to zero, so you only pay while someone is playing. The repo includes:
