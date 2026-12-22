@@ -6,17 +6,40 @@ The unit, terrain and supply tables below are checked against the game code by `
 
 ---
 
-## 🚩 Objectives
-You win as soon as you do **one** of the following:
+## 🚩 Battles and How to Win Them
+Pick a battle in the menu. The **Briefing** says exactly how each side can win it, and you can open it again at any time. The rules for units, terrain and combat are the same in every battle.
+
+### Skirmish
+Equal armies on a random map. You win as soon as you do **one** of the following:
 1.  **Decapitation Strike**: Capture the enemy **Command Center (CC)** by moving any unit onto it.
-2.  **Strategic Dominance**: Own the central **Capture Point** (10:10) at the end of **5 of your own turns** in a row.
-    *   The turn you capture it counts as the first.
-    *   You do **not** need to leave a unit there. It stays yours until an enemy unit moves onto it, which resets the count to 0.
+2.  **Strategic Dominance**: Own the **Strategic Point** (10:10) at the end of **5 of your own turns** in a row.
 3.  **Annihilation**: Destroy every enemy regiment. If both armies fall in the same exchange, the attacker wins.
+
+There is no time limit and no breaking point, because both sides can keep raising fresh regiments.
+
+### Scenarios
+| Scenario | Attacker | Turns | Hold for | British | French |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **The Two Farms** | Nobody | 10 | 3 turns | 10 regiments, 7150 men | 10 regiments, 7150 men |
+| **The Village** | The British | 10 | 3 turns | 12 regiments, 8300 men | 8 regiments, 6150 men |
+| **The Rearguard** | The French, who move first | 8 | 2 turns | 7 regiments, 5150 men | 10 regiments, 7150 men |
+
+*   **Objectives**: The attacker wins by owning **all** of them at the end of the given number of its own turns in a row, or when time runs out. The defender only has to stop that. If nobody is the attacker, both sides can win by holding.
+*   **Breaking Point**: An army that has lost **40%** of the men it brought breaks, and loses at once. Reserves that have not arrived count as part of the army. If both armies break in the same exchange, the attacker in that exchange wins.
+*   **Time**: The battle ends after the last turn. If there is an attacker that does not own every objective by then, it loses. In The Two Farms, whoever owns more farms wins, then whoever lost the smaller share of its men. If that is equal too, it is a draw.
+
+### In every battle
+*   The turn you capture an objective counts as the first turn of holding it.
+*   You do **not** need to leave a unit there. It stays yours until an enemy unit moves onto it, which resets the count to 0.
+*   **Withdraw**: You can give up a battle on your own turn. You lose it, and 5% of the men you have left. An army that breaks pays the same price.
 
 ---
 
-## 📦 Supply & Reinforcements
+## 📦 Fresh Regiments
+### Reserves (scenarios)
+Each army has a fixed list of regiments, and some arrive later. From the turn a reserve is due, you can bring it on at the place where your army enters the map. It cannot move or attack on the turn it arrives. There is no supply, and nothing else can be raised.
+
+### Supply (skirmish)
 Both sides start with 100 supply. You are paid at the start of your turn (Player 1 gets nothing on turn 1).
 
 | Income | Supply |
@@ -24,7 +47,7 @@ Both sides start with 100 supply. You are paid at the start of your turn (Player
 | Your Command Center | 50 |
 | Each supply node you own | 25 |
 
-*   **Supply Nodes**: There are 3, placed at random within 4 tiles of the center. Move a unit onto one to capture it. Like the capture point, it needs no garrison.
+*   **Supply Nodes**: There are 3, placed at random within 4 tiles of the center. Move a unit onto one to capture it. Like an objective, it needs no garrison.
 *   **Reinforcements**: A new unit appears on a free tile next to your Command Center, diagonals included, but never on a river or a hill. It cannot move or attack on the turn it arrives.
 
 ---
@@ -59,7 +82,7 @@ Both sides start with 100 supply. You are paid at the start of your turn (Player
 | **River** | 3 | -20% | A unit standing in the water is vulnerable. |
 | **Command Center** | 1 | +60% | |
 | **Supply Node** | 1 | +30% | |
-| **Capture Point** | 1 | -30% | Exposed ground. You cannot entrench here. |
+| **Capture Point** | 1 | -30% | Every objective is one. Exposed ground, and you cannot entrench here. |
 
 *   Every unit gets all its MP back each turn. Unused MP is lost.
 *   Units move up, down, left and right. A diagonal step is two steps and costs two tiles.
@@ -94,7 +117,7 @@ Both sides start with 100 supply. You are paid at the start of your turn (Player
 ---
 
 ## 🛡️ Special Abilities
-*   **Entrench (at least 1 MP, uses all of it)**: +45% defense for any unit. Lost when the unit moves, kept when it turns. Not possible on the Capture Point.
+*   **Entrench (at least 1 MP, uses all of it)**: +45% defense for any unit. Lost when the unit moves, kept when it turns. Not possible on an objective.
 *   **Box Formation (1 MP to form, 1 MP to disband)**: Line infantry only.
     *   Fires in all directions, but at half strength.
     *   Has no rear, so attacks from behind get no bonus.
@@ -111,5 +134,6 @@ Both sides start with 100 supply. You are paid at the start of your turn (Player
 *   **Dig In**: An entrenched line regiment takes about half the damage it would take in the open. On good ground it is close to untouchable.
 *   **Form a Box in Time**: A box formation shrugs off hussars, but loses a firefight against a line.
 *   **Combined Arms**: Use hussars to hunt down light infantry, and skirmishers to wear down line infantry without losses.
-*   **Supply is Key**: Two supply nodes double your income.
-*   **The Center Holds**: The Capture Point is the fastest way to win. Block the ways to it, because one enemy unit reaching it resets your count.
+*   **Hold the Ways In**: Block the ways to an objective, because one enemy unit reaching it resets your count.
+*   **Count Your Losses**: In a scenario, winning every exchange but breaking first still loses the battle.
+*   **Supply is Key**: In a skirmish, two supply nodes double your income.

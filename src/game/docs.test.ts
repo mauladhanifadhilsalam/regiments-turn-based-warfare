@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { applyCommands } from './commands';
-import { createSkirmish } from './battle';
+import { createBattle, createSkirmish, menBrought, PURSUIT_LOSS } from './battle';
+import { SCENARIOS } from '../scenarios';
 import { createInitialRegiment, ENTRENCH_DEFENSE, getTerrainDefenseBonus, getTerrainMpCost, PALISADE_DEFENSE, SUPPLY_NODE_BONUS, SUPPLY_PER_TURN, UNIT_COSTS } from './engine';
 import { find, openField, unit } from './testUtils';
 import { GameState, Tile, UnitType } from './types';
@@ -35,6 +36,20 @@ describe('RULES.md', () => {
       expect(read(file)).toMatch(new RegExp(`[Ee]ntrench.*\\b${ENTRENCH_DEFENSE * 100}% defense`));
       expect(read(file)).toMatch(new RegExp(`\\+${PALISADE_DEFENSE * 100}% defense`));
     }
+  });
+
+  it.each(SCENARIOS.filter(s => s.terms.id !== 'skirmish').map(s => [s.terms.title, s] as const))('describes %s as it is played', (name, scenario) => {
+    const { armies, attacker, firstPlayer, holdTurns, turnLimit } = scenario.terms;
+    const battle = createBattle(scenario.setup(1));
+    const [, attacks, turns, hold, ...forces] = row('RULES.md', name);
+    expect(attacks).toBe(attacker === null ? 'Nobody' : `${armies[attacker].name}${firstPlayer === 2 ? ', who move first' : ''}`);
+    expect([Number(turns), hold]).toEqual([turnLimit, `${holdTurns} turns`]);
+    expect(forces).toEqual(([1, 2] as const).map(side => `${battle.roster.filter(r => r.owner === side).length} regiments, ${menBrought(battle, side)} men`));
+    for (const side of [1, 2] as const) expect(read('RULES.md')).toContain(`**${armies[side].breakPoint! * 100}%** of the men`);
+  });
+
+  it('gives the right price for withdrawing', () => {
+    for (const file of ['RULES.md', 'commands.md']) expect(read(file)).toContain(`${PURSUIT_LOSS * 100}% of the men you have left`);
   });
 
   it('gives the right income', () => {

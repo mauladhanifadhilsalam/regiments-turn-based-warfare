@@ -4,14 +4,20 @@ This game specifically made to be playable by Large-Language Model, my purpose i
 
 
 # How to Play
-Pick one of three modes in the menu:
+Pick a battle in the menu:
+- **Skirmish**: a random map, equal armies, and reinforcements for supply.
+- **The Two Farms**: a meeting engagement. Two equal armies arrive piece by piece.
+- **The Village**: the British storm a village that the French have fortified.
+- **The Rearguard**: a small British force has to deny the French a bridge for 8 turns.
+
+Then pick who fights it:
 - **Two Players**: take turns at the same screen.
 - **Player vs AI**: you against an LLM general.
 - **AI vs AI**: watch two LLM generals fight.
 
 AI generals need your own Gemini API key. It is kept in memory only: it is not saved, and it is not part of the battle state or the logs. **Players** in the header can hand either side to a human or an AI in the middle of a battle.
 
-The rules are in [RULES.md](RULES.md) and the commands in [commands.md](commands.md). What the AI generals are told is in [public/llm_instruction.md](public/llm_instruction.md). The plan for scenarios and a campaign is in [docs/CAMPAIGN_PLAN.md](docs/CAMPAIGN_PLAN.md).
+The rules are in [RULES.md](RULES.md) and the commands in [commands.md](commands.md). What the AI generals are told is in [public/llm_instruction.md](public/llm_instruction.md). The plan for the campaign is in [docs/CAMPAIGN_PLAN.md](docs/CAMPAIGN_PLAN.md).
 
 # Development
 ```bash
@@ -23,10 +29,12 @@ npm run lint    # type check
 
 The rules live in `src/game/`, without any React, clock or unseeded randomness. The mouse, the command line and the AI generals all go through `applyCommands` in `src/game/commands.ts`. Every battle is made from a seed, so the same seed and the same orders always give the same battle.
 
+A scenario is one file in `src/scenarios/`: a map drawn as text, two armies and the terms of the battle. Add it to the list in `src/scenarios/index.ts` and it appears in the menu. The briefing for people and for the AI generals is written from those terms (`src/game/describe.ts`), and `scenarios.test.ts` checks that the map and the armies are playable.
+
 # 3D Battlefield
 The battle now plays out on a fully 3D field (toggle **3D / 2D** in the header; 3D is the default). It is a view over the exact same engine: rules, the CLI and the AI generals are unchanged, and everything is generated procedurally in code with no model, texture or audio files.
 
-**The map.** The 20×20 tile map becomes a continuous landscape with rolling hills, wooded copses, villages with churches and garden walls, a river that winds across the field (stone bridges wherever the road crosses it), and dirt roads lined with poplars beyond the battlefield. Each army's headquarters (a manor, tents, an artillery park and horse lines) sits behind its command centre. Supply depots have wagons and crates and fly their owner's banner. At the capture point, one brazier is lit for every turn it has been held.
+**The map.** The 20×20 tile map becomes a continuous landscape with rolling hills, wooded copses, villages with churches and garden walls, a river that winds across the field (stone bridges wherever the road crosses it), and dirt roads lined with poplars beyond the battlefield. In a skirmish, each army's headquarters (a manor, tents, an artillery park and horse lines) sits behind its command centre. Supply depots have wagons and crates and fly their owner's banner. The braziers around the objectives are lit one by one as a side comes closer to winning by holding them.
 
 **The regiments.** Napoleonic miniatures, about half a unit tall:
 - Line infantry stand in three ranks with their colours (painted with each regiment's own `standardColor`), an officer and a drummer.
@@ -42,7 +50,7 @@ The number of figures tracks each regiment's strength.
 - Cannon recoil, and the round shot arcs, grazes and bounces through its target.
 - Hussars charge in with sabres raised, clash, and wheel back.
 - Men fall when the shot lands and stay on the field. Regiments that are wiped out drop their colours with a "ROUTED" marker.
-- Entrenching throws up earthworks, cannon erect palisades, units wade through fords, and reinforcements march out of the command centre.
+- Entrenching throws up earthworks, cannon erect palisades, units wade through fords, and fresh regiments march out of the command centre, or in from the edge of the map.
 - Flags, trees and grass move in the wind, and the water flows.
 - Sound (volleys, cannon, hooves, sabres, drums, a bugle) is synthesised with WebAudio.
 

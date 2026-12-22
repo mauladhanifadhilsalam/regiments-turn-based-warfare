@@ -15,8 +15,9 @@ export interface Scenario {
  * The 3D view can show one road running west to east (so one road tile per
  * column) and one river running north to south. A road tile in the river is a bridge.
  *
- * The forces are balanced with bots: each scenario should be close to an even
- * chance. Small changes matter, so test again after changing a map or an army.
+ * The forces were balanced by letting bots play each scenario hundreds of times
+ * (see section 2.5 of docs/CAMPAIGN_PLAN.md). One regiment more or less can turn
+ * an even battle into a hopeless one, so test again after changing a map or an army.
  */
 const LEGEND: Record<string, Tile['terrain']> = {
   '.': 'grass', f: 'forest', h: 'mountain', b: 'buildings', '=': 'road', r: 'river', O: 'capture_point',

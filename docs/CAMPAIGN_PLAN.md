@@ -1,6 +1,6 @@
 # Campaign and scenario plan
 
-Status: direction decided (WARNO-style operation). **Phase 0 is done.** Phase 1 (scenarios) is next.
+Status: direction decided (WARNO-style operation). **Phases 0 and 1 are done**: the game has three scenarios. Phase 2 (a bot and auto-resolve) is next.
 
 ## 1. Direction
 
@@ -11,11 +11,11 @@ Two things get built, in this order:
 
 A Total War-style grand campaign (economy, recruitment, diplomacy) is **out of scope**. It would need several more systems, and it runs too long to compare LLM generals fairly. Nothing here blocks adding one later.
 
-**The blocker is not the campaign map. It is the battle layer.** It could not be started from a given army, could not report a result, and had rules that differed depending on who was playing. Phase 0 fixed the rules. Phase 1 adds the other two.
+**The blocker is not the campaign map. It is the battle layer.** It could not be started from a given army, could not report a result, and had rules that differed depending on who was playing. Phase 0 fixed the rules. Phase 1 added the other two.
 
 ## 2. What the current code means for a campaign
 
-I ran the rules headlessly and checked the running app. These findings drive the plan. Findings marked *fixed* describe the game before phase 0.
+I ran the rules headlessly and checked the running app. These findings drive the plan. Findings marked *fixed* describe the game before the phase that fixed them.
 
 ### 2.1 "Player vs AI" was not a real mode (*fixed*)
 
@@ -54,11 +54,13 @@ The point also needs no garrison. A regiment that touches it once and leaves sti
 
 *Limits of this evidence:* the bot is simple and aggressive. These numbers replace a first set measured on the old rules (88% as shipped, 15% mirrored). The bot also changed a little, because it now has to keep 1 MP back to fire, so the difference between the two sets is not purely the rules. Humans and LLMs will get different numbers. The mirror row shows the bias comes from the setup and not from the bot, but treat the exact percentages as rough.
 
+**Measured again in phase 1 with a better bot** (300 battles per row): Player 1 wins 67% of skirmishes, and 51% if Player 2 moves first. The bias is real but much smaller than 95%. Skirmish still ships with it, so swap sides when you compare LLMs.
+
 ### 2.4 Losses are too heavy for persistent armies
 
 The winner of an even fight loses about 49% of its men. Carry that over unchanged and every army is finished after one battle. The campaign therefore needs a retreat order, partial recovery of casualties, and unequal fights as the normal case (100% against 70% strength cost the winner 31%).
 
-### 2.5 Attacking a defended position is close to hopeless
+### 2.5 Attacking a defended position is close to hopeless (*fixed for scenarios*)
 
 An operation is mostly one side attacking ground the other side holds, so I simulated exactly that: the defender starts on the objective and the attacker has 12 turns to take it (400 battles per row, on the fixed rules).
 
@@ -73,18 +75,29 @@ Under today's rules even a successful attack ruins the attacker. **One new rule 
 
 Defence is still very strong, more so than in my first measurements. I tried weaker entrenchment on top of the break point:
 
-| Attacker wins, with a 40% break point | Entrench +60% (today) | +45% | +30% |
+| Attacker wins, with a 40% break point | Entrench +60% (then) | +45% | +30% |
 | :--- | ---: | ---: | ---: |
 | 13 v 13 | 4% | 6% | 13% |
 | 13 v 10 | 20% | 48% | 77% |
 | 13 v 8 | 59% | 87% | 98% |
 | 13 v 6 | 100% | 100% | 100% |
 
-**45% looks best**: an even attack still fails, and a modest advantage makes a real contest. The first version of this plan advised leaving entrenchment alone. That was based on the old rules, and I no longer think it is right. Entrenchment is still 60% in the game. Decide in phase 1, together with the break point.
+**45% looks best**: an even attack still fails, and a modest advantage makes a real contest. The first version of this plan advised leaving entrenchment alone. That was based on the old rules, and I no longer think it is right. **Decided: 45%**, in the game since phase 1.
 
 For scale, a line volley does about 158 damage in the open, 50 to an entrenched target, and 8 to one entrenched on a hill or in a village.
 
 *Limits:* the bot attacks clumsily, without massing or preparing with artillery, so real players should do better than these numbers. Results for small forces swing widely with the starting layout (with the break point, 8 v 8 gave 11% and 5 v 5 gave 61%), so each scenario must be tested on its own.
+
+**What phase 1 showed.** I wrote a stronger bot, which weighs threats, uses cover and masses on objectives, and gave each of the two bots in a battle its own random temperament. 600 battles per cell:
+
+| Attacker wins | Entrench +60% | +45% (now) |
+| :--- | ---: | ---: |
+| The Village | 52% | 53% |
+| The Rearguard | 43% | 54% |
+
+So 45% helps the attacker much less than the table above suggests, and in the Village not at all. The large effect came mostly from a clumsy bot that ran into entrenched lines. **The break point and the size of each force matter far more than the entrenchment value.** 45% is still a fair choice, but it is not what makes attacking possible.
+
+Skill also matters far more than these percentages. The stronger bot beat the crude one in all 200 battles of the Two Farms, 100 on each side.
 
 ### 2.6 Free reinforcements would break the campaign
 
@@ -96,11 +109,11 @@ Rough estimate, assuming 3 iterations per turn and 4 characters per token: 180,0
 
 The good news: a headless bot battle takes about **10 ms**.
 
-### 2.8 The LLM is playing partly blind
+### 2.8 The LLM is playing partly blind (*fixed*)
 
-The state sent each turn contains no terrain at all, so an LLM learns it only by asking tile by tile. The instructions also listed fixed supply node positions, although nodes are random: those positions were right in 0 of 2,000 generated maps. Phase 0 replaced them with advice to run `ls map`. With different maps per battle, the briefing has to be generated from the actual setup.
+The state sent each turn contains no terrain at all, so an LLM learns it only by asking tile by tile. The instructions also listed fixed supply node positions, although nodes are random: those positions were right in 0 of 2,000 generated maps. Phase 0 replaced them with advice to run `ls map`. With different maps per battle, the briefing has to be generated from the actual setup. It now is: every turn starts with the ways to win, the ground row by row, and the state of the battle.
 
-**It can also see too much.** In AI vs AI, each prompt includes the last two monologues of *either* side, so each general reads the other's private reasoning. I confirmed this in the running game. It is not fixed yet, because the fix changes how the AIs play. Any study of LLM tactics should treat earlier AI vs AI results with care.
+**It can also see too much.** In AI vs AI, each prompt includes the last two monologues of *either* side, so each general reads the other's private reasoning. I confirmed this in the running game. Since phase 1 a general sees only its own. Any study of LLM tactics should treat earlier AI vs AI results with care.
 
 ### 2.9 API keys sat inside the game state (*fixed*)
 
@@ -109,6 +122,8 @@ The state sent each turn contains no terrain at all, so an LLM learns it only by
 ### 2.10 The 3D view limits which maps are possible
 
 `src/three/` assumes a 20×20 map, one road running west to east, one river running north to south, and headquarters at column 10 on the top and bottom rows. The important gap: **a river between the two armies is drawn wrongly**. In my test, a west-to-east river also carved a false channel north to south through 17 dry tiles. Forcing a river line is a classic battle of the period, so this needs fixing eventually. Cannon also cannot ford at all (river costs 3 MP, they have 2), so such maps need bridges.
+
+Phase 1 works around this: armies can now face each other east and west, and the view turns with them. The Rearguard is a river crossing drawn correctly. Maps without command centres also no longer get headquarters camps. A river between a northern and a southern army is still not possible.
 
 ## 3. Design
 
@@ -126,33 +141,28 @@ flowchart LR
   R -->|losses, retreat, region control| C
 ```
 
-Everything passes through two plain data types. The battle never knows a campaign exists.
+Everything passes through two plain data types, both in `src/game/battle.ts` since phase 1. The battle never knows a campaign exists.
 
 ```ts
 interface BattleSetup {
-  id: string;
   seed: number;                 // same seed, same battle
+  terms: BattleTerms;           // names, tasks, objectives, attacker, turn limit, break points
   map: Tile[][];
   regiments: Regiment[];        // starting positions and current strength
   reserves: { 1: Reserve[]; 2: Reserve[] };   // named regiments and arrival turn
-  objectives: Objective[];      // hold, capture, survive, destroy
-  turnLimit: number;
-  onTimeout: 1 | 2 | 'draw';
-  breakPoint: { 1: number; 2: number };   // share of men lost before the army withdraws
-  firstPlayer: 1 | 2;
-  economy: 'skirmish' | 'reserves';   // free supply, or named reserves only
-  briefing: string;
 }
 
 interface BattleResult {
   winner: 1 | 2 | 'draw';
-  reason: string;
+  ending: 'command_center' | 'held' | 'destroyed' | 'broke' | 'withdrew' | 'time';
+  reason: string;               // one sentence for people
   turns: number;
-  regiments: { id: string; menLeft: number; fate: 'held' | 'withdrew' | 'destroyed' }[];
+  armies: { 1: { name; men; left }; 2: { name; men; left } };
+  regiments: { id; name; type; owner; men; left; fate: 'held' | 'withdrew' | 'destroyed' | 'reserve' }[];
 }
 ```
 
-Today's skirmish becomes just another `BattleSetup`.
+The skirmish is just another `BattleSetup`. It has no break point and no turn limit: both sides can raise fresh regiments without end there, so a share of the starting army would mean little.
 
 ### 3.2 The campaign map
 
@@ -257,7 +267,7 @@ The map is simplified from the real road network.
 | | III Thielemann | 6 | Namur, turn 2 |
 | | IV Bülow | 8 | Gembloux, turn 4 |
 
-The coalition has 52 regiments against 29, but on turn 1 the French are together and their enemies are not. By the table in 2.5, 13 French regiments should beat Zieten's 8 alone about six times in ten, or nearly nine with entrenchment at 45%. Against two joined Prussian corps the odds collapse. That is the operation in one sentence: win early, or lose.
+The coalition has 52 regiments against 29, but on turn 1 the French are together and their enemies are not. By the table in 2.5, 13 French regiments should beat Zieten's 8 alone far more often than not (the crude bot managed 87%). Against two joined Prussian corps the odds collapse. That is the operation in one sentence: win early, or lose.
 
 **Victory**, checked at the end of turn 8 unless noted:
 
@@ -275,13 +285,14 @@ None of this has been played or simulated as a whole yet. That is the job of the
 ```text
 src/game/       rules only: no React, no Date.now, no Math.random
   commands.ts   the single rules path (done)
-  battle.ts     createBattle(setup), getResult(state)
+  battle.ts     createBattle(setup), getResult(state) (done)
+  describe.ts   ways to win and terrain in words, for people and LLMs (done)
   rng.ts        seeded random numbers (done)
   match.ts      who commands each side, and API keys (done)
   bot.ts        rule-based player, also used for auto-resolve
-src/scenarios/  one file per scenario
+src/scenarios/  one file per scenario (done)
 src/campaign/   types, rules, commands, supply; hundredDays.ts
-src/ai/         LLM runner shared by battle and campaign; generated briefings
+src/ai/         generated briefings (done); LLM runner shared by battle and campaign
 src/ui/         menu, battle screen, campaign screen
 src/three/      mostly unchanged; map limits from 2.10 lifted later
 ```
@@ -293,7 +304,7 @@ Sizes are relative. Each phase ends with something you can check.
 | Phase | Work | Size | Done when |
 | :--- | :--- | :---: | :--- |
 | **0. Foundations** (done) | One rules path for mouse, CLI and LLM. Seeded randomness. Human / LLM setting per side. API keys out of `GameState`. Add tests. Fix 2.2 and make the docs match the code. | M | Every row in 2.2 has a test. The same seed and orders give the same battle. Skirmish looks and plays as before, apart from the fixes. |
-| **1. Scenarios** | `BattleSetup` / `BattleResult`, objectives, turn limits, the 40% break point, `withdraw`, scenario menu, generated LLM briefings that include terrain and hide the enemy's monologue. Settle entrenchment (2.5) and the box formation (section 6). Three scenarios: a meeting engagement, a village defence, a rearguard action. | M | All three can be played by a human or an LLM on either side. |
+| **1. Scenarios** (done) | `BattleSetup` / `BattleResult`, objectives, turn limits, the 40% break point, `withdraw`, scenario menu, generated LLM briefings that include terrain and hide the enemy's monologue. Settle entrenchment (2.5) and the box formation (section 6). Three scenarios: a meeting engagement, a village defence, a rearguard action. | M | All three can be played by a human or an LLM on either side. |
 | **2. Bot and auto-resolve** | A competent bot, headless runner, odds preview, balance report. | M | You can play against the bot with no API key. Swapping sides on a symmetrical map changes the win rate by less than 10 points. |
 | **3. Campaign rules, no graphics** | Regions, movement, supply, battle hand-off, casualties, victory, save/load. Played by text commands. | L | Bots finish 100 full operations without errors. |
 | **4. Campaign screen** | 2D map, formation panel, battle prompt (fight / auto / withdraw), results, save slots. | L | A new player finishes the Hundred Days without using the CLI. |
@@ -326,6 +337,18 @@ Bugs found and fixed on the way: a reset did not stop an AI turn in progress, wh
 
 Not tested: a real API key. The AI modes were checked against a stand-in for the Gemini server.
 
+### Phase 1 in detail (done)
+
+1. Entrenchment went from 60% to 45%. A box formation now stops hussars: they do a quarter of their damage and take full return fire, and in exchange the box fires at half strength.
+2. Battles start from a setup and report a result. New: several objectives, an attacker and a defender, turn limits, the 40% break point, `withdraw`, and named reserves. 90 random skirmishes (52,000 commands) played exactly as before.
+3. Three scenarios, balanced with throwaway bots. Player 1 won 56% of the Two Farms, 53% of the Village and 46% of the Rearguard, over 600 battles each.
+4. The AI briefing is generated from the battle, with terrain and without the enemy's thoughts.
+5. Menu, briefing, status strip, reserves, result screen, and a view that turns to each army's front.
+
+Checked in the browser: all three scenarios played to the end with a human as player 1, with a human as player 2, and AI against AI. The AI was a stand-in for the Gemini server that reads its prompt and answers with orders. **No real LLM has played a scenario yet**, and no person has played one through.
+
+Loose ends for phase 2: the bots used for balancing are not in the repository, so rerun the balance with the real bot once it exists. The Two Farms leans slightly towards the side that moves first.
+
 ## 5. Risks
 
 | Risk | Answer |
@@ -344,9 +367,11 @@ Not tested: a real API key. The AI modes were checked against a stand-in for the
 | Setting | Assumed: the Hundred Days. Easy to change until phase 3. |
 | Human players or LLM research first? | Assumed: human players. If research matters more, swap phases 4 and 5. |
 | Which rules are right where docs and code disagree? | Assumed: the code. The docs now say what the code does. |
-| Entrenchment: keep 60% or lower it to 45%? | Open. Recommended: 45%, together with the break point (2.5). |
+| Entrenchment: keep 60% or lower it to 45%? | **Decided: 45%.** Its effect turned out smaller than I expected (2.5). |
+| Should a square stop cavalry? | **Yes, since phase 1**, at the price of half its firepower. |
+| Uniform colours | Open. The British wear blue and the French red, because those are the colours of players 1 and 2. That is the wrong way round for 1815. |
 
-The rule conflicts were these. Box formation was one more: it was documented as a massive defence against cavalry, but in code it only cancels the rear-attack bonus, and a frontal hussar charge does the same damage either way (about 123). The docs now say so. I would strengthen it in phase 1, because a square that does not stop cavalry is a strange thing in this period.
+The rule conflicts were these. Box formation was one more: it was documented as a massive defence against cavalry, but in code it only cancels the rear-attack bonus, and a frontal hussar charge does the same damage either way (about 123). Phase 1 changed the code to match the idea, because a square that does not stop cavalry is a strange thing in this period.
 
 | Rule | Docs said (`RULES.md`) | Code does |
 | :--- | :--- | :--- |
