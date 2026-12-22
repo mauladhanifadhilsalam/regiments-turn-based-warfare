@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { corpsOf, menReady, nameOf, other, pendingBattle, regionOf, RULES, sideName, turnName } from '../../campaign/rules';
-import { deleteSave, readSave, Save, Slot, SLOTS, writeSave } from '../../campaign/saves';
+import { BROWSER, deleteSave, readSave, Save, Slot, SLOTS, writeSave } from '../../campaign/saves';
 import { Session } from '../../campaign/play';
 import { Campaign, Participant } from '../../campaign/types';
 import { SIDES } from '../../game/match';
@@ -177,17 +177,17 @@ const describeSave = ({ session: { campaign, side, battle }, savedAt }: Save) =>
 
 /** Saves and loads operations. Without a `session` there is nothing to save. */
 export const SavesDialog = ({ session, onLoad, onClose }: { session?: Session; onLoad: (session: Session) => void; onClose: () => void }) => {
-  const [saves, setSaves] = useState(() => Object.fromEntries(SLOTS.map(s => [s, readSave(localStorage, s)])) as { [slot in Slot]: Save | null });
+  const [saves, setSaves] = useState(() => Object.fromEntries(SLOTS.map(s => [s, readSave(BROWSER, s)])) as { [slot in Slot]: Save | null });
   /** What the player has to say yes to, because it cannot be undone. */
   const [sure, setSure] = useState<{ slot: Slot; act: 'save' | 'delete' | 'load' } | null>(null);
   const [failed, setFailed] = useState(false);
-  const refresh = (slot: Slot) => setSaves(all => ({ ...all, [slot]: readSave(localStorage, slot) }));
+  const refresh = (slot: Slot) => setSaves(all => ({ ...all, [slot]: readSave(BROWSER, slot) }));
 
   const run = (slot: Slot, act: 'save' | 'delete' | 'load') => {
     setSure(null);
     if (act === 'load') return onLoad(saves[slot]!.session);
-    if (act === 'save') setFailed(!writeSave(localStorage, slot, session!, Date.now()));
-    else deleteSave(localStorage, slot);
+    if (act === 'save') setFailed(!writeSave(BROWSER, slot, session!, Date.now()));
+    else deleteSave(BROWSER, slot);
     refresh(slot);
   };
   // The operation on the screen is in "auto" already, and loading another one writes over it.

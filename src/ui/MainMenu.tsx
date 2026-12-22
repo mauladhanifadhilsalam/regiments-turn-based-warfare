@@ -3,7 +3,7 @@ import { Cpu, Sword, Terminal, Users } from 'lucide-react';
 import { HUNDRED_DAYS } from '../campaign/hundredDays';
 import type { Session } from '../campaign/play';
 import { turnName } from '../campaign/rules';
-import { readSave } from '../campaign/saves';
+import { BROWSER, readSave } from '../campaign/saves';
 import { Controller } from '../game/match';
 import { Side } from '../game/types';
 import { Scenario, SCENARIOS } from '../scenarios';
@@ -20,7 +20,7 @@ const MODES: { title: string; text: string; icon: typeof Users; controllers: [Co
 
 /** Starts an operation against the computer, or goes on with one. */
 const OperationMenu = ({ onStart, onResume }: { onStart: (side: Side) => void; onResume: (session: Session) => void }) => {
-  const [last] = useState(() => readSave(localStorage, 'auto'));
+  const [last] = useState(() => readSave(BROWSER, 'auto'));
   const [showSaves, setShowSaves] = useState(false);
   /** The side to start with, once the player agrees to give up the operation in progress. */
   const [asking, setAsking] = useState<Side | null>(null);

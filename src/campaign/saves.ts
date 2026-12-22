@@ -12,6 +12,12 @@ export interface Save {
 }
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+/** The browser's storage. Where it is switched off, even naming it is an error, so it is only named when it is used. */
+export const BROWSER: Store = {
+  getItem: name => localStorage.getItem(name),
+  setItem: (name, value) => localStorage.setItem(name, value),
+  removeItem: name => localStorage.removeItem(name),
+};
 const key = (slot: Slot) => `regiments.campaign.${slot}`;
 
 /** Returns false if the browser does not let the game save. */

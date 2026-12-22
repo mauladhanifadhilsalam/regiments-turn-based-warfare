@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { applyOrders } from '../../campaign/commands';
 import { ComputerMove, computerMoves, concludeBattle, isPlayersMove, Session } from '../../campaign/play';
 import { createCampaign } from '../../campaign/rules';
-import { writeSave } from '../../campaign/saves';
+import { BROWSER, writeSave } from '../../campaign/saves';
 import { Campaign } from '../../campaign/types';
 import { GameState, Side } from '../../game/types';
 
@@ -42,7 +42,7 @@ export const useCampaign = () => {
   const moves = game?.moves ?? [];
 
   useEffect(() => {
-    if (session) writeSave(localStorage, 'auto', session, Date.now());
+    if (session) writeSave(BROWSER, 'auto', session, Date.now());
   }, [session]);
 
   useEffect(() => {
@@ -84,7 +84,7 @@ export const useCampaign = () => {
     }),
     /** Saves a battle in progress, so that the player can come back to it. */
     keepBattle: useCallback((battle: GameState) => {
-      if (session) writeSave(localStorage, 'auto', { ...session, battle: { ...battle, animations: [], selectedUnitId: null } }, Date.now());
+      if (session) writeSave(BROWSER, 'auto', { ...session, battle: { ...battle, animations: [], selectedUnitId: null } }, Date.now());
     }, [session]),
   };
 };

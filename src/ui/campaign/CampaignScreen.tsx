@@ -171,7 +171,7 @@ export const CampaignScreen = ({ game, session, briefed, onBriefed, onFight, onA
             </details>
           </div>
 
-          <div className={`border-t border-[#141414] p-2 sm:p-3 gap-2 ${asked || plan ? 'hidden lg:flex' : 'flex'}`}>
+          <div className={`border-t border-[#141414] p-2 sm:p-3 gap-2 ${asked || plan ? 'hidden lg:[@media(min-height:850px)]:flex' : 'flex'}`}>
             {result ? <button onClick={() => setEndSeen(false)} className={`${mainButton} flex-1 py-3`}>See the result</button> : (
               <>
                 <button onClick={game.undo} disabled={!canOrder || !game.canUndo} className={`${plainButton} px-3 flex items-center gap-2 text-[10px]`} title="Take back the last march"><Undo2 size={16} /> Undo</button>
