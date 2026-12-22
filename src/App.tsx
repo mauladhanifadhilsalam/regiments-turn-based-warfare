@@ -1019,7 +1019,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
               // Continue to next command instead of breaking
             }
 
-            if (trimmedCmd.toLowerCase() === 'end') {
+            if (trimmedCmd.toLowerCase() === 'end' || currentGameState.winner) {
               turnEnded = true;
               break;
             }
@@ -1045,7 +1045,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
 
       // Final safety check: if the turn hasn't ended after all iterations, force an end
       // This prevents the game from getting stuck if the AI fails to issue 'end'
-      if (currentGameState.currentPlayer === gameState.currentPlayer && !gameState.winner) {
+      if (currentGameState.currentPlayer === gameState.currentPlayer && !currentGameState.winner) {
         addBattlefieldLog(`AI Player ${currentGameState.currentPlayer} turn timed out. Forcing end.`);
         const { newState } = applyCommands(currentGameState, 'end');
         setGameState(newState);

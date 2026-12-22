@@ -2,7 +2,7 @@ import {
   calculateDamage, createInitialRegiment, findPath, getTerrainMpCost, getZoCStatus,
   isTargetInFiringLine, SUPPLY_NODE_BONUS, SUPPLY_PER_TURN, UNIT_COSTS,
 } from './engine';
-import { Facing, GameState, Tile, UnitType } from './types';
+import { Facing, GameState, Regiment, Tile, UnitType } from './types';
 
 export interface CommandResult {
   newState: GameState;
@@ -14,6 +14,17 @@ export interface CommandResult {
   /** The `export` command was used; saving a file is up to the interface. */
   exportRequested: boolean;
 }
+
+/** Commands that change the battle. The rest only answer questions, so they still work after it ends. */
+const ORDERS = new Set(['mv', 'eg', 'ent', 'rtr', 'rtl', 'rlt', 'rtn', 'rte', 'rts', 'rtw', 'box', 'pal', 'spawn', 'end']);
+
+/** The winner once a side has no regiments left. If both fall together, the side that attacked wins. */
+const lastArmyStanding = (regiments: Regiment[], attacker: number): number | null => {
+  const enemy = attacker === 1 ? 2 : 1;
+  if (!regiments.some(r => r.owner === enemy)) return attacker;
+  if (!regiments.some(r => r.owner === attacker)) return enemy;
+  return null;
+};
 
 /** Passes the turn: capture point progress, supply income, and fresh MP for everyone. */
 export const processEndTurn = (prev: GameState): GameState => {
@@ -97,6 +108,8 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
     const action = parts[0];
 
     localAddCliOutput(`> ${cleanLine}`);
+
+    if (currentState.winner && ORDERS.has(action)) { error = "The battle is over."; break; }
 
     if (action === 'end') {
       currentState = processEndTurn(currentState);
@@ -310,6 +323,7 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
         if (!target) { error = "Target not found."; break; }
         if (target.owner === unit.owner) { error = "Cannot attack friendly."; break; }
         if (unit.hasAttacked) { error = "Already attacked."; break; }
+        if (unit.mp < 1) { error = `Insufficient MP. Need 1, have ${unit.mp}.`; break; }
         const dist = Math.max(Math.abs(unit.x - target.x), Math.abs(unit.y - target.y));
         if (dist > unit.range) { error = "Out of range."; break; }
         if (!isTargetInFiringLine(unit, target.x, target.y)) { error = "Not in firing line."; break; }
@@ -349,6 +363,10 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
         }
 
         localAddBattlefieldLog(`[${unit.id}] engaged [${target.id}]. Casualties: Enemy ${actualDamage}, Own ${actualCounterDamage}`);
+        for (const r of [target, unit]) {
+          if (!currentState.regiments.some(left => left.id === r.id)) localAddBattlefieldLog(`[${r.id}] ${r.name} has been routed!`);
+        }
+        currentState.winner = lastArmyStanding(currentState.regiments, unit.owner) ?? currentState.winner;
         localAddCliOutput(`Attacked [${target.id}] with [${unit.id}].`);
         break;
       }
@@ -374,6 +392,7 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
       case 'rte':
       case 'rts':
       case 'rtw': {
+        if (unit.isPalisaded) { error = "Unit is palisaded."; break; }
         if (unit.mp < 1) { error = "Insufficient MP."; break; }
         const directions: Facing[] = ['north', 'east', 'south', 'west'];
         const currentIndex = directions.indexOf(unit.facing);

@@ -125,3 +125,61 @@ describe('end of turn', () => {
     expect(processEndTurn(s).winner).toBe(1);
   });
 });
+
+// The mouse and the command line used to disagree on these.
+describe('rules that used to depend on how you gave the order', () => {
+  const weak = { men: 1 };
+
+  it('wins the battle by destroying the last enemy regiment', () => {
+    const s = ok(openField([unit('a', 'line_infantry', 1, 5, 6, 'north'), unit('z', 'cannon', 2, 5, 5, 'south', weak)]), 'eg a z');
+    expect(s.winner).toBe(1);
+    expect(s.battlefieldLogs.join('\n')).toMatch(/\[z\].*routed/);
+  });
+
+  it('loses the battle when your last regiment falls to return fire', () => {
+    const volley = openField([unit('a', 'line_infantry', 1, 5, 6, 'north', weak), unit('z', 'line_infantry', 2, 5, 5, 'south')]);
+    expect(ok(volley, 'eg a z').winner).toBe(2);
+  });
+
+  it('gives the win to the attacker if both last regiments fall together', () => {
+    const both = (owner: 1 | 2) => ({
+      ...openField([
+        unit('a', 'line_infantry', owner, 5, 6, 'north'),
+        unit('z', 'line_infantry', owner === 1 ? 2 : 1, 5, 5, 'south'),
+      ].map(r => ({ ...r, attack: 50 }))),
+      currentPlayer: owner,
+    });
+    expect(ok(both(1), 'eg a z')).toMatchObject({ winner: 1, regiments: [] });
+    expect(ok(both(2), 'eg a z')).toMatchObject({ winner: 2, regiments: [] });
+  });
+
+  it('needs 1 MP to attack, so an entrenching regiment cannot also fire', () => {
+    const s = openField([unit('a', 'line_infantry', 1, 5, 6, 'north'), unit('z', 'cannon', 2, 5, 5)]);
+    expect(errorOf(ok(s, 'ent a'), 'eg a z')).toMatch(/Insufficient MP/);
+    expect(errorOf(s, 'eg a z')).toBeNull();
+  });
+
+  it('does not rotate a palisaded cannon', () => {
+    const s = openField([unit('c', 'cannon', 1, 5, 6, 'north', { isPalisaded: true }), unit('z', 'cannon', 2, 0, 0)]);
+    for (const cmd of ['rtr c', 'rtl c', 'rts c']) expect(errorOf(s, cmd)).toMatch(/palisaded/);
+  });
+
+  it('does not entrench on the capture point', () => {
+    expect(errorOf(openField([unit('a', 'line_infantry', 1, 10, 10), unit('z', 'cannon', 2, 0, 0)]), 'ent a')).toMatch(/Strategic Point/);
+  });
+
+  it('charges two tiles for a diagonal step', () => {
+    const s = ok(openField([unit('a', 'line_infantry', 1, 5, 5), unit('z', 'cannon', 2, 0, 0)]), 'mv a 6:6');
+    expect(find(s, 'a')).toMatchObject({ x: 6, y: 6, mp: 1 });
+  });
+
+  it('takes no more orders once someone has won, but still answers questions', () => {
+    const s = { ...openField([unit('a', 'line_infantry', 1, 5, 6, 'north'), unit('c', 'cannon', 1, 8, 8), unit('z', 'cannon', 2, 5, 5)]), winner: 1 };
+    for (const cmd of ['mv a 6:6', 'eg a z', 'ent a', 'rtr a', 'box a', 'pal c', 'spawn cannon', 'end']) {
+      const r = applyCommands(s, cmd);
+      expect(r.error, cmd).toMatch(/battle is over/);
+      expect({ ...r.newState, cliHistory: [] }, cmd).toEqual({ ...s, cliHistory: [] });
+    }
+    for (const cmd of ['ls', 'status', 'sel a']) expect(errorOf(s, cmd), cmd).toBeNull();
+  });
+});
