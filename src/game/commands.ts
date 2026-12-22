@@ -135,7 +135,7 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
 
     if (action === 'end') {
       currentState = processEndTurn(currentState);
-      if (!currentState.winner) localAddBattlefieldLog(`Turn ${currentState.turn}: Player ${currentState.currentPlayer}'s turn.`);
+      if (!currentState.winner) localAddBattlefieldLog(`Turn ${currentState.turn}: ${terms.armies[currentState.currentPlayer as Side].name} to move.`);
       localAddCliOutput("Turn ended by command.");
       break;
     }

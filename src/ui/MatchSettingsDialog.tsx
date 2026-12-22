@@ -2,11 +2,14 @@ import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { X } from 'lucide-react';
 import { AiConfig, Controller, MatchSettings, SIDES, sidesMissingKey } from '../game/match';
-import { Side } from '../game/types';
+import { BattleTerms, Side } from '../game/types';
+import { sideText } from './theme';
 
 /** Chooses who commands each side, and sets up the AI generals. Mount it to open it. */
-export const MatchSettingsDialog = ({ match, submitLabel, onSubmit, onClose }: {
+export const MatchSettingsDialog = ({ match, terms, submitLabel, onSubmit, onClose }: {
   match: MatchSettings;
+  /** The battle these settings are for, to show what each player commands. */
+  terms: BattleTerms;
   submitLabel: string;
   onSubmit: (match: MatchSettings) => void;
   onClose: () => void;
@@ -36,7 +39,10 @@ export const MatchSettingsDialog = ({ match, submitLabel, onSubmit, onClose }: {
           {SIDES.map(side => (
             <div key={side} className="space-y-4 p-4 border border-[#141414]/20 bg-white/50">
               <div className="flex items-center justify-between border-b border-[#141414] pb-2">
-                <h3 className="font-bold uppercase text-sm">Player {side}</h3>
+                <h3 className="font-bold uppercase text-sm">
+                  Player {side}
+                  {terms.armies[side].name !== `Player ${side}` && <span className={`block ${sideText(side)}`}>{terms.armies[side].name}</span>}
+                </h3>
                 <div className="flex border border-[#141414]" role="group" aria-label={`Player ${side} is commanded by`}>
                   {(['human', 'llm'] as const).map(controller => (
                     <button
@@ -50,6 +56,10 @@ export const MatchSettingsDialog = ({ match, submitLabel, onSubmit, onClose }: {
                   ))}
                 </div>
               </div>
+
+              {terms.attacker !== null && (
+                <p className="text-xs">{terms.attacker === side ? 'Attacks' : 'Defends'} in this battle.</p>
+              )}
 
               {draft[side].controller === 'human' ? (
                 <p className="text-[10px] uppercase font-mono opacity-50 leading-relaxed">Commanded by hand, with the mouse or the command line.</p>

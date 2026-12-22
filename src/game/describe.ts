@@ -1,4 +1,4 @@
-import { BattleTerms, GameState, Side, Tile } from './types';
+import { GameState, Side, Tile } from './types';
 
 /** "a", "a and b", "a, b and c" */
 const list = (items: string[], word = 'and') =>
@@ -34,11 +34,11 @@ export const waysToWin = ({ terms, map }: Pick<GameState, 'terms' | 'map'>, side
 };
 
 /** What makes a side lose, apart from the enemy reaching one of its own ways to win. */
-export const breakWarning = (terms: BattleTerms, side: Side): string => {
+export const breakWarning = ({ terms, reserves }: Pick<GameState, 'terms' | 'reserves'>, side: Side): string => {
   const { breakPoint } = terms.armies[side];
   return breakPoint === null
     ? 'Your army fights to the last regiment.'
-    : `Your army breaks, and you lose, once it has lost ${percent(breakPoint)} of its men. Reserves that have not arrived count as part of the army.`;
+    : `Your army breaks, and you lose, once it has lost ${percent(breakPoint)} of its men.${reserves[side].length ? ' Reserves that have not arrived count as part of the army.' : ''}`;
 };
 
 /** Everything on the map that is not grass, row by row, with runs of equal tiles joined: "y=5: forest 3-4, 9; road 12". */

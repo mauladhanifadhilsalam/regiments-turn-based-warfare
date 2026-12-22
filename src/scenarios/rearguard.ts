@@ -41,8 +41,7 @@ const terms: BattleTerms = {
 };
 
 export const rearguard: Scenario = {
-  id: terms.id,
-  title: terms.title,
+  terms,
   summary: 'Delaying action. A small British force defends a bridge.',
   setup: seed => {
     const british = recruiter(1, 'west'), french = recruiter(2, 'east');

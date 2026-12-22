@@ -63,6 +63,8 @@ export const createBattle = ({ seed, rng = seed, terms, map, regiments, reserves
 
 export const ownerAt = (state: GameState, { x, y }: { x: number; y: number }) => state.map[y][x].owner || null;
 
+export const objectiveAt = ({ objectives }: BattleTerms, { x, y }: { x: number; y: number }) => objectives.find(o => o.x === x && o.y === y);
+
 export const objectivesHeld = (state: GameState, side: number) =>
   state.terms.objectives.filter(o => ownerAt(state, o) === side).length;
 
@@ -135,7 +137,7 @@ const reasonFor = (state: GameState, winner: Side | 'draw', ending: Ending): str
     case 'command_center': return `${won} captured the enemy Command Center.`;
     case 'held': return `${won} held ${ground} for ${holdTurns} turns.`;
     case 'destroyed': return `${lost} lost every regiment.`;
-    case 'broke': return `${lost} broke and fled, with ${percent(shareLost(state, other(winner)))} of its men lost.`;
+    case 'broke': return `${lost} broke and fled, with ${percent(shareLost(state, other(winner)))} of their men lost.`;
     case 'withdrew': return `${lost} withdrew from the field.`;
     case 'time':
       if (attacker === winner) return `${won} held ${ground} when time ran out.`;
@@ -168,7 +170,7 @@ export const getResult = (state: GameState): BattleResult | null => {
 
 // -- the skirmish --------------------------------------------------------------
 
-const SKIRMISH_TERMS: BattleTerms = {
+export const SKIRMISH_TERMS: BattleTerms = {
   id: 'skirmish',
   title: 'Skirmish',
   situation: 'Two armies meet on open ground. Both can raise fresh regiments for as long as their supply lasts.',

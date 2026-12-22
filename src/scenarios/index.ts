@@ -1,4 +1,4 @@
-import { skirmishSetup } from '../game/battle';
+import { SKIRMISH_TERMS, skirmishSetup } from '../game/battle';
 import { Scenario } from './build';
 import { meeting } from './meeting';
 import { rearguard } from './rearguard';
@@ -7,8 +7,7 @@ import { village } from './village';
 export type { Scenario } from './build';
 
 const skirmish: Scenario = {
-  id: 'skirmish',
-  title: 'Skirmish',
+  terms: SKIRMISH_TERMS,
   summary: 'A random map, equal armies and reinforcements for supply.',
   setup: skirmishSetup,
 };

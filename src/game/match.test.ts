@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createSkirmish } from './battle';
+import { rearguard } from '../scenarios/rearguard';
 import { defaultMatch, sidesMissingKey, viewRotation, withControllers } from './match';
 
 describe('match settings', () => {
@@ -16,10 +17,14 @@ describe('match settings', () => {
   });
 
   it('show the battle from the human side, or from the side to move if both are AI', () => {
-    const view = (one: 'human' | 'llm', two: 'human' | 'llm') => [1, 2].map(p => viewRotation(withControllers(defaultMatch(), one, two), p));
+    const skirmish = createSkirmish(1).terms;
+    const view = (one: 'human' | 'llm', two: 'human' | 'llm', terms = skirmish) =>
+      [1, 2].map(p => viewRotation(withControllers(defaultMatch(), one, two), terms, p));
     expect(view('human', 'human')).toEqual([0, 0]);
     expect(view('human', 'llm')).toEqual([0, 0]);
     expect(view('llm', 'human')).toEqual([180, 180]);
     expect(view('llm', 'llm')).toEqual([0, 180]);
+    // The British look west over the river, and the French look east.
+    expect(view('llm', 'llm', rearguard.setup(1).terms)).toEqual([90, 270]);
   });
 });

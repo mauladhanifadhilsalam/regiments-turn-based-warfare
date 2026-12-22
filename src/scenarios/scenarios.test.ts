@@ -3,7 +3,7 @@ import { createBattle, getResult } from '../game/battle';
 import { applyCommands } from '../game/commands';
 import { SCENARIOS } from './index';
 
-describe.each(SCENARIOS.map(s => [s.id, s] as const))('%s', (_, scenario) => {
+describe.each(SCENARIOS.map(s => [s.terms.id, s] as const))('%s', (_, scenario) => {
   const setup = scenario.setup(1);
   const { terms, map, regiments, reserves } = setup;
 
@@ -56,7 +56,7 @@ describe.each(SCENARIOS.map(s => [s.id, s] as const))('%s', (_, scenario) => {
 });
 
 it('The Two Farms is the same for both sides', () => {
-  const { map, regiments, reserves } = SCENARIOS.find(s => s.id === 'meeting')!.setup(1);
+  const { map, regiments, reserves } = SCENARIOS.find(s => s.terms.id === 'meeting')!.setup(1);
   for (const t of map.flat()) expect(map[19 - t.y][19 - t.x].terrain).toBe(t.terrain);
   const side = (owner: number) => regiments.filter(r => r.owner === owner);
   expect(side(1).map(r => [r.type, 19 - r.x, 19 - r.y])).toEqual(side(2).map(r => [r.type, r.x, r.y]));

@@ -300,7 +300,9 @@ export const buildWater = (model: TerrainModel, overlay: OverlayUniforms, sunDir
         water *= 0.55 + 0.45 * max(dot(n, uSunDir), 0.0);
         vec3 col = mix(water, uSky, fres * 0.85);
         vec3 R = reflect(-uSunDir, n);
-        col += uSunColor * pow(max(dot(R, V), 0.0), 140.0) * 1.6;
+        // From afar the regular waves would turn the glint into bright stripes, so it fades.
+        float far = smoothstep(14.0, 50.0, distance(cameraPosition, vWorld));
+        col += uSunColor * pow(max(dot(R, V), 0.0), 140.0) * mix(1.6, 0.2, far);
 
         float shore = 1.0 - smoothstep(0.0, 0.035, depth);
         float foamN = sin(p.x * 13.0 + uTime * 1.7) * sin(p.y * 11.0 - uTime * 1.3) * 0.5 + 0.5;

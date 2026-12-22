@@ -5,11 +5,11 @@ import { describeGround, waysToWin } from '../game/describe';
 import { SCENARIOS } from '../scenarios';
 import { buildPrompt } from './prompt';
 
-const start = (id: string, seed = 1) => createBattle(SCENARIOS.find(s => s.id === id)!.setup(seed));
+const start = (id: string, seed = 1) => createBattle(SCENARIOS.find(s => s.terms.id === id)!.setup(seed));
 const play = (id: string, ...lines: string[]) => lines.reduce((s, line) => applyCommands(s, line).newState, start(id));
 
 describe('the ground', () => {
-  it.each(SCENARIOS.map(s => s.id))('is described completely for %s', id => {
+  it.each(SCENARIOS.map(s => s.terms.id))('is described completely for %s', id => {
     const state = start(id);
     const read = new Map<string, string>();
     for (const line of describeGround(state).split('\n')) {

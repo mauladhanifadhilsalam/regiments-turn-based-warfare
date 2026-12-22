@@ -43,13 +43,21 @@ import { twMerge } from 'tailwind-merge';
 import { GoogleGenAI } from "@google/genai";
 import { Client } from "langsmith";
 import { Tile, GameState, UnitType, GameAnimation, Side } from './game/types';
-import { defaultMatch, MatchSettings, viewRotation, withControllers } from './game/match';
+import { defaultMatch, MatchSettings, onlyHuman, viewRotation, withControllers } from './game/match';
 import { MatchSettingsDialog } from './ui/MatchSettingsDialog';
+import { MainMenu } from './ui/MainMenu';
+import { BriefingDialog } from './ui/BriefingDialog';
+import { BattleStatus } from './ui/BattleStatus';
+import { Reinforcements } from './ui/Reinforcements';
+import { ResultOverlay } from './ui/ResultOverlay';
+import { WithdrawButton } from './ui/WithdrawButton';
+import { sideText } from './ui/theme';
 import { applyCommands } from './game/commands';
 import { computeReach, costTo } from './game/reach';
 import { buildPrompt, MAX_ITERATIONS } from './ai/prompt';
-import { createSkirmish } from './game/battle';
-import { getTerrainMpCost, isTargetInFiringLine, getZoCStatus, getTerrainDefenseFor, ENTRENCH_DEFENSE, PALISADE_DEFENSE, UNIT_COSTS } from './game/engine';
+import { createBattle, getResult, objectiveAt } from './game/battle';
+import { SCENARIOS } from './scenarios';
+import { getTerrainMpCost, isTargetInFiringLine, getZoCStatus, getTerrainDefenseFor, ENTRENCH_DEFENSE, PALISADE_DEFENSE } from './game/engine';
 
 // The 3D battlefield (three.js) is code-split so the 2D view stays light.
 const BattlefieldView = lazy(() => import('./three/BattlefieldView'));
@@ -207,7 +215,9 @@ const UnitIcon = ({ type }: { type: UnitType }) => {
 };
 
 export default function App() {
-  const [gameState, setGameState] = useState<GameState>(() => createSkirmish(newSeed()));
+  const [scenario, setScenario] = useState(SCENARIOS[0]);
+  /** The current battle. Until one is started, a battle nobody sees. */
+  const [gameState, setGameState] = useState<GameState>(() => createBattle(scenario.setup(newSeed())));
   const [hoveredTile, setHoveredTile] = useState<Tile | null>(null);
   const [mapRotation, setMapRotation] = useState(0);
   const [commandInput, setCommandInput] = useState('');
@@ -221,6 +231,8 @@ export default function App() {
   const [inBattle, setInBattle] = useState(false);
   /** Settings being edited in the dialog, or null while it is closed. */
   const [editing, setEditing] = useState<MatchSettings | null>(null);
+  /** 'before' the battle, which waits for it to be read, or opened again 'during' the battle. */
+  const [briefing, setBriefing] = useState<'before' | 'during' | null>(null);
   const [isArchiveOpen, setIsArchiveOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'3d' | '2d'>(() => {
     try {
@@ -238,6 +250,10 @@ export default function App() {
   const mover: Side = gameState.currentPlayer === 1 ? 1 : 2;
   const aiToMove = match[mover].controller === 'llm';
   const humanToMove = !aiToMove && !gameState.winner;
+  const { terms } = gameState;
+  /** Whose supply and reserves to show: the only human's, or else those of whoever is moving. */
+  const ours = onlyHuman(match) ?? mover;
+  const result = getResult(gameState);
 
   useEffect(() => {
     try {
@@ -254,7 +270,7 @@ export default function App() {
       .catch(err => console.error("Failed to load AI instructions", err));
   }, []);
 
-  const rotationForMatch = viewRotation(match, gameState.currentPlayer);
+  const rotationForMatch = viewRotation(match, terms, gameState.currentPlayer);
   useEffect(() => {
     if (inBattle) setMapRotation(rotationForMatch);
   }, [inBattle, rotationForMatch]);
@@ -599,7 +615,7 @@ export default function App() {
   }, [aiInstructions, gameState, match, mover]);
 
   useEffect(() => {
-    if (inBattle && aiToMove && !gameState.winner && !isAiThinking) {
+    if (inBattle && briefing !== 'before' && aiToMove && !gameState.winner && !isAiThinking) {
       // Check if we've already started processing this turn/player
       if (aiTurnRef.current?.turn === gameState.turn && aiTurnRef.current?.player === gameState.currentPlayer) {
         return;
@@ -612,7 +628,7 @@ export default function App() {
       }, 1000);
       return () => clearTimeout(timer);
     }
-  }, [inBattle, aiToMove, gameState.currentPlayer, gameState.winner, gameState.turn, isAiThinking, runAiTurn, aiAttempt]);
+  }, [inBattle, briefing, aiToMove, gameState.currentPlayer, gameState.winner, gameState.turn, isAiThinking, runAiTurn, aiAttempt]);
 
   /** Drops an AI turn in progress. If it is still an AI's turn afterwards, it starts afresh. */
   const callOffAi = () => {
@@ -623,27 +639,40 @@ export default function App() {
     setAiMonologue(null);
   };
 
+  /** Starts the chosen battle from the beginning. */
   const startBattle = (settings: MatchSettings) => {
+    const battle = createBattle(scenario.setup(newSeed()));
     callOffAi();
+    animationsSeen.current.clear();
+    setGameState(battle);
+    // Set here and not only by the effect above, so that the 3D camera starts in the right place.
+    setMapRotation(viewRotation(settings, battle.terms, battle.currentPlayer));
     setMatch(settings);
     setEditing(null);
+    setBriefing('before');
     setInBattle(true);
   };
 
-  const resetGame = () => {
+  /** Changes who commands during a battle. */
+  const applySettings = (settings: MatchSettings) => {
     callOffAi();
+    setMatch(settings);
+    setEditing(null);
+  };
+
+  const leaveBattle = () => {
+    callOffAi();
+    setBriefing(null);
     setInBattle(false);
-    animationsSeen.current.clear();
-    setGameState(createSkirmish(newSeed()));
   };
 
   const exportLogs = () => {
-    const content = `Seed: ${gameState.seed}\n\n--- BATTLEFIELD LOGS ---\n${gameState.battlefieldLogs.join('\n')}\n\n--- CLI HISTORY ---\n${gameState.cliHistory.join('\n')}`;
+    const content = `Battle: ${terms.title}\nSeed: ${gameState.seed}\n${result ? `Result: ${result.reason}\n` : ''}\n--- BATTLEFIELD LOGS ---\n${gameState.battlefieldLogs.join('\n')}\n\n--- CLI HISTORY ---\n${gameState.cliHistory.join('\n')}`;
     const blob = new Blob([content], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `regiments_logs_turn_${gameState.turn}.txt`;
+    a.download = `regiments_${terms.id}_turn_${gameState.turn}.txt`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -651,48 +680,27 @@ export default function App() {
   const settingsDialog = editing && (
     <MatchSettingsDialog
       match={editing}
+      terms={inBattle ? terms : scenario.terms}
       submitLabel={inBattle ? 'Apply' : 'To Battle'}
-      onSubmit={startBattle}
+      onSubmit={inBattle ? applySettings : startBattle}
       onClose={() => setEditing(null)}
     />
   );
 
   if (!inBattle) {
-    const modes = [
-      { title: 'Two Players', text: 'Take turns at the same screen', icon: Users, onClick: () => startBattle(withControllers(match, 'human', 'human')) },
-      { title: 'Player vs AI', text: 'Face an AI general', icon: Sword, onClick: () => setEditing(withControllers(match, 'human', 'llm')) },
-      { title: 'AI vs AI', text: 'Watch AI generals battle', icon: Terminal, onClick: () => setEditing(withControllers(match, 'llm', 'llm')) },
-    ];
     return (
-      <div className="fixed inset-0 bg-[#E4E3E0] flex items-center justify-center z-50 p-8 overflow-y-auto">
-        <div className="max-w-3xl w-full border border-[#141414] p-12 bg-white shadow-2xl flex flex-col gap-8">
-          <div className="text-center space-y-2">
-            <h1 className="text-6xl font-serif italic tracking-tighter leading-none">REGIMENTS</h1>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {modes.map(({ title, text, icon: Icon, onClick }) => (
-              <button
-                key={title}
-                onClick={onClick}
-                className="p-8 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] transition-all flex flex-col items-center gap-4 group"
-              >
-                <Icon size={48} className="group-hover:scale-110 transition-transform" />
-                <div className="text-center">
-                  <h2 className="text-xl font-bold uppercase">{title}</h2>
-                  <p className="text-[10px] uppercase opacity-50 font-mono mt-1">{text}</p>
-                </div>
-              </button>
-            ))}
-          </div>
-
-          {settingsDialog}
-
-          <div className="border-t border-[#141414]/10 pt-6 text-center">
-            <p className="text-[10px] uppercase font-mono opacity-40">AI generals need your own API key</p>
-          </div>
-        </div>
-      </div>
+      <>
+        <MainMenu
+          scenario={scenario}
+          onPick={setScenario}
+          onPlay={(one, two) => {
+            const settings = withControllers(match, one, two);
+            if (one === 'human' && two === 'human') startBattle(settings);
+            else setEditing(settings);
+          }}
+        />
+        {settingsDialog}
+      </>
     );
   }
 
@@ -702,7 +710,7 @@ export default function App() {
       <header className="border-b border-[#141414] p-4 flex justify-between items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tighter uppercase italic font-serif">Regiments</h1>
-          <p className="text-[10px] uppercase tracking-widest opacity-50 font-mono">19th Century Warfare Simulation</p>
+          <p className="text-[10px] uppercase tracking-widest opacity-50 font-mono">{terms.title}</p>
         </div>
         <div className="flex gap-4 xl:gap-8 items-center">
           {isAiThinking && (
@@ -758,41 +766,41 @@ export default function App() {
             >
               <Settings size={14} /> Players
             </button>
+            <button 
+              onClick={() => setBriefing('during')}
+              className="p-2 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] transition-colors flex items-center gap-2 text-[10px] uppercase font-bold tracking-tighter"
+              title="How each side wins this battle"
+            >
+              <Info size={14} /> Briefing
+            </button>
+          </div>
+          {terms.economy === 'supply' && (
+            <div className="text-right">
+              <p className="text-[10px] uppercase opacity-50 font-mono italic">Supply</p>
+              <p className="text-xl font-bold font-mono text-blue-600">{gameState.supply[ours]}</p>
+            </div>
+          )}
+          <div className="text-right">
+            <p className="text-[10px] uppercase opacity-50 font-mono italic">Turn</p>
+            <p className="text-xl font-bold font-mono whitespace-nowrap">{gameState.turn}{terms.turnLimit !== null && <span className="text-sm opacity-50"> of {terms.turnLimit}</span>}</p>
           </div>
           <div className="text-right">
-            <p className="text-[10px] uppercase opacity-50 font-mono italic">Supply</p>
-            <p className="text-xl font-bold font-mono text-blue-600">{gameState.supply[gameState.currentPlayer]}</p>
-          </div>
-          <div className="text-right">
-            <p className="text-[10px] uppercase opacity-50 font-mono italic">Capture Point</p>
-            <p className={cn(
-              "text-xl font-bold font-mono",
-              gameState.capturePointOwner === 1 ? "text-blue-700" : gameState.capturePointOwner === 2 ? "text-red-700" : "opacity-30"
-            )}>
-              {gameState.capturePointOwner ? `${gameState.capturePointTurns}/5` : "---"}
-            </p>
-          </div>
-          <div className="text-right">
-            <p className="text-[10px] uppercase opacity-50 font-mono italic">Current Turn</p>
-            <p className="text-xl font-bold font-mono">{gameState.turn}</p>
-          </div>
-          <div className="text-right">
-            <p className="text-[10px] uppercase opacity-50 font-mono italic">Active Player</p>
-            <p className={cn(
-              "text-xl font-bold uppercase",
-              gameState.currentPlayer === 1 ? "text-blue-700" : "text-red-700"
-            )}>
-              Player {gameState.currentPlayer}
+            <p className="text-[10px] uppercase opacity-50 font-mono italic">To Move</p>
+            <p className={cn("text-xl font-bold uppercase whitespace-nowrap", sideText(mover))}>
+              {terms.armies[mover].name}
             </p>
           </div>
           <button 
-            onClick={resetGame}
+            onClick={leaveBattle}
             className="p-2 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] transition-colors"
+            title="Leave this battle and choose another"
           >
             <RotateCcw size={18} />
           </button>
         </div>
       </header>
+
+      <BattleStatus state={gameState} side={ours} />
 
       <main className="flex-1 flex overflow-hidden relative">
         {/* AI Monologue Bubble */}
@@ -992,22 +1000,7 @@ export default function App() {
                   </AnimatePresence>
                 </section>
 
-                <section>
-                  <h2 className="text-[11px] uppercase tracking-widest opacity-50 font-serif italic mb-4">Reinforcements</h2>
-                  <div className="grid grid-cols-1 gap-2">
-                    {(Object.keys(UNIT_COSTS) as UnitType[]).map(type => (
-                      <button
-                        key={type}
-                        onClick={() => giveOrder(`spawn ${type}`)}
-                        disabled={!humanToMove || gameState.supply[gameState.currentPlayer] < UNIT_COSTS[type]}
-                        className="p-2 border border-[#141414] text-[10px] uppercase font-bold flex justify-between items-center hover:bg-[#141414] hover:text-[#E4E3E0] disabled:opacity-30 transition-all"
-                      >
-                        <span>{type.replace('_', ' ')}</span>
-                        <span className="font-mono">{UNIT_COSTS[type]} S</span>
-                      </button>
-                    ))}
-                  </div>
-                </section>
+                <Reinforcements state={gameState} side={ours} disabled={!humanToMove} onOrder={giveOrder} />
 
                 <section className="mt-auto">
                   <div className="flex justify-between items-center mb-4">
@@ -1036,10 +1029,7 @@ export default function App() {
         </AnimatePresence>
 
         {/* Game Map */}
-        <section className={cn(
-          "flex-1 relative",
-          viewMode === '3d' ? "overflow-hidden bg-[#c9d2c6]" : "bg-[#D1D0CC] overflow-auto p-12 flex flex-col items-center"
-        )}>
+        <section className={cn("flex-1 relative overflow-hidden", viewMode === '3d' ? "bg-[#c9d2c6]" : "bg-[#D1D0CC]")}>
           {viewMode === '3d' ? (
             <Suspense fallback={
               <div className="absolute inset-0 flex items-center justify-center font-mono text-[10px] uppercase tracking-widest opacity-50">
@@ -1047,6 +1037,7 @@ export default function App() {
               </div>
             }>
               <BattlefieldView
+                key={gameState.seed}
                 gameState={gameState}
                 mapRotation={mapRotation}
                 aiMode={match[1].controller === 'llm' || match[2].controller === 'llm'}
@@ -1056,10 +1047,11 @@ export default function App() {
               />
             </Suspense>
           ) : (
+          <div className="absolute inset-0 overflow-auto p-12 flex">
           <motion.div 
             animate={{ rotate: mapRotation }}
             transition={{ type: 'spring', stiffness: 100, damping: 20 }}
-            className="grid gap-0 border border-[#141414] shadow-2xl relative shrink-0"
+            className="grid gap-0 border border-[#141414] shadow-2xl relative shrink-0 m-auto"
             style={{ 
               gridTemplateColumns: `repeat(${gameState.map[0].length}, ${TILE_SIZE}px)`,
               gridTemplateRows: `repeat(${gameState.map.length}, ${TILE_SIZE}px)`
@@ -1109,7 +1101,7 @@ export default function App() {
                     style={{ width: TILE_SIZE, height: TILE_SIZE }}
                   >
                     {/* Terrain Icon (Subtle) */}
-                    <div className="absolute inset-0 flex items-center justify-center opacity-20 pointer-events-none">
+                    <div className="absolute inset-0 flex items-center justify-center opacity-20 pointer-events-none" style={{ rotate: `${-mapRotation}deg` }}>
                       {tile.terrain === 'forest' && <Trees size={24} />}
                       {tile.terrain === 'mountain' && <Mountain size={24} />}
                       {tile.terrain === 'buildings' && <Home size={24} />}
@@ -1216,29 +1208,12 @@ export default function App() {
               })
             ))}
           </motion.div>
+          </div>
           )}
 
-          {settingsDialog}
-
-      {/* Winner Overlay */}
-          <AnimatePresence>
-            {gameState.winner && (
-              <motion.div 
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                className="absolute inset-0 bg-[#141414]/90 z-50 flex flex-col items-center justify-center text-[#E4E3E0] p-12 text-center"
-              >
-                <h2 className="text-6xl font-bold uppercase italic font-serif mb-4">Victory</h2>
-                <p className="text-2xl mb-8 uppercase tracking-widest">Player {gameState.winner} has conquered the field</p>
-                <button 
-                  onClick={resetGame}
-                  className="px-12 py-4 border border-[#E4E3E0] hover:bg-[#E4E3E0] hover:text-[#141414] transition-all uppercase font-bold tracking-widest"
-                >
-                  New Battle
-                </button>
-              </motion.div>
-            )}
-          </AnimatePresence>
+          {result && (
+            <ResultOverlay result={result} match={match} onAgain={() => startBattle(match)} onMenu={leaveBattle} />
+          )}
         </section>
 
         {/* Sidebar Right: Controls */}
@@ -1271,7 +1246,7 @@ export default function App() {
                              hoveredTile.terrain === 'road' ? 'Road' : 
                              hoveredTile.terrain === 'command_center' ? 'Command Center' :
                              hoveredTile.terrain === 'supply_node' ? 'Supply Node' :
-                             hoveredTile.terrain === 'capture_point' ? 'Capture Point' :
+                             hoveredTile.terrain === 'capture_point' ? objectiveAt(terms, hoveredTile)?.name :
                              hoveredTile.terrain}
                           </p>
                           <p className="text-[10px] font-mono opacity-70">MP Cost: {getTerrainMpCost(hoveredTile.terrain)}</p>
@@ -1385,12 +1360,26 @@ export default function App() {
                   >
                     End Turn <ChevronRight size={20} className="group-hover:translate-x-1 transition-transform" />
                   </button>
+                  {/* The key takes back an unanswered question when the turn passes. */}
+                  <div key={`${gameState.turn}-${mover}`}>
+                    <WithdrawButton disabled={!humanToMove} onWithdraw={() => giveOrder('withdraw')} />
+                  </div>
                 </section>
               </div>
             </motion.aside>
           )}
         </AnimatePresence>
       </main>
+
+      {settingsDialog}
+      {briefing && (
+        <BriefingDialog
+          state={gameState}
+          match={match}
+          closeLabel={briefing === 'before' ? 'Begin' : 'Back to the battle'}
+          onClose={() => setBriefing(null)}
+        />
+      )}
     </div>
   );
 }

@@ -18,7 +18,7 @@ You win if you do any ONE of these:
 ${waysToWin(state, side).map(w => `- ${w}`).join('\n')}
 The enemy wins by doing any one of these:
 ${waysToWin(state, side === 1 ? 2 : 1).map(w => `- ${w.replace(/\byour\b/g, 'their').replace(/\byou\b/g, 'they').replace('the enemy army: it gives way once it has lost', 'your army: it gives way once it has lost').replace('every enemy regiment', 'all your regiments').replace('the enemy Command Center', 'your Command Center').replace('than the enemy', 'than you')}`).join('\n')}
-${breakWarning(terms, side)}
+${breakWarning(state, side)}
 ${terms.economy === 'supply'
     ? 'This battle uses SUPPLY: raise new regiments with spawn <type>.'
     : 'This battle uses RESERVES: there is no supply. Bring on your named reserves with spawn <reserve id> once they have arrived.'}

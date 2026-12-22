@@ -119,8 +119,7 @@ export class UnitManager {
     for (const r of state.regiments) {
       const v = this.regs.get(r.id);
       if (!v) {
-        const cc = this.findCommandCentre(state, r.owner);
-        const nv = new RegimentVisual(this.ctx, r, { spawnFrom: cc ?? undefined });
+        const nv = new RegimentVisual(this.ctx, r, { spawnFrom: this.arrivalPoint(state, r.owner) });
         nv.setLabelVisible(this.labelsVisible);
         this.regs.set(r.id, nv);
         this.audio.bugle(nv.pos3());
@@ -155,11 +154,15 @@ export class UnitManager {
     return res && res.path.length ? res.path : [{ x: r.x, y: r.y }];
   }
 
-  private findCommandCentre(state: GameState, owner: number) {
+  /** Where a new regiment marches in from: its command centre, or off the map behind the army's entry point. */
+  private arrivalPoint(state: GameState, owner: number) {
     for (const row of state.map) for (const t of row) {
       if (t.terrain === 'command_center' && t.owner === owner) return tileCenter(t.x, t.y);
     }
-    return null;
+    const { entry, front } = state.terms.armies[owner === 2 ? 2 : 1];
+    if (!entry) return undefined;
+    const [dx, dy] = { north: [0, 1], east: [-1, 0], south: [0, -1], west: [1, 0] }[front];
+    return tileCenter(entry.x + dx * 2, entry.y + dy * 2);
   }
 
   applySelection(state: GameState, hover: { x: number; y: number } | null) {

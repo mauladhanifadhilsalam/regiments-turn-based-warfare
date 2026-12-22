@@ -41,8 +41,7 @@ const terms: BattleTerms = {
 };
 
 export const village: Scenario = {
-  id: terms.id,
-  title: terms.title,
+  terms,
   summary: 'Village defence. The British attack, the French hold on.',
   setup: seed => {
     const british = recruiter(1, 'north'), french = recruiter(2, 'south');

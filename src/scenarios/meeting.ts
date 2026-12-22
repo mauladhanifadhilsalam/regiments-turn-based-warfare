@@ -52,8 +52,7 @@ const army = (side: Side) => {
 };
 
 export const meeting: Scenario = {
-  id: terms.id,
-  title: terms.title,
+  terms,
   summary: 'Meeting engagement. Two equal armies arrive piece by piece.',
   setup: seed => {
     const british = army(1), french = army(2);

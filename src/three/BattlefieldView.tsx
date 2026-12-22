@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Crosshair, Eye, Grid3x3, Map as MapIcon, Sparkles, Tag, Video, Volume2, VolumeX } from 'lucide-react';
-import { GameState, Tile } from '../game/types';
+import { GameState, Side, Tile } from '../game/types';
+import { objectiveAt } from '../game/battle';
 import { getTerrainDefenseBonus, getTerrainMpCost } from '../game/engine';
 import { Battlefield, BattlefieldOptions, CameraView } from './scene/Battlefield';
 import { HoverInfo } from './scene/highlights';
@@ -123,6 +124,7 @@ const Minimap = ({ state, view, onPick }: { state: GameState; view: CameraView |
 };
 
 export default function BattlefieldView({ gameState, mapRotation, aiMode, canCommand, onTileClick, onTileHover }: Props) {
+  const { terms } = gameState;
   const mountRef = useRef<HTMLDivElement>(null);
   const bfRef = useRef<Battlefield | null>(null);
   const clickRef = useRef(onTileClick);
@@ -272,9 +274,9 @@ export default function BattlefieldView({ gameState, mapRotation, aiMode, canCom
       {/* Turn banner */}
       {banner && (
         <div key={banner.key} className="bf-turn-banner absolute left-1/2 top-[18%] z-20 pointer-events-none text-center">
-          <div className="text-[10px] font-mono uppercase tracking-[0.4em] text-[#E4E3E0]/80">Turn {banner.turn}</div>
+          <div className="text-[10px] font-mono uppercase tracking-[0.4em] text-[#E4E3E0]/80">Turn {banner.turn}{banner.turn === terms.turnLimit && ', the last'}</div>
           <div className={'text-4xl font-serif italic font-bold tracking-tight ' + (banner.player === 1 ? 'text-blue-200' : 'text-red-200')}>
-            Player {banner.player} to march
+            {terms.armies[banner.player as Side].name} to march
           </div>
         </div>
       )}
@@ -286,12 +288,12 @@ export default function BattlefieldView({ gameState, mapRotation, aiMode, canCom
           style={{ left: Math.min(hover.screen.x + 16, (mountRef.current?.clientWidth ?? 9999) - 190), top: hover.screen.y + 14 }}
         >
           <div className="flex justify-between gap-3 font-bold uppercase">
-            <span>{TERRAIN_NAME[tooltip.tile.terrain]}</span>
+            <span>{objectiveAt(terms, tooltip.tile)?.name ?? TERRAIN_NAME[tooltip.tile.terrain]}</span>
             <span className="opacity-50">{tooltip.info.x}:{tooltip.info.y}</span>
           </div>
           <div className="opacity-70">
             {getTerrainMpCost(tooltip.tile.terrain)} MP · {tooltip.def >= 0 ? '+' : ''}{tooltip.def}% def
-            {tooltip.tile.owner ? ` · P${tooltip.tile.owner}` : ''}
+            {tooltip.tile.owner ? ` · ${terms.armies[tooltip.tile.owner as Side].name}` : ''}
           </div>
           {tooltip.unit && (
             <div className={'mt-1 pt-1 border-t border-[#141414]/20 ' + (tooltip.unit.owner === 1 ? 'text-blue-800' : 'text-red-800')}>

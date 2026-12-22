@@ -1,4 +1,4 @@
-import { Side } from './types';
+import { BattleTerms, Facing, Side } from './types';
 
 /** Who commands a side. */
 export type Controller = 'human' | 'llm';
@@ -44,9 +44,16 @@ export const withControllers = (match: MatchSettings, one: Controller, two: Cont
 export const sidesMissingKey = (match: MatchSettings): Side[] =>
   SIDES.filter(s => match[s].controller === 'llm' && !match[s].ai.apiKey.trim());
 
-/** Map rotation that puts the right army at the bottom: the only human's, or whoever is moving if there is none. */
-export const viewRotation = (match: MatchSettings, currentPlayer: number): 0 | 180 => {
-  if (match[1].controller === 'human') return 0;
-  if (match[2].controller === 'human') return 180;
-  return currentPlayer === 1 ? 0 : 180;
+/** The side of the one person playing against an AI, or null if both sides are played alike. */
+export const onlyHuman = (match: MatchSettings): Side | null =>
+  match[1].controller === match[2].controller ? null : match[1].controller === 'human' ? 1 : 2;
+
+/** The side a person is looking from: the only human's, player 1's if both are human, or whoever is moving if neither is. */
+export const viewerSide = (match: MatchSettings, currentPlayer: number): Side =>
+  onlyHuman(match) ?? (match[1].controller === 'human' || currentPlayer === 1 ? 1 : 2);
+
+/** Map rotation in degrees that puts the viewer's army at the bottom, with the enemy ahead of it. */
+export const viewRotation = (match: MatchSettings, { armies }: BattleTerms, currentPlayer: number): number => {
+  const rotation: Record<Facing, number> = { north: 0, west: 90, south: 180, east: 270 };
+  return rotation[armies[viewerSide(match, currentPlayer)].front];
 };

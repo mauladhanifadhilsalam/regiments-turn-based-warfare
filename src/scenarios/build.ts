@@ -1,10 +1,9 @@
 import { BattleSetup } from '../game/battle';
 import { createInitialRegiment } from '../game/engine';
-import { Facing, Objective, Regiment, Side, Tile, UnitType } from '../game/types';
+import { BattleTerms, Facing, Objective, Regiment, Side, Tile, UnitType } from '../game/types';
 
 export interface Scenario {
-  id: string;
-  title: string;
+  terms: BattleTerms;
   /** One line for the menu. */
   summary: string;
   setup: (seed: number) => BattleSetup;

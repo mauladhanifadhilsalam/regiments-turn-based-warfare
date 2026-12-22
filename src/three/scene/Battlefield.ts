@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
+import { canWinByHolding } from '../../game/battle';
 import { Reach } from '../../game/reach';
 import { GameState } from '../../game/types';
 import { MAP_N, TILE, inMap, tileCenter } from '../core/constants';
@@ -7,7 +8,7 @@ import { flagUniforms } from '../models/flags';
 import { ActionEvent, UnitManager } from '../units/UnitManager';
 import { Environment, SUN_DIR } from '../world/environment';
 import { Obstacles } from '../world/obstacles';
-import { Scenery } from '../world/scenery';
+import { BRAZIERS, Scenery } from '../world/scenery';
 import { TerrainModel } from '../world/TerrainModel';
 import { buildTerrainMesh, buildWater, createOverlay } from '../world/terrainMesh';
 import { BattleAudio } from './audio';
@@ -123,12 +124,12 @@ export class Battlefield {
     if (sig !== this.sig || reset) {
       this.sig = sig;
       this.buildWorld(state);
-      this.focusOnPlayer(this.rotationDeg === 180 ? 2 : 1, false);
+      this.focusOnNearSide();
     }
     this.state = state;
     this.units!.sync(state);
     this.units!.applySelection(state, this.hover);
-    this.scenery!.updateOwners(state.map, state.capturePointOwner);
+    this.scenery!.updateOwners(state.map);
     this.overlayDirty = true;
   }
 
@@ -142,7 +143,7 @@ export class Battlefield {
     if (prevQuality !== this.opts.quality) this.applyQuality();
   }
 
-  /** Mirrors the 2D view's map rotation (0 = player 1's side, 180 = player 2's). */
+  /** Mirrors the 2D view's map rotation: 0 looks north, 90 west, 180 south and 270 east. */
   setRotation(deg: number) {
     if (this.rotationDeg === deg) return;
     const first = this.rotationDeg === null;
@@ -239,11 +240,11 @@ export class Battlefield {
     this.cb.onReady?.();
   }
 
-  private focusOnPlayer(player: number, animate: boolean) {
-    const az = player === 2 ? Math.PI : 0;
-    const target = new THREE.Vector3(MAP_N * TILE / 2, 0, MAP_N * TILE / 2 + (player === 2 ? -8 : 8));
-    if (animate) this.rig.flyTo(target, { azimuth: az, distance: 34, polar: 0.86 });
-    else this.rig.flyTo(target, { azimuth: az, distance: 34, polar: 0.86, duration: 0.01 });
+  /** Looks at the half of the field nearest to the viewer, where their own army stands. */
+  private focusOnNearSide() {
+    const az = ((this.rotationDeg ?? 0) * Math.PI) / 180;
+    const mid = MAP_N * TILE / 2;
+    this.rig.flyTo(new THREE.Vector3(mid + Math.sin(az) * 8, 0, mid + Math.cos(az) * 8), { azimuth: az, distance: 34, polar: 0.86, duration: 0.01 });
   }
 
   private onAction(e: ActionEvent) {
@@ -420,11 +421,12 @@ export class Battlefield {
     flagUniforms.uTime.value = t;
     this.scenery.update(dt, t);
 
-    // Capture point braziers: one lit per turn held.
-    const held = this.state.capturePointOwner ? this.state.capturePointTurns : 0;
-    this.scenery.braziers.forEach((p, i) => {
-      if (i < held && Math.random() < 0.7) this.effects.fire(p, 1);
-    });
+    // The braziers are all lit once a side has held every objective for long enough to win.
+    const { capturePointOwner, capturePointTurns, terms } = this.state;
+    const lit = capturePointOwner !== null && canWinByHolding(this.state, capturePointOwner) ? (capturePointTurns / terms.holdTurns) * BRAZIERS : 0;
+    for (const { pos, index } of this.scenery.braziers) {
+      if (index < lit && Math.random() < 0.7) this.effects.fire(pos, 1);
+    }
     this.effects.campfires(this.scenery.campfires, dt);
 
     this.units.update(dt);

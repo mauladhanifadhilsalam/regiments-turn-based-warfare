@@ -71,7 +71,11 @@ export class TerrainModel {
   private riverTileCenters: { x: number; z: number }[] = [];
   private bridgeMap = new Map<number, Bridge>();
 
+  /** Whether the armies have headquarters behind them. Without command centres there is only countryside. */
+  readonly hasCamps: boolean;
+
   constructor(readonly map: Tile[][]) {
+    this.hasCamps = map.some(row => row.some(t => t.terrain === 'command_center'));
     this.seed = hashString(map.map(r => r.map(t => t.terrain[0] + t.terrain[1]).join('')).join('|'));
     this.noise = new Simplex(this.seed);
     this.noise2 = new Simplex(this.seed ^ 0x9e3779b9);
@@ -185,7 +189,7 @@ export class TerrainModel {
     }
 
     // Headquarters camps behind each command centre stay open.
-    for (const cc of [{ y: -1, dir: -1 }, { y: MAP_N, dir: 1 }]) {
+    for (const cc of this.hasCamps ? [{ y: -1, dir: -1 }, { y: MAP_N, dir: 1 }] : []) {
       for (let dy = 0; dy < 5; dy++) {
         for (let dx = -4; dx <= 4; dx++) {
           this.setExt(10 + dx, cc.y + dy * cc.dir, Math.abs(dx) <= 3 && dy <= 3 ? 'camp' : 'grass');

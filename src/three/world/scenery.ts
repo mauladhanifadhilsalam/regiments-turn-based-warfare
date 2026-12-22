@@ -55,13 +55,17 @@ const _v = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _e = new THREE.Euler();
 
+/** Braziers around each objective. They are lit as a side comes closer to winning by holding it. */
+export const BRAZIERS = 5;
+
 /** Everything that is not a soldier: forests, villages, camps, depots, bridges, mills. */
 export class Scenery {
   readonly group = new THREE.Group();
   readonly banners: Banner[] = [];
-  readonly braziers: THREE.Vector3[] = [];
+  /** Around each objective, numbered from 0 at each of them. */
+  readonly braziers: { pos: THREE.Vector3; index: number }[] = [];
   readonly campfires: THREE.Vector3[] = [];
-  private captureRing: THREE.Mesh | null = null;
+  private captureRings: { mat: THREE.MeshBasicMaterial; owner: number; tx: number; ty: number }[] = [];
   private sails: THREE.Mesh[] = [];
   private sets = new Map<string, InstanceSet>();
   private geos = new Map<string, THREE.BufferGeometry>();
@@ -362,22 +366,20 @@ export class Scenery {
         } else if (tile.terrain === 'capture_point') {
           const y = m.ground(cx, cz);
           this.single(P.buildPlaza(), cx, y - 0.02, cz, 0, false);
-          for (let i = 0; i < 5; i++) {
-            const a = -Math.PI / 2 + (i / 5) * Math.PI * 2;
+          for (let i = 0; i < BRAZIERS; i++) {
+            const a = -Math.PI / 2 + (i / BRAZIERS) * Math.PI * 2;
             const bx = cx + Math.cos(a) * 0.86, bz = cz + Math.sin(a) * 0.86;
             this.put('brazier', P.buildBrazier, bx, bz, a, 1);
             this.obstacles.add(bx, bz, 0.07);
-            this.braziers.push(new THREE.Vector3(bx, m.ground(bx, bz) + 0.24, bz));
+            this.braziers.push({ pos: new THREE.Vector3(bx, m.ground(bx, bz) + 0.24, bz), index: i });
           }
           this.makeBanner(cx + 0.82, cz + 0.82, 1.5, tile.owner ?? 0, 0.42, tx, ty);
-          const ring = new THREE.Mesh(
-            new THREE.RingGeometry(0.66, 0.74, 48).rotateX(-Math.PI / 2),
-            new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.0, depthWrite: false }),
-          );
+          const ringMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.0, depthWrite: false });
+          const ring = new THREE.Mesh(new THREE.RingGeometry(0.66, 0.74, 48).rotateX(-Math.PI / 2), ringMat);
           ring.position.set(cx, y + 0.06, cz);
           this.group.add(ring);
-          this.disposables.push(ring.geometry, ring.material as THREE.Material);
-          this.captureRing = ring;
+          this.disposables.push(ring.geometry, ringMat);
+          this.captureRings.push({ mat: ringMat, owner: 0, tx, ty });
         } else if (tile.terrain === 'command_center') {
           const owner = tile.owner ?? (ty < MAP_N / 2 ? 2 : 1);
           const dir = ty < MAP_N / 2 ? -1 : 1;
@@ -394,6 +396,7 @@ export class Scenery {
 
   private placeCamps() {
     const m = this.model;
+    if (!m.hasCamps) return;
     for (const owner of [1, 2] as const) {
       const ccY = owner === 1 ? MAP_N - 1 : 0;
       const dir = owner === 1 ? 1 : -1;
@@ -524,8 +527,8 @@ export class Scenery {
 
   // -- dynamic state ---------------------------------------------------------
 
-  /** Syncs banner colours and the capture-point ring with ownership in the game state. */
-  updateOwners(map: Tile[][], capturePointOwner: number | null) {
+  /** Syncs banner colours and the rings around objectives with ownership in the game state. */
+  updateOwners(map: Tile[][]) {
     for (const b of this.banners) {
       if (b.tx < 0) continue;
       const owner = map[b.ty]?.[b.tx]?.owner ?? 0;
@@ -536,10 +539,9 @@ export class Scenery {
         (b.mesh.material as THREE.MeshStandardMaterial).needsUpdate = true;
       }
     }
-    if (this.captureRing) {
-      const mat = this.captureRing.material as THREE.MeshBasicMaterial;
-      mat.color.set(capturePointOwner === 1 ? TEAM[1].css : capturePointOwner === 2 ? TEAM[2].css : '#ffffff');
-      this.captureRing.userData.owner = capturePointOwner;
+    for (const ring of this.captureRings) {
+      ring.owner = map[ring.ty][ring.tx].owner ?? 0;
+      ring.mat.color.set(ring.owner === 1 ? TEAM[1].css : ring.owner === 2 ? TEAM[2].css : '#ffffff');
     }
   }
 
@@ -550,10 +552,7 @@ export class Scenery {
       if (b.raise < 1) b.raise = Math.min(1, b.raise + dt * 0.6);
       this.placeBanner(b, time);
     }
-    if (this.captureRing) {
-      const mat = this.captureRing.material as THREE.MeshBasicMaterial;
-      mat.opacity = this.captureRing.userData.owner ? 0.45 + Math.sin(time * 3) * 0.25 : 0.12;
-    }
+    for (const { mat, owner } of this.captureRings) mat.opacity = owner ? 0.45 + Math.sin(time * 3) * 0.25 : 0.12;
   }
 
   dispose() {
