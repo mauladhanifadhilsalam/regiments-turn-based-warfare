@@ -475,7 +475,7 @@ export class Battlefield {
 
     this.overlay.uniforms.uTime.value = t;
     flagUniforms.uTime.value = t;
-    this.scenery.update(dt, t);
+    this.scenery.update(dt, t, this.rig.camera.position);
 
     // Capture point braziers: one lit per turn held.
     const held = this.state.capturePointOwner ? this.state.capturePointTurns : 0;
