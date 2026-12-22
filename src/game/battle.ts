@@ -1,4 +1,4 @@
-import { createInitialRegiment, generateMap } from './engine';
+import { createInitialRegiment, generateMap, STARTING_SUPPLY } from './engine';
 import { randomStream } from './rng';
 import { BattleTerms, Ending, Fate, GameState, Regiment, Reserve, Side, Tile, UnitType } from './types';
 
@@ -31,6 +31,9 @@ const other = (side: number): Side => (side === 1 ? 2 : 1);
 
 export const rosterEntry = ({ id, name, type, owner, men }: Regiment) => ({ id, name, type, owner, men });
 
+const startingSupply = ({ economy, firstPlayer }: BattleTerms, side: Side) =>
+  economy !== 'supply' ? 0 : side === firstPlayer ? STARTING_SUPPLY.movesFirst : STARTING_SUPPLY.movesSecond;
+
 export const createBattle = ({ seed, rng = seed, terms, map, regiments, reserves }: BattleSetup): GameState => {
   const everyone = [...regiments, ...reserves[1].map(r => r.regiment), ...reserves[2].map(r => r.regiment)];
   const state: GameState = {
@@ -49,7 +52,7 @@ export const createBattle = ({ seed, rng = seed, terms, map, regiments, reserves
     winner: null,
     ending: null,
     animations: [],
-    supply: terms.economy === 'supply' ? { 1: 100, 2: 100 } : { 1: 0, 2: 0 },
+    supply: { 1: startingSupply(terms, 1), 2: startingSupply(terms, 2) },
     capturePointOwner: null,
     capturePointTurns: 0,
     groundHeld: { 1: 0, 2: 0 },

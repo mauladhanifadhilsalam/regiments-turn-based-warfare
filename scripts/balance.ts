@@ -63,11 +63,10 @@ const report = (outcomes: Outcome[], battles: number) => {
     };
   });
   const gapOf = (id: string) => rows.find(r => r.terms.id === id)!.gap;
-  const gap = gapOf('meeting');
   const verdict = (g: number) => `${Math.round(g * 100)} points, give or take ${2 * margin} (**${g < 0.1 ? 'met' : 'NOT met'}**)`;
   return {
     // Fail only if chance cannot explain it.
-    unfair: gap - (2 * margin) / 100 >= 0.1,
+    unfair: Math.max(gapOf('meeting'), gapOf('skirmish')) - (2 * margin) / 100 >= 0.1,
     text: `# Balance
 
 Written by \`npm run balance\`. Do not edit it by hand.
@@ -78,9 +77,9 @@ The bot played each battle ${battles} times against itself, with another seed ea
 | :--- | :--- | :--- | ---: | ---: | ---: | ---: | :--- |
 ${rows.map(r => r.row).join('\n')}
 
-**Is moving first an advantage?** In two battles the ground and the armies are the same for both sides, so only the first move sets them apart. The goal is that swapping sides changes the win rate by less than 10 points.
+**Is moving first an advantage?** In two battles the ground and the armies are the same for both sides, so what sets them apart is who moves first. In the Skirmish, the side that moves second starts with more supply to make up for part of it. The goal is that swapping sides changes the win rate by less than 10 points.
 
-- The Two Farms: ${verdict(gap)}
+- The Two Farms: ${verdict(gapOf('meeting'))}
 - Skirmish: ${verdict(gapOf('skirmish'))}
 `,
   };

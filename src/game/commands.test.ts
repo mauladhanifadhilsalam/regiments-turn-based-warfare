@@ -122,7 +122,7 @@ describe('spawn', () => {
 describe('end of turn', () => {
   it('pays the next player and refreshes every regiment', () => {
     const s = processEndTurn({ ...openField([unit('a', 'cannon', 1, 5, 6, 'north', { mp: 0, hasAttacked: true }), unit('z', 'cannon', 2, 0, 0)]) });
-    expect(s).toMatchObject({ currentPlayer: 2, turn: 1, supply: { 1: 100, 2: 150 } });
+    expect(s).toMatchObject({ currentPlayer: 2, turn: 1, supply: { 1: 100, 2: 200 } });
     expect(find(s, 'a')).toMatchObject({ mp: 2, hasAttacked: false });
     expect(processEndTurn(s)).toMatchObject({ currentPlayer: 1, turn: 2 });
   });

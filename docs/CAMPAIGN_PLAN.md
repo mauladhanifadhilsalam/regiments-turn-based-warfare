@@ -60,9 +60,11 @@ The point also needs no garrison. A regiment that touches it once and leaves sti
 
 Mirroring the map was not enough by itself. A map of 20 rows has no middle row, so the Strategic Point and the road always sat a little closer to one side, and 4 to 6 of 32 maps were still lopsided. The map now mirrors around row 10. The road, the Strategic Point and one supply node lie exactly on that line, Player 2 starts one row further south, and row 0 is a ridge that nobody needs. After that, 1 of 32 maps was lopsided, against 15 of 32 for the old generator on the same seeds.
 
-**What is left is the first move.** Player 1 wins 56% of skirmishes and Player 2 37% ([BALANCE.md](BALANCE.md)). In a test of 640 battles, giving Player 2 an extra 50 supply at the start brought Player 1 from 59% down to 53%, counting draws as half. That changes a rule, so it is an open decision (section 6). Until then, play each seed twice with the sides swapped when you compare LLMs.
+**What is left is the first move.** On the mirrored maps Player 1 won 56% of skirmishes and Player 2 37%, a gap of 19 points. The side that moves second now starts with 150 supply instead of 100, which brings that to 53% and 41% ([BALANCE.md](BALANCE.md)). A larger test of 1,920 battles on other seeds agrees: a gap of about 12 points, give or take 5. That is better, but still over the goal of 10.
 
-*The price of fair maps:* the ground no longer decides the battle early, so skirmishes last longer. Between two bots the median went from 24 turns to 45, and 7% are still undecided after 100 turns (3% before). A game against an LLM will probably take longer and cost more too.
+More supply is not the answer. With 175 the gap was 10 points on the same seeds, which is no real difference from 150. So keep playing each seed twice with the sides swapped when you compare LLMs.
+
+*The price of fair maps:* the ground no longer decides the battle early, so skirmishes last longer. Between two bots the median went from 24 turns to 44, and 6% are still undecided after 100 turns (3% before). A game against an LLM will probably take longer and cost more too.
 
 ### 2.4 Losses are too heavy for persistent armies
 
@@ -395,7 +397,7 @@ What to keep in mind:
 | Entrenchment: keep 60% or lower it to 45%? | **Decided: 45%.** Its effect turned out smaller than I expected (2.5). |
 | Should a square stop cavalry? | **Yes, since phase 1**, at the price of half its firepower. |
 | Random skirmish maps | **Decided: mirrored** (2.3). |
-| Should Player 2 start a skirmish with 150 supply instead of 100? | Open. It would make up for moving second (2.3). Recommended: yes. |
+| Should Player 2 start a skirmish with 150 supply instead of 100? | **Decided: yes.** It makes up for about a third of the first-move advantage (2.3). |
 | The 95% defence cap | Open. Infantry dug in inside buildings is nearly untouchable (2.5). |
 | Uniform colours | Open. The British wear blue and the French red, because those are the colours of players 1 and 2. That is the wrong way round for 1815. |
 

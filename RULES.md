@@ -40,7 +40,7 @@ There is no time limit and no breaking point, because both sides can keep raisin
 Each army has a fixed list of regiments, and some arrive later. From the turn a reserve is due, you can bring it on at the place where your army enters the map. It cannot move or attack on the turn it arrives. There is no supply, and nothing else can be raised.
 
 ### Supply (skirmish)
-Both sides start with 100 supply. You are paid at the start of your turn (Player 1 gets nothing on turn 1).
+Player 1 starts with 100 supply. Player 2 starts with 150, because moving second is a disadvantage. You are paid at the start of your turn (Player 1 gets nothing on turn 1).
 
 | Income | Supply |
 | :--- | :--- |

@@ -101,9 +101,9 @@ describe('claims made in the documentation', () => {
     expect(find(orders(start, 'ent a', 'end', 'end', 'rtw a'), 'a')).toMatchObject({ facing: 'west', isEntrenched: true });
   });
 
-  it('player 1 gets no income on turn 1, and player 2 does', () => {
-    expect(createSkirmish(1).supply).toEqual({ 1: 100, 2: 100 });
-    expect(orders(createSkirmish(1), 'end').supply).toEqual({ 1: 100, 2: 150 });
+  it('player 2 starts with more supply, and player 1 gets no income on turn 1', () => {
+    expect(createSkirmish(1).supply).toEqual({ 1: 100, 2: 150 });
+    expect(orders(createSkirmish(1), 'end').supply).toEqual({ 1: 100, 2: 200 });
   });
 
   it('there are always three supply nodes within 4 tiles of the center', () => {
