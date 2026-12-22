@@ -210,7 +210,7 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
       if (!cc) { error = "No Command Center found."; break; }
 
       const neighbors = [{x:cc.x,y:cc.y-1},{x:cc.x,y:cc.y+1},{x:cc.x-1,y:cc.y},{x:cc.x+1,y:cc.y},{x:cc.x-1,y:cc.y-1},{x:cc.x+1,y:cc.y-1},{x:cc.x-1,y:cc.y+1},{x:cc.x+1,y:cc.y+1}];
-      const emptyNeighbor = neighbors.find(n => n.x >= 0 && n.x < 20 && n.y >= 0 && n.y < 20 && !currentState.regiments.some(r => r.x === n.x && r.y === n.y) && currentState.map[n.y][n.x].terrain !== 'river' && currentState.map[n.y][n.x].terrain !== 'mountain');
+      const emptyNeighbor = neighbors.find(n => currentState.map[n.y]?.[n.x] && !currentState.regiments.some(r => r.x === n.x && r.y === n.y) && currentState.map[n.y][n.x].terrain !== 'river' && currentState.map[n.y][n.x].terrain !== 'mountain');
       if (!emptyNeighbor) { error = "No space around CC."; break; }
 
       const newId = `${currentState.currentPlayer}-${type}-${Date.now()}`;
@@ -423,6 +423,7 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
           ...currentState.animations,
           { id: Math.random().toString(36).substr(2, 9), timestamp: Date.now(), type: 'box_formation', fromX: unit.x, fromY: unit.y }
         ];
+        localAddBattlefieldLog(`[${unit.id}] ${unit.name} has ${unit.isBoxFormation ? 'disbanded' : 'formed'} Box Formation.`);
         localAddCliOutput(`[${unit.id}] toggled Box Formation.`);
         break;
       case 'pal':
@@ -432,6 +433,7 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
           ...currentState.animations,
           { id: Math.random().toString(36).substr(2, 9), timestamp: Date.now(), type: 'palisade', fromX: unit.x, fromY: unit.y }
         ];
+        localAddBattlefieldLog(`[${unit.id}] ${unit.name} has ${unit.isPalisaded ? 'removed' : 'erected'} palisades.`);
         localAddCliOutput(`[${unit.id}] toggled Palisades.`);
         break;
       default:

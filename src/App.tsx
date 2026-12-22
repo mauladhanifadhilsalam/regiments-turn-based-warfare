@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   Shield, 
@@ -23,7 +23,6 @@ import {
   Fence,
   ArrowUp,
   Crosshair,
-  Zap,
   Wind,
   Footprints,
   Compass,
@@ -31,7 +30,6 @@ import {
   Mountain,
   Home,
   Route,
-  Bomb,
   CircleDot,
   Terminal,
   Settings,
@@ -45,9 +43,10 @@ import { twMerge } from 'tailwind-merge';
 
 import { GoogleGenAI } from "@google/genai";
 import { Client } from "langsmith";
-import { Regiment, Tile, GameState, UnitType, Facing, GameAnimation, AiConfig } from './game/types';
-import { applyCommands, processEndTurn } from './game/commands';
-import { getInitialState, calculateDamage, getTerrainMpCost, isTargetInFiringLine, getZoCStatus, getTerrainDefenseBonus, UNIT_COSTS, createInitialRegiment, findPath } from './game/engine';
+import { Tile, GameState, UnitType, GameAnimation, AiConfig } from './game/types';
+import { applyCommands } from './game/commands';
+import { computeReach, costTo } from './game/reach';
+import { getInitialState, getTerrainMpCost, isTargetInFiringLine, getZoCStatus, getTerrainDefenseBonus, UNIT_COSTS } from './game/engine';
 
 // The 3D battlefield (three.js) is code-split so the 2D view stays light.
 const BattlefieldView = lazy(() => import('./three/BattlefieldView'));
@@ -447,22 +446,6 @@ export default function App() {
     }));
   };
 
-  const addCliOutput = (msg: string) => {
-    setGameState(prev => ({
-      ...prev,
-      cliHistory: [msg, ...prev.cliHistory].slice(0, 50)
-    }));
-  };
-
-  const addAnimation = (anim: Omit<GameAnimation, 'id' | 'timestamp'>) => {
-    const id = Math.random().toString(36).substr(2, 9);
-    const timestamp = Date.now();
-    setGameState(prev => ({
-      ...prev,
-      animations: [...prev.animations, { ...anim, id, timestamp }]
-    }));
-  };
-
   useEffect(() => {
     const interval = setInterval(() => {
       const now = Date.now();
@@ -482,26 +465,47 @@ export default function App() {
 
   const selectedUnit = gameState.regiments.find(r => r.id === gameState.selectedUnitId);
 
-  const handleTileClick = (x: number, y: number) => {
+  /** Runs commands on the battle and keeps animations that are still playing. */
+  const runCommands = (cmd: string) => {
+    const result = applyCommands(gameState, cmd);
+    setGameState(prev => ({ ...result.newState, animations: [...prev.animations, ...result.newState.animations] }));
+    if (result.exportRequested) exportLogs();
+    return result;
+  };
+
+  // Clicks and buttons use the same commands as the CLI and the AI generals, so
+  // everyone plays by the same rules. Refused orders are explained in the log.
+  const giveOrder = (cmd: string) => {
+    const { error } = runCommands(cmd);
+    if (error) addBattlefieldLog(error);
+  };
+
+  const executeCommand = (cmd: string) => {
+    setCommandError(runCommands(cmd).error);
+    setCommandInput('');
+  };
+
+  const reach = useMemo(
+    () => (selectedUnit ? computeReach(selectedUnit, gameState) : null),
+    [selectedUnit, gameState.regiments, gameState.map]
+  );
+
+  /** `marchFar` lets a click on any tile in reach march there, as in the 3D view. */
+  const handleTileClick = (x: number, y: number, marchFar = false) => {
     if (gameState.winner) return;
 
     const unitAtTile = gameState.regiments.find(r => r.x === x && r.y === y);
 
     if (selectedUnit && selectedUnit.owner === gameState.currentPlayer) {
+      const dist = Math.max(Math.abs(selectedUnit.x - x), Math.abs(selectedUnit.y - y));
+
       if (unitAtTile && unitAtTile.owner !== gameState.currentPlayer) {
-        const dist = Math.max(Math.abs(selectedUnit.x - x), Math.abs(selectedUnit.y - y));
-        const inFiringLine = isTargetInFiringLine(selectedUnit, x, y);
-        
         if (dist <= selectedUnit.range && !selectedUnit.hasAttacked && selectedUnit.mp >= 1) {
-          if (!inFiringLine) {
-            if (selectedUnit.isPalisaded) {
-              addBattlefieldLog("Palisaded cannons have a limited firing arc!");
-            } else {
-              addBattlefieldLog("Line Infantry can only shoot straight!");
-            }
+          if (!isTargetInFiringLine(selectedUnit, x, y)) {
+            addBattlefieldLog(selectedUnit.isPalisaded ? "Palisaded cannons have a limited firing arc!" : "Line Infantry can only shoot straight!");
             return;
           }
-          performAttack(selectedUnit, unitAtTile);
+          giveOrder(`eg ${selectedUnit.id} ${unitAtTile.id}`);
           return;
         }
       }
@@ -511,327 +515,18 @@ export default function App() {
           addBattlefieldLog("Line Infantry cannot move while in Box Formation!");
           return;
         }
-        const dist = Math.max(Math.abs(selectedUnit.x - x), Math.abs(selectedUnit.y - y));
-        const tile = gameState.map[y][x];
-        const cost = getTerrainMpCost(tile.terrain);
-        
-        if (dist === 1 && selectedUnit.mp >= cost) {
-          const zocStatus = getZoCStatus(x, y, selectedUnit, gameState.regiments);
-          if (!zocStatus.canPass) {
-            addBattlefieldLog("Infantry cannot bypass enemy line formation!");
-            return;
-          }
-          performMove(selectedUnit, x, y, cost);
+        if (dist === 1 && !getZoCStatus(x, y, selectedUnit, gameState.regiments).canPass) {
+          addBattlefieldLog("Infantry cannot bypass enemy line formation!");
+          return;
+        }
+        if ((dist === 1 || marchFar) && reach && costTo(reach, x, y) !== null) {
+          giveOrder(`mv ${selectedUnit.id} ${x}:${y}`);
           return;
         }
       }
     }
 
-    if (unitAtTile) {
-      setGameState(prev => ({ ...prev, selectedUnitId: unitAtTile.id }));
-    } else {
-      setGameState(prev => ({ ...prev, selectedUnitId: null }));
-    }
-  };
-
-  // In 3D, clicking a distant reachable tile marches there via the engine's `mv`
-  // command (same pathfinding and MP rules the CLI and AI generals use).
-  const handleTileClick3D = (x: number, y: number) => {
-    if (!gameState.winner && selectedUnit && selectedUnit.owner === gameState.currentPlayer) {
-      const occupied = gameState.regiments.some(r => r.x === x && r.y === y);
-      const dist = Math.max(Math.abs(selectedUnit.x - x), Math.abs(selectedUnit.y - y));
-      if (!occupied && dist > 1 && !selectedUnit.isBoxFormation && !selectedUnit.isPalisaded) {
-        const route = findPath({ x: selectedUnit.x, y: selectedUnit.y }, { x, y }, selectedUnit, gameState.regiments, gameState.map);
-        if (route && route.cost <= selectedUnit.mp) {
-          executeCommand(`mv ${selectedUnit.id} ${x}:${y}`);
-          return;
-        }
-      }
-    }
-    handleTileClick(x, y);
-  };
-
-  const performMove = (unit: Regiment, x: number, y: number, cost: number) => {
-    if (unit.isPalisaded) {
-      addBattlefieldLog(`[${unit.id}] ${unit.name} cannot move while palisaded!`);
-      return;
-    }
-    let newFacing = unit.facing;
-    if (x > unit.x) newFacing = 'east';
-    else if (x < unit.x) newFacing = 'west';
-    else if (y > unit.y) newFacing = 'south';
-    else if (y < unit.y) newFacing = 'north';
-
-    const zocStatus = getZoCStatus(x, y, unit, gameState.regiments);
-    let damageTaken = 0;
-    if (zocStatus.takesDamage) {
-      damageTaken = Math.floor(unit.men * 0.15);
-      addBattlefieldLog(`[${unit.id}] ${unit.name} took fire while bypassing enemy line! (-${damageTaken} men)`);
-      if (damageTaken >= unit.men) {
-        addBattlefieldLog(`[${unit.id}] ${unit.name} has been routed!`);
-      }
-    }
-
-    setGameState(prev => {
-      const newRegiments = prev.regiments.map(r => 
-        r.id === unit.id ? { ...r, x, y, men: Math.max(0, r.men - damageTaken), mp: r.mp - cost, isEntrenched: false, facing: newFacing } : r
-      ).filter(r => r.men > 0);
-
-      const isUnitAlive = newRegiments.some(r => r.id === unit.id);
-      const targetTile = prev.map[y][x];
-      let winner = prev.winner;
-      let newMap = prev.map;
-      let capturePointOwner = prev.capturePointOwner;
-      let capturePointTurns = prev.capturePointTurns;
-
-      if (isUnitAlive && targetTile.terrain === 'command_center' && targetTile.owner !== unit.owner) {
-        winner = unit.owner;
-      }
-
-      if (isUnitAlive && targetTile.terrain === 'supply_node' && targetTile.owner !== unit.owner) {
-        newMap = prev.map.map((row, ty) => row.map((tile, tx) => {
-          if (tx === x && ty === y) return { ...tile, owner: unit.owner };
-          return tile;
-        }));
-      }
-
-      if (isUnitAlive && targetTile.terrain === 'capture_point' && targetTile.owner !== unit.owner) {
-        newMap = prev.map.map((row, ty) => row.map((tile, tx) => {
-          if (tx === x && ty === y) return { ...tile, owner: unit.owner };
-          return tile;
-        }));
-        capturePointOwner = unit.owner;
-        capturePointTurns = 0; // Reset progress on capture
-      }
-
-      return {
-        ...prev,
-        map: newMap,
-        regiments: newRegiments,
-        winner,
-        capturePointOwner,
-        capturePointTurns
-      };
-    });
-    addAnimation({ type: 'move', fromX: unit.x, fromY: unit.y, toX: x, toY: y, unitType: unit.type });
-    addBattlefieldLog(`[${unit.id}] ${unit.name} moved to (${x}, ${y}).`);
-    
-    const targetTile = gameState.map[y][x];
-    if (targetTile.terrain === 'command_center' && targetTile.owner !== unit.owner) {
-      addBattlefieldLog(`[${unit.id}] ${unit.name} has captured the enemy Command Center!`);
-    } else if (targetTile.terrain === 'supply_node' && targetTile.owner !== unit.owner) {
-      addBattlefieldLog(`[${unit.id}] ${unit.name} has captured a Supply Node!`);
-    } else if (targetTile.terrain === 'capture_point' && targetTile.owner !== unit.owner) {
-      addBattlefieldLog(`[${unit.id}] ${unit.name} has captured the central Capture Point!`);
-    }
-  };
-
-  const handleRotate = (direction: 'cw' | 'ccw' = 'cw') => {
-    if (!selectedUnit || selectedUnit.owner !== gameState.currentPlayer || selectedUnit.mp < 1) return;
-    if (selectedUnit.isPalisaded) {
-      addBattlefieldLog(`[${selectedUnit.id}] ${selectedUnit.name} cannot rotate while palisaded!`);
-      return;
-    }
-    
-    const facings: Facing[] = ['north', 'east', 'south', 'west'];
-    const currentIndex = facings.indexOf(selectedUnit.facing);
-    const nextIndex = direction === 'cw' ? (currentIndex + 1) % 4 : (currentIndex + 3) % 4;
-    const nextFacing = facings[nextIndex];
-
-    setGameState(prev => ({
-      ...prev,
-      regiments: prev.regiments.map(r => 
-        r.id === selectedUnit.id ? { ...r, facing: nextFacing, mp: r.mp - 1 } : r
-      )
-    }));
-    addBattlefieldLog(`[${selectedUnit.id}] ${selectedUnit.name} rotated ${direction === 'cw' ? 'clockwise' : 'counter-clockwise'} to face ${nextFacing}.`);
-  };
-
-  const performAttack = (attacker: Regiment, defender: Regiment) => {
-    const defenderTile = gameState.map[defender.y][defender.x];
-    const attackerTile = gameState.map[attacker.y][attacker.x];
-    
-    const damage = calculateDamage(attacker, defender, defenderTile.terrain);
-    const dist = Math.max(Math.abs(attacker.x - defender.x), Math.abs(attacker.y - defender.y));
-    let counterDamage = (defender.range >= dist && isTargetInFiringLine(defender, attacker.x, attacker.y))
-      ? calculateDamage(defender, attacker, attackerTile.terrain) 
-      : 0;
-
-    // Skirmishers (Light Infantry/Chasseurs) harass Line Infantry without taking return fire
-    if ((attacker.type === 'light_infantry' || attacker.type === 'chasseurs') && defender.type === 'line_infantry') {
-      counterDamage = 0;
-    }
-
-    // Hussars are fast and hard to hit during a charge
-    if (attacker.type === 'hussars') {
-      counterDamage = Math.floor(counterDamage * 0.4); // Take 60% less return fire when attacking
-    }
-
-    const actualDamage = Math.floor(Math.min(defender.men, damage));
-    const actualCounterDamage = Math.floor(Math.min(attacker.men, counterDamage));
-
-    setGameState(prev => {
-      let newRegiments = prev.regiments.map(r => {
-        if (r.id === defender.id) {
-          return { ...r, men: Math.max(0, r.men - actualDamage) };
-        }
-        if (r.id === attacker.id) {
-          return { ...r, men: Math.max(0, r.men - actualCounterDamage), hasAttacked: true, mp: Math.max(0, r.mp - 1) };
-        }
-        return r;
-      });
-
-      newRegiments = newRegiments.filter(r => r.men > 0);
-
-      const p1Units = newRegiments.filter(r => r.owner === 1);
-      const p2Units = newRegiments.filter(r => r.owner === 2);
-      let winner = null;
-      if (p1Units.length === 0) winner = 2;
-      else if (p2Units.length === 0) winner = 1;
-
-      return { ...prev, regiments: newRegiments, winner };
-    });
-
-    addAnimation({ type: 'attack', fromX: attacker.x, fromY: attacker.y, toX: defender.x, toY: defender.y, unitType: attacker.type });
-    addAnimation({ type: 'damage', fromX: defender.x, fromY: defender.y, damage: actualDamage });
-    if (actualCounterDamage > 0) {
-      addAnimation({ type: 'damage', fromX: attacker.x, fromY: attacker.y, damage: actualCounterDamage });
-    }
-    
-    addBattlefieldLog(`[${attacker.id}] ${attacker.name} engaged [${defender.id}] ${defender.name}.`);
-    addBattlefieldLog(`Casualties - Enemy: ${actualDamage}, Own: ${actualCounterDamage}`);
-    
-    if (defender.men <= damage) {
-      addBattlefieldLog(`[${defender.id}] ${defender.name} has been routed!`);
-    }
-    if (attacker.men <= counterDamage) {
-      addBattlefieldLog(`[${attacker.id}] ${attacker.name} has been routed!`);
-    }
-  };
-
-  const handleEntrench = () => {
-    if (!selectedUnit || selectedUnit.owner !== gameState.currentPlayer || selectedUnit.mp < 1 || selectedUnit.isEntrenched) return;
-
-    setGameState(prev => ({
-      ...prev,
-      regiments: prev.regiments.map(r => 
-        r.id === selectedUnit.id ? { ...r, isEntrenched: true, mp: 0 } : r
-      )
-    }));
-    addAnimation({ type: 'entrench', fromX: selectedUnit.x, fromY: selectedUnit.y });
-    addBattlefieldLog(`[${selectedUnit.id}] ${selectedUnit.name} has entrenched.`);
-  };
-
-  const handleToggleBox = () => {
-    if (!selectedUnit || selectedUnit.owner !== gameState.currentPlayer || selectedUnit.mp < 1 || selectedUnit.type !== 'line_infantry') return;
-
-    setGameState(prev => ({
-      ...prev,
-      regiments: prev.regiments.map(r => 
-        r.id === selectedUnit.id ? { ...r, isBoxFormation: !r.isBoxFormation, mp: r.mp - 1 } : r
-      )
-    }));
-    addAnimation({ type: 'box_formation', fromX: selectedUnit.x, fromY: selectedUnit.y });
-    addBattlefieldLog(`[${selectedUnit.id}] ${selectedUnit.name} has ${selectedUnit.isBoxFormation ? 'disbanded' : 'formed'} Box Formation.`);
-  };
-
-  const handleTogglePalisade = () => {
-    if (!selectedUnit || selectedUnit.owner !== gameState.currentPlayer || selectedUnit.mp < 1 || selectedUnit.type !== 'cannon') return;
-
-    setGameState(prev => ({
-      ...prev,
-      regiments: prev.regiments.map(r => 
-        r.id === selectedUnit.id ? { ...r, isPalisaded: !r.isPalisaded, mp: 0 } : r
-      )
-    }));
-    addAnimation({ type: 'palisade', fromX: selectedUnit.x, fromY: selectedUnit.y, unitType: 'cannon' });
-    addBattlefieldLog(`[${selectedUnit.id}] ${selectedUnit.name} has ${selectedUnit.isPalisaded ? 'removed' : 'erected'} palisades.`);
-  };
-
-  const handleReinforce = (type: UnitType) => {
-    const cost = UNIT_COSTS[type];
-    if (gameState.supply[gameState.currentPlayer] < cost) {
-      addBattlefieldLog(`Insufficient supply for ${type}. Need ${cost}.`);
-      return;
-    }
-
-    // Find Command Center
-    let cc: Tile | null = null;
-    for (const row of gameState.map) {
-      for (const tile of row) {
-        if (tile.terrain === 'command_center' && tile.owner === gameState.currentPlayer) {
-          cc = tile;
-          break;
-        }
-      }
-      if (cc) break;
-    }
-
-    if (!cc) return;
-
-    // Find empty adjacent tile
-    const neighbors = [
-      { x: cc.x, y: cc.y - 1 },
-      { x: cc.x, y: cc.y + 1 },
-      { x: cc.x - 1, y: cc.y },
-      { x: cc.x + 1, y: cc.y },
-      { x: cc.x - 1, y: cc.y - 1 },
-      { x: cc.x + 1, y: cc.y - 1 },
-      { x: cc.x - 1, y: cc.y + 1 },
-      { x: cc.x + 1, y: cc.y + 1 },
-    ];
-
-    const emptyNeighbor = neighbors.find(n => 
-      n.x >= 0 && n.x < 20 && n.y >= 0 && n.y < 20 &&
-      !gameState.regiments.some(r => r.x === n.x && r.y === n.y) &&
-      gameState.map[n.y][n.x].terrain !== 'river' &&
-      gameState.map[n.y][n.x].terrain !== 'mountain'
-    );
-
-    if (!emptyNeighbor) {
-      addBattlefieldLog("No space around Command Center for reinforcements!");
-      return;
-    }
-
-    const newId = `${gameState.currentPlayer}-${type}-${Date.now()}`;
-    const index = gameState.regiments.filter(r => r.owner === gameState.currentPlayer && r.type === type).length;
-    const newUnit = createInitialRegiment(newId, type, gameState.currentPlayer, emptyNeighbor.x, emptyNeighbor.y, index);
-    
-    // Reinforcements cannot move or attack on the turn they arrive
-    newUnit.mp = 0;
-    newUnit.hasAttacked = true;
-
-    setGameState(prev => ({
-      ...prev,
-      supply: {
-        ...prev.supply,
-        [prev.currentPlayer]: prev.supply[prev.currentPlayer] - cost
-      },
-      regiments: [...prev.regiments, newUnit]
-    }));
-
-    addBattlefieldLog(`Reinforcements arrived: ${newUnit.name} at (${emptyNeighbor.x}, ${emptyNeighbor.y}).`);
-  };
-
-  const endTurn = () => {
-    setGameState(prev => {
-      const nextState = processEndTurn(prev);
-      return {
-        ...nextState,
-        battlefieldLogs: [`Turn ${nextState.turn}: Player ${nextState.currentPlayer}'s turn.`, ...nextState.battlefieldLogs].slice(0, 20)
-      };
-    });
-  };
-
-  const executeCommand = (cmd: string) => {
-    setCommandError(null);
-    setGameState(prev => {
-      const { newState, error, exportRequested } = applyCommands(prev, cmd);
-      if (exportRequested) exportLogs();
-      if (error) setCommandError(error);
-      return newState;
-    });
-    setCommandInput('');
+    setGameState(prev => ({ ...prev, selectedUnitId: unitAtTile ? unitAtTile.id : null }));
   };
 
   const runAiTurn = useCallback(async () => {
@@ -1079,7 +774,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
     } finally {
       setIsAiThinking(false);
     }
-  }, [aiInstructions, getGameStateString, gameState, executeCommand]);
+  }, [aiInstructions, getGameStateString, gameState]);
 
   useEffect(() => {
     if (gameState.gameMode === 'ai' && !gameState.winner && !isAiThinking) {
@@ -1399,7 +1094,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                           <div className="grid grid-cols-2 gap-2">
                             <div className="grid grid-cols-2 gap-1">
                               <button 
-                                onClick={() => handleRotate('ccw')}
+                                onClick={() => giveOrder(`rtl ${selectedUnit.id}`)}
                                 disabled={selectedUnit.mp < 1 || selectedUnit.owner !== gameState.currentPlayer}
                                 className="py-3 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] disabled:opacity-30 transition-all flex items-center justify-center"
                                 title="Rotate CCW (1 MP)"
@@ -1407,7 +1102,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                                 <RotateCcw size={14} />
                               </button>
                               <button 
-                                onClick={() => handleRotate('cw')}
+                                onClick={() => giveOrder(`rtr ${selectedUnit.id}`)}
                                 disabled={selectedUnit.mp < 1 || selectedUnit.owner !== gameState.currentPlayer}
                                 className="py-3 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] disabled:opacity-30 transition-all flex items-center justify-center"
                                 title="Rotate CW (1 MP)"
@@ -1416,7 +1111,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                               </button>
                             </div>
                             <button 
-                              onClick={handleEntrench}
+                              onClick={() => giveOrder(`ent ${selectedUnit.id}`)}
                               disabled={selectedUnit.mp < 1 || selectedUnit.isEntrenched || selectedUnit.owner !== gameState.currentPlayer}
                               className="py-3 border border-[#141414] uppercase text-[10px] font-bold tracking-widest hover:bg-[#141414] hover:text-[#E4E3E0] disabled:opacity-30 transition-all flex items-center justify-center gap-2"
                             >
@@ -1426,7 +1121,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
 
                           {selectedUnit.type === 'line_infantry' && (
                             <button 
-                              onClick={handleToggleBox}
+                              onClick={() => giveOrder(`box ${selectedUnit.id}`)}
                               disabled={selectedUnit.mp < 1 || selectedUnit.owner !== gameState.currentPlayer}
                               className={cn(
                                 "w-full py-3 border border-[#141414] uppercase text-[10px] font-bold tracking-widest transition-all flex items-center justify-center gap-2",
@@ -1439,7 +1134,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
 
                           {selectedUnit.type === 'cannon' && (
                             <button 
-                              onClick={handleTogglePalisade}
+                              onClick={() => giveOrder(`pal ${selectedUnit.id}`)}
                               disabled={selectedUnit.mp < 1 || selectedUnit.owner !== gameState.currentPlayer}
                               className={cn(
                                 "w-full py-3 border border-[#141414] uppercase text-[10px] font-bold tracking-widest transition-all flex items-center justify-center gap-2",
@@ -1465,7 +1160,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                     {(Object.keys(UNIT_COSTS) as UnitType[]).map(type => (
                       <button
                         key={type}
-                        onClick={() => handleReinforce(type)}
+                        onClick={() => giveOrder(`spawn ${type}`)}
                         disabled={gameState.supply[gameState.currentPlayer] < UNIT_COSTS[type]}
                         className="p-2 border border-[#141414] text-[10px] uppercase font-bold flex justify-between items-center hover:bg-[#141414] hover:text-[#E4E3E0] disabled:opacity-30 transition-all"
                       >
@@ -1517,7 +1212,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                 gameState={gameState}
                 mapRotation={mapRotation}
                 aiMode={gameState.gameMode === 'ai'}
-                onTileClick={handleTileClick3D}
+                onTileClick={(x, y) => handleTileClick(x, y, true)}
                 onTileHover={setHoveredTile}
               />
             </Suspense>
@@ -1542,8 +1237,8 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                 const dy = selectedUnit ? Math.abs(selectedUnit.y - y) : 0;
                 const dist = Math.max(dx, dy);
                 
-                const canMoveTo = selectedUnit && selectedUnit.owner === gameState.currentPlayer && !unit && (dist === 1) && selectedUnit.mp >= getTerrainMpCost(tile.terrain) && zocStatus.canPass;
-                const canAttack = selectedUnit && selectedUnit.owner === gameState.currentPlayer && unit && unit.owner !== gameState.currentPlayer && dist <= selectedUnit.range && !selectedUnit.hasAttacked && isTargetInFiringLine(selectedUnit, x, y);
+                const canMoveTo = selectedUnit && selectedUnit.owner === gameState.currentPlayer && !unit && dist === 1 && !selectedUnit.isBoxFormation && !selectedUnit.isPalisaded && reach !== null && costTo(reach, x, y) !== null;
+                const canAttack = selectedUnit && selectedUnit.owner === gameState.currentPlayer && unit && unit.owner !== gameState.currentPlayer && dist <= selectedUnit.range && !selectedUnit.hasAttacked && selectedUnit.mp >= 1 && isTargetInFiringLine(selectedUnit, x, y);
 
                 const isDangerous = zocStatus.takesDamage;
 
@@ -1850,7 +1545,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                   </div>
                   <button 
                     onClick={() => {
-                      endTurn();
+                      giveOrder('end');
                       setCommandInput('');
                       setCommandError(null);
                     }}

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
+import { Reach } from '../../game/reach';
 import { GameState } from '../../game/types';
 import { MAP_N, TILE, inMap, tileCenter } from '../core/constants';
 import { flagUniforms } from '../models/flags';
@@ -12,7 +13,7 @@ import { buildTerrainMesh, buildWater, createOverlay } from '../world/terrainMes
 import { BattleAudio } from './audio';
 import { CameraRig } from './CameraRig';
 import { Effects } from './effects';
-import { HoverInfo, Reach, paintOverlay } from './highlights';
+import { HoverInfo, paintOverlay } from './highlights';
 
 export interface BattlefieldOptions {
   labels: boolean;

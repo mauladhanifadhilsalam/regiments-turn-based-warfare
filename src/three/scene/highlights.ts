@@ -1,60 +1,10 @@
 import * as THREE from 'three';
 import { GameState, Regiment } from '../../game/types';
-import { getTerrainMpCost, getZoCStatus, isTargetInFiringLine } from '../../game/engine';
+import { getZoCStatus, isTargetInFiringLine } from '../../game/engine';
+import { Reach, computeReach, pathTo } from '../../game/reach';
 import { MAP_N } from '../core/constants';
 
-export interface Reach {
-  cost: Map<number, number>;
-  prev: Map<number, number>;
-}
-
 const key = (x: number, y: number) => y * MAP_N + x;
-
-/**
- * Tiles a unit can reach this turn with `mv`, using the same rules as the
- * engine's findPath: 4-way steps, terrain MP costs, occupied tiles blocked,
- * and infantry unable to slip through gaps in an enemy line (ZoC).
- */
-export const computeReach = (unit: Regiment, state: GameState): Reach => {
-  const cost = new Map<number, number>();
-  const prev = new Map<number, number>();
-  const occupied = new Set(state.regiments.filter(r => r.id !== unit.id).map(r => key(r.x, r.y)));
-  const start = key(unit.x, unit.y);
-  cost.set(start, 0);
-  const open: number[] = [start];
-  while (open.length) {
-    open.sort((a, b) => cost.get(a)! - cost.get(b)!);
-    const cur = open.shift()!;
-    const cx = cur % MAP_N, cy = Math.floor(cur / MAP_N);
-    const c0 = cost.get(cur)!;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const nx = cx + dx, ny = cy + dy;
-      if (nx < 0 || ny < 0 || nx >= MAP_N || ny >= MAP_N) continue;
-      const k = key(nx, ny);
-      if (occupied.has(k)) continue;
-      if (!getZoCStatus(nx, ny, unit, state.regiments).canPass) continue;
-      const nc = c0 + getTerrainMpCost(state.map[ny][nx].terrain);
-      if (nc > unit.mp) continue;
-      if (!cost.has(k) || cost.get(k)! > nc) {
-        cost.set(k, nc);
-        prev.set(k, cur);
-        open.push(k);
-      }
-    }
-  }
-  return { cost, prev };
-};
-
-export const pathTo = (reach: Reach, x: number, y: number) => {
-  const out: { x: number; y: number }[] = [];
-  let k: number | undefined = key(x, y);
-  if (!reach.cost.has(k)) return null;
-  while (k !== undefined && reach.prev.has(k)) {
-    out.unshift({ x: k % MAP_N, y: Math.floor(k / MAP_N) });
-    k = reach.prev.get(k);
-  }
-  return out;
-};
 
 const COLORS = {
   move: new THREE.Color('#4f8ff7'),
@@ -109,7 +59,7 @@ export const paintOverlay = (
       if (x === sel.x && y === sel.y) continue;
       if (!isTargetInFiringLine(sel, x, y)) continue;
       const u = occupiedBy.get(key(x, y));
-      if (u && u.owner !== sel.owner && mine && !sel.hasAttacked) set(x, y, COLORS.attack, 0.78);
+      if (u && u.owner !== sel.owner && mine && !sel.hasAttacked && sel.mp >= 1) set(x, y, COLORS.attack, 0.78);
       else set(x, y, COLORS.range, mine ? 0.16 : 0.12);
     }
   }
@@ -129,17 +79,12 @@ export const paintOverlay = (
       const danger = getZoCStatus(x, y, sel, state.regiments).takesDamage;
       set(x, y, danger ? COLORS.danger : COLORS.reach, danger ? 0.5 : 0.3);
     }
-    // Adjacent steps (incl. diagonals) that a direct click allows.
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        const x = sel.x + dx, y = sel.y + dy;
-        if ((dx === 0 && dy === 0) || x < 0 || y < 0 || x >= MAP_N || y >= MAP_N) continue;
-        if (occupiedBy.has(key(x, y))) continue;
-        if (sel.mp < getTerrainMpCost(state.map[y][x].terrain)) continue;
-        const z = getZoCStatus(x, y, sel, state.regiments);
-        if (!z.canPass) continue;
-        set(x, y, z.takesDamage ? COLORS.danger : COLORS.move, z.takesDamage ? 0.6 : 0.46);
-      }
+    // The next step in each direction stands out a little.
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const x = sel.x + dx, y = sel.y + dy;
+      if (x < 0 || y < 0 || x >= MAP_N || y >= MAP_N || !reach.cost.has(key(x, y))) continue;
+      const danger = getZoCStatus(x, y, sel, state.regiments).takesDamage;
+      set(x, y, danger ? COLORS.danger : COLORS.move, danger ? 0.6 : 0.46);
     }
   }
 
