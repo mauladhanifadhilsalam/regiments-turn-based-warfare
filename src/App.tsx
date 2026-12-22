@@ -47,6 +47,7 @@ import { defaultMatch, MatchSettings, viewRotation, withControllers } from './ga
 import { MatchSettingsDialog } from './ui/MatchSettingsDialog';
 import { applyCommands } from './game/commands';
 import { computeReach, costTo } from './game/reach';
+import { buildPrompt, MAX_ITERATIONS } from './ai/prompt';
 import { createSkirmish } from './game/battle';
 import { getTerrainMpCost, isTargetInFiringLine, getZoCStatus, getTerrainDefenseFor, ENTRENCH_DEFENSE, PALISADE_DEFENSE, UNIT_COSTS } from './game/engine';
 
@@ -258,26 +259,6 @@ export default function App() {
     if (inBattle) setMapRotation(rotationForMatch);
   }, [inBattle, rotationForMatch]);
 
-  const getGameStateString = useCallback((state: GameState = gameState) => {
-    let stateStr = `--- BATTLEFIELD STATUS (Turn ${state.turn}) ---\n`;
-    stateStr += `Current Player: Player ${state.currentPlayer}\n`;
-    stateStr += `Supply: P1: ${state.supply[1]}, P2: ${state.supply[2]}\n`;
-    stateStr += `Capture Point (10:10): ${state.capturePointOwner ? `Owned by P${state.capturePointOwner} (${state.capturePointTurns}/5 turns)` : 'Uncaptured'}\n\n`;
-    
-    stateStr += `--- REGIMENTS ---\n`;
-    state.regiments.forEach(r => {
-      stateStr += `ID: ${r.id} | Name: ${r.name} | Owner: P${r.owner} | Type: ${r.type} | Pos: ${r.x}:${r.y} | Facing: ${r.facing} | Men: ${r.men}/${r.maxMen} | MP: ${r.mp}/${r.maxMp} | Range: ${r.range} | Entrenched: ${r.isEntrenched} | Box: ${r.isBoxFormation} | Palisaded: ${r.isPalisaded} | Attacked: ${r.hasAttacked}\n`;
-    });
-
-    stateStr += `\n--- RECENT BATTLEFIELD LOGS ---\n`;
-    stateStr += state.battlefieldLogs.slice(0, 10).join('\n');
-
-    stateStr += `\n\n--- RECENT COMMAND HISTORY ---\n`;
-    stateStr += state.cliHistory.slice(0, 10).join('\n');
-    
-    return stateStr;
-  }, [gameState]);
-
   const addBattlefieldLog = (msg: string) => {
     setGameState(prev => ({
       ...prev,
@@ -450,24 +431,8 @@ export default function App() {
         });
       }
 
-      while (!turnEnded && iteration < 5) {
-        const lastMonologues = currentGameState.monologueHistory.slice(-2);
-        const monologueContext = lastMonologues.length > 0 
-          ? `\nPREVIOUS STRATEGIC CONTEXT:\n${lastMonologues.map(m => `Turn ${m.turn} (P${m.player}): ${m.text}`).join('\n')}\n`
-          : '';
-
-        const prompt = `
-${monologueContext}
-
-${turnOutput ? `\nRESULTS OF YOUR PREVIOUS ACTIONS THIS TURN:\n${turnOutput}\n` : ''}
-
-CURRENT GAME STATE:
-${getGameStateString(currentGameState)}
-
-You are Player ${currentGameState.currentPlayer}. This is iteration ${iteration + 1} of 5 for your turn.
-Analyze the situation and provide your commands.
-IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you have no more actions to take. If this is your 5th iteration, you MUST issue 'end'.
-`;
+      while (!turnEnded && iteration < MAX_ITERATIONS) {
+        const prompt = buildPrompt(currentGameState, iteration, turnOutput);
 
         let response;
         
@@ -529,7 +494,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
           // Fallback: try to find lines that look like commands in the whole text
           // This handles cases where the AI forgets triple backticks
           const lines = responseText.split('\n');
-          const commandKeywords = ['mv', 'eg', 'ent', 'rtr', 'rtl', 'rlt', 'rtn', 'rte', 'rts', 'rtw', 'box', 'pal', 'sel', 'spawn', 'end', 'ls', 'whoami', 'status', 'help', 'clear'];
+          const commandKeywords = ['mv', 'eg', 'ent', 'rtr', 'rtl', 'rlt', 'rtn', 'rte', 'rts', 'rtw', 'box', 'pal', 'sel', 'spawn', 'withdraw', 'end', 'ls', 'whoami', 'status', 'help', 'clear'];
           commands = lines.filter(line => {
             const trimmed = line.trim();
             if (!trimmed || trimmed.startsWith('#')) return false;
@@ -584,7 +549,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
         }
 
         iteration++;
-        if (!turnEnded && iteration < 5) {
+        if (!turnEnded && iteration < MAX_ITERATIONS) {
           addBattlefieldLog(`AI Player ${currentGameState.currentPlayer} is analyzing results...`);
           // Increased delay to stay under RPM limits
           await new Promise(resolve => setTimeout(resolve, 3500));
@@ -631,7 +596,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
     } finally {
       if (run === aiRunRef.current) setIsAiThinking(false);
     }
-  }, [aiInstructions, getGameStateString, gameState, match, mover]);
+  }, [aiInstructions, gameState, match, mover]);
 
   useEffect(() => {
     if (inBattle && aiToMove && !gameState.winner && !isAiThinking) {

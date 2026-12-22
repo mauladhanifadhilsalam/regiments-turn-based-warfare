@@ -60,6 +60,10 @@ describe('withdrawing', () => {
     expect(s.battlefieldLogs[0]).toBe('Player 1 withdrew from the field.');
   });
 
+  it('is refused when it names a unit, which would mean something else', () => {
+    expect(errorOf(scenarioField([a(), b()]), 'withdraw a')).toMatch(/whole battle/);
+  });
+
   it('is also possible in a skirmish', () => {
     expect(run(createSkirmish(1), 'end', 'withdraw')).toMatchObject({ winner: 1, ending: 'withdrew' });
   });

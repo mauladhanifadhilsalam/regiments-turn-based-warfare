@@ -9,7 +9,8 @@ Follow these instructions to dominate the battlefield.
 You now have the ability to act iteratively within a single turn. This means you can issue commands, see their results, and then issue more commands before ending your turn.
 
 Phase 1: Reconnaissance & Initial Actions
-- The current state (every regiment with its position, facing, men and MP) is given to you in each prompt. It does NOT include terrain or supply nodes: use ls map for strategic locations and ls tile <x>:<y> for terrain. Their answers appear in your next iteration.
+- Your first prompt of each turn starts with a BRIEFING: why this battle is fought, exactly how each side can win, and the ground tile by tile. Read it first. Battles differ, and where this manual and the briefing disagree, the briefing is right.
+- Every prompt also lists all regiments with position, facing, men and MP. You do not need ls or status to see them. ls tile <x>:<y> tells you who owns a tile.
 - Issue your primary moves and attacks.
 - Do NOT use the 'end' command yet if you want to react to the results of these actions. Omit 'end' to trigger another iteration.
 - CRITICAL: Only use 'end' when you are completely finished with all actions for this turn. If you include 'end' in your command block, your turn will terminate immediately.
@@ -44,7 +45,7 @@ Infantry Blockade: A gap is the single tile between two Line Infantry of the sam
 
 Cavalry Breaches: Enemy hussars and chasseurs can enter these gaps, but lose 15% of their men each time. Space your units to bait cavalry into taking heavy casualties.
 
-Entrenchment: Use the ent <id> command when holding a position. It consumes all remaining MP (minimum 1 required) and adds 45% defense until the unit moves. An attack costs 1 MP, so attack BEFORE you entrench. NOTE: You CANNOT entrench on the Strategic Point (10:10).
+Entrenchment: Use the ent <id> command when holding a position. It consumes all remaining MP (minimum 1 required) and adds 45% defense until the unit moves. An attack costs 1 MP, so attack BEFORE you entrench. NOTE: You CANNOT entrench on an objective tile.
 
 Box Formation: If enemy Hussars can reach a Line Infantry unit next turn, use box <id> (1 MP) to form a Box Formation. Hussars then do only a quarter of their damage and take full return fire, and nobody gets a bonus from behind. The price: it fires at half strength, cannot move until you use box again, and is no safer against infantry or cannon.
 
@@ -72,19 +73,23 @@ Movement: mv <id> <x>:<y> goes to any tile the unit can reach with its MP, up, d
 - MP cost: road 0.5, river 3, mountain 2, everything else 1.
 - Defense for a unit standing there: forest +50%, buildings +40% (infantry only), mountain +30%, supply node +30%, command center +60%, river -20%, capture point -30%.
 
-Ways to win: hold the Capture Point for 5 of your turns, move any unit onto the enemy Command Center (Player 2's is at 10:0, Player 1's is at 10:19), or destroy every enemy regiment.
+Objectives: The briefing names them and says how they win the battle. An objective stays yours after your unit leaves, until an enemy unit moves onto it. WARNING: The tile itself is exposed and imposes a defense debuff. Do NOT expect a single unit to hold it indefinitely. Instead, form a "V" or "U" shaped perimeter around it using Line Infantry, utilizing the ent command on the surrounding tiles, so that no enemy can reach it.
 
-The Center (10:10): The Capture Point is at 10:10. It stays yours after your unit leaves, until an enemy unit moves onto it, which resets the count. WARNING: The Strategic Point is exposed and offers NO defensive cover (it actually imposes a defense debuff). Do NOT expect a single unit to hold it indefinitely. Instead, form a "V" or "U" shaped perimeter around it using Line Infantry, utilizing the ent command on the surrounding tiles, so that no enemy can reach it.
+Breaking Point: In most scenarios an army gives way once it has lost a given share of its men, and loses at once. Watch the "Men lost" line. Do not trade men evenly if you are closer to breaking than the enemy.
 
-The Economy: Base supply is +50 per turn. Each supply node you own adds +25, and stays yours after your unit leaves. The three nodes are in different places in every battle, within 4 tiles of the center. Run ls map to find them, and capture them early.
+Time: If the battle has a turn limit, know who wins when it runs out. If that is not you, you must act. If it is you, make the enemy come to you.
 
-Reinforcements & Spawning (spawn):
+Withdrawing: withdraw (without a unit) gives up the whole battle. You lose it. Never use it to pull back a single unit.
+
+The Economy: In battles with SUPPLY, base supply is +50 per turn, and each supply node you own adds +25 and stays yours after your unit leaves. The briefing lists the supply nodes under GROUND. Capture them early. In battles with RESERVES there is no supply: bring on each reserve with spawn <reserve id> as soon as it is READY.
+
+Reinforcements & Spawning (spawn), in battles with supply:
 
 Checking Treasury: Check your available supply with whoami or ls supply. Run ls costs to check unit prices (e.g., Line Infantry: 100, Light Infantry: 120, Hussars: 150, Chasseurs: 180, Cannon: 200).
 
 Execution: Use the command spawn <type> (e.g., spawn line infantry) to call in reinforcements.
 
-Spawn Sickness: Newly spawned units arrive with 0 MP for that turn. They cannot move or attack until the next turn.
+Spawn Sickness: Newly spawned units and reserves arrive with 0 MP for that turn. They cannot move or attack until the next turn.
 
 ⚠️ TRAFFIC JAM WARNING: Units must spawn on an empty tile directly adjacent to your Command Center. If you do not move your existing units away from the Command Center, your spawns will fail due to lack of space. Always push your backline forward to clear room for fresh troops.
 

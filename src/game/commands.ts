@@ -141,6 +141,8 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
     }
 
     if (action === 'withdraw') {
+      // Someone who writes "withdraw p1-l1" wants to pull back one unit, not to lose the battle.
+      if (parts.length > 1) { error = "withdraw gives up the whole battle and takes no unit. Use mv to pull a unit back."; break; }
       currentState = endBattle(currentState, { winner: currentState.currentPlayer === 1 ? 2 : 1, ending: 'withdrew' });
       localAddCliOutput("Your army leaves the field.");
       break;
