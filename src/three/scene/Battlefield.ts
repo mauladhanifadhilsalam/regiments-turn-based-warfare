@@ -10,6 +10,7 @@ import { Obstacles } from '../world/obstacles';
 import { Scenery } from '../world/scenery';
 import { TerrainModel } from '../world/TerrainModel';
 import { buildTerrainMesh, buildWater, createOverlay } from '../world/terrainMesh';
+import { setGroundSharpness } from '../materials/groundTextures';
 import { BattleAudio } from './audio';
 import { CameraRig } from './CameraRig';
 import { Effects } from './effects';
@@ -80,7 +81,7 @@ export class Battlefield {
   private post: PostFx | null = null;
   /** How far the picture has been simplified to keep up: 0 is everything, 3 the least. */
   private strain = 0;
-  private slow = { time: 0, frames: 0 };
+  private slow = { time: 0, frames: 0, spells: 0 };
 
   constructor(private container: HTMLElement, private cb: BattlefieldCallbacks, opts: BattlefieldOptions) {
     this.opts = { ...opts };
@@ -325,27 +326,39 @@ export class Battlefield {
 
   private applyQuality() {
     const high = this.opts.quality === 'high', k = this.strain;
-    const ratio = high ? [2, 1.4, 1.1, 1][k] : k > 1 ? 0.8 : 1;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, ratio));
+    const dpr = window.devicePixelRatio || 1;
+    this.renderer.setPixelRatio(high ? Math.max(0.65, Math.min(dpr, 2) * [1, 0.78, 0.65, 0.5][k]) : Math.min(dpr, 1) * [1, 0.85, 0.75, 0.65][k]);
     const post = high && k < 2;
     if (post && !this.post) this.post = new PostFx(this.renderer, this.scene, this.rig.camera);
     else if (!post && this.post) { this.post.dispose(); this.post = null; }
-    this.env.sun.castShadow = high;
+    const shadows = high && k < 3;
+    this.env.sun.castShadow = shadows;
     this.effects.density = high && k < 3 ? 1 : 0.5;
-    this.units?.setLodBias(high ? [1, 1.15, 1.45, 1.9][k] : 1.9, high);
+    this.units?.setLodBias(high ? [1, 1.15, 1.45, 1.9][k] : 1.9, shadows);
+    if (this.terrain) {
+      const ground = this.terrain.material as THREE.Material, plain = !high || k > 1;
+      setGroundSharpness(plain ? 1 : 4);
+      if (plain !== 'PLAIN' in (ground.defines ?? {})) {
+        ground.defines = plain ? { STANDARD: '', PLAIN: '' } : { STANDARD: '' };
+        ground.needsUpdate = true;
+      }
+    }
     this.resize();
   }
 
   /** On a machine that cannot keep up, gives up sharpness first, then the glow, then detail. */
   private watchPace(ms: number) {
-    // A long gap is a hidden tab or a world being built, not a slow picture.
-    if (ms > 400 || document.hidden) return;
-    this.slow.time += ms;
+    if (document.hidden) return;
+    // One long gap is a world being built or a tab coming back; it must not count for more than a slow frame.
+    this.slow.time += Math.min(ms, 400);
     this.slow.frames++;
     if (this.slow.time < 2500) return;
     const mean = this.slow.time / this.slow.frames;
     this.slow.time = this.slow.frames = 0;
-    if (mean > 36 && this.strain < 3) {
+    // Twice running, so that shaders being compiled do not pass for a slow machine.
+    this.slow.spells = mean > 36 ? this.slow.spells + 1 : 0;
+    if (this.slow.spells >= 2 && this.strain < 3) {
+      this.slow.spells = 0;
       this.strain++;
       this.applyQuality();
     }

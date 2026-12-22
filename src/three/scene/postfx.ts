@@ -19,13 +19,13 @@ const makeGrade = () => new THREE.ShaderMaterial({
     uniform sampler2D tDiffuse;
     varying vec2 vUv;
     void main() {
-      vec3 c = ACESFilmicToneMapping(texture2D(tDiffuse, vUv).rgb);
+      vec3 c = ACESFilmicToneMapping(texture2D(tDiffuse, vUv).rgb * 1.14);
       // Cooler shadows and warmer lights, like an oil painting under varnish.
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      c = mix(vec3(l), c, 0.97);
+      c = mix(vec3(l), c, 1.06);
       c *= mix(vec3(0.965, 0.99, 1.05), vec3(1.025, 1.005, 0.965), smoothstep(0.02, 0.6, l));
       vec2 q = vUv - 0.5;
-      c *= 1.0 - smoothstep(0.32, 0.95, length(q * vec2(1.05, 1.0))) * 0.24;
+      c *= 1.0 - smoothstep(0.32, 0.95, length(q * vec2(1.05, 1.0))) * 0.17;
       gl_FragColor = sRGBTransferOETF(vec4(max(c, 0.0), 1.0));
       // A trace of noise hides banding in the sky and the smoke.
       gl_FragColor.rgb += (rand(gl_FragCoord.xy) - 0.5) / 255.0;

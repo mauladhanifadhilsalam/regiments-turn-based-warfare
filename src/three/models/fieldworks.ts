@@ -15,16 +15,16 @@ export const buildEarthworks = (width: number) => {
     const z = section[i][0] + (section[i + 1][0] - section[i][0]) * t, y = section[i][1] + (section[i + 1][1] - section[i][1]) * t;
     const j = Math.round(u * n);
     return [c[0], y * end + (v > 0.05 && v < 0.95 ? bump(j, i) : 0), c[2] + z * (0.6 + end * 0.4) + bump(j, i + 20)];
-  }, n * 2, 10, '#7c6242');
+  }, n * 2, 10, '#a88e63');
   for (let i = 0; i < n; i++) {
     const f = (i + 0.5) / n, c = at(f);
-    if (i % 3 === 0) b.surf('earth').lump(0.022 + hash2(i, 3) * 0.014, '#8a6f4c', { p: [c[0] + bump(i, 40), 0.014, c[2] + 0.13], r: [i, i * 2, 0] });
-    if (i % 3 !== 1) continue;
+    if (i % 3 === 0) b.surf('earth').lump(0.022 + hash2(i, 3) * 0.014, '#a68c62', { p: [c[0] + bump(i, 40), 0.014, c[2] + 0.13], r: [i, i * 2, 0] });
+    if (i % 2) continue;
     // Gabions: wicker baskets packed with earth.
     const g = b.mark();
-    b.surf('thatch').lathe([[0.034, 0], [0.036, 0.04], [0.034, 0.085]], 12, '#9c8455', { caps: false });
-    b.surf('earth').lathe([[0.034, 0.083], [0.02, 0.094], [0.0005, 0.098]], 10, '#6e5538', { caps: false });
-    for (let k = 0; k < 9; k++) { const a = (k / 9) * Math.PI * 2; b.surf('wood').rod([Math.cos(a) * 0.036, 0, Math.sin(a) * 0.036], [Math.cos(a) * 0.036, 0.1, Math.sin(a) * 0.036], 0.0026, '#7a5f38', 4); }
+    b.surf('thatch').lathe([[0.036, 0], [0.039, 0.05], [0.037, 0.105]], 12, '#b89c66', { caps: false });
+    b.surf('earth').lathe([[0.036, 0.1], [0.022, 0.112], [0.0005, 0.117]], 10, '#8f7650', { caps: false });
+    for (let k = 0; k < 9; k++) { const a = (k / 9) * Math.PI * 2; b.surf('wood').rod([Math.cos(a) * 0.039, 0, Math.sin(a) * 0.039], [Math.cos(a) * 0.039, 0.12, Math.sin(a) * 0.039], 0.0026, '#7a5f38', 4); }
     b.place(g, { p: [c[0], 0.052, c[2] + 0.004], r: [bump(i, 7) * 4, i, bump(i, 8) * 4] });
   }
   // Fascines: bundles of brushwood holding the inner face.
@@ -56,7 +56,7 @@ export const buildPalisade = () => {
     }
   }
   // Earth heaped at their feet.
-  b.surf('earth').sheet((u, v) => { const a = -1.08 + u * 2.16, r = 0.44 + v * 0.17; return [Math.sin(a) * r, Math.sin(v * Math.PI) * 0.034 - 0.012, Math.cos(a) * r]; }, 22, 4, '#7c6242');
+  b.surf('earth').sheet((u, v) => { const a = -1.08 + u * 2.16, r = 0.44 + v * 0.17; return [Math.sin(a) * r, Math.sin(v * Math.PI) * 0.034 - 0.012, Math.cos(a) * r]; }, 22, 4, '#a88e63');
   b.shade((_x, y, _z, _nx, ny) => 0.86 + ny * 0.08 + Math.min(0.08, y * 0.5));
   return b.build();
 };

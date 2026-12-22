@@ -1161,7 +1161,9 @@ export class RegimentVisual {
     if (this.works) {
       this.worksT = clamp(this.worksT + (wantWorks ? dt * 0.8 : -dt * 1.2), 0, 1);
       const h = this.heading;
-      this.works.position.set(this.anchor.x, this.ctx.model.ground(this.anchor.x + Math.sin(h) * 0.36, this.anchor.y + Math.cos(h) * 0.36) - 0.03, this.anchor.y);
+      // A battery needs room for its crew behind the bank.
+      const out = this.type === 'cannon' ? 0.24 : 0, sx = Math.sin(h), cz = Math.cos(h);
+      this.works.position.set(this.anchor.x + sx * out, this.ctx.model.ground(this.anchor.x + sx * (0.36 + out), this.anchor.y + cz * (0.36 + out)) - 0.03, this.anchor.y + cz * out);
       this.works.rotation.y = h;
       this.works.scale.set(1, Math.max(0.001, ease(this.worksT)), 1);
       if (!wantWorks && this.worksT <= 0) {

@@ -218,21 +218,35 @@ export const buildTerrainMesh = (model: TerrainModel, overlay: OverlayUniforms) 
         ${CLOUD_SHADOW_GLSL}
         ${OVERLAY_GLSL}
         // The same ground at two scales, so its pattern never lines up with itself.
-        vec4 groundAt(vec2 p, float layer, float scale) {
-          vec4 near = texture(uGround, vec3(p * scale, layer));
-          vec4 far = texture(uGround, vec3(vec2(p.y, -p.x) * scale * 0.23 + 0.31, layer));
-          return vec4(near.rgb * 0.62 + far.rgb * 0.38, near.a);
+        vec4 groundAt(vec2 p, vec2 dx, vec2 dy, float layer) {
+          vec4 near = textureGrad(uGround, vec3(p, layer), dx, dy);
+          #ifdef PLAIN
+            return near;
+          #else
+            vec4 far = textureGrad(uGround, vec3(vec2(p.y, -p.x) * 0.23 + 0.31, layer), vec2(dx.y, -dx.x) * 0.23, vec2(dy.y, -dy.x) * 0.23);
+            return vec4(near.rgb * 0.62 + far.rgb * 0.38, near.a);
+          #endif
         }
         vec3 groundN;`)
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
         {
           vec2 gp = vWorldP.xz;
-          vec4 grass = groundAt(gp, 0.0, 0.62), soil = groundAt(gp, 1.0, 0.7);
+          vec2 gx = dFdx(gp), gy = dFdy(gp);
           // Rock is mapped down the slope too, so cliffs do not smear.
-          vec4 rock = groundAt(vec2(gp.x + gp.y * 0.35, vWorldP.y * 1.5 + gp.y * 0.6), 2.0, 0.34);
-          float s = clamp((vKind.x * 1.7 - 0.35) + (soil.a - grass.a) * 0.9, 0.0, 1.0) * step(0.02, vKind.x);
-          float r = clamp(vKind.y * 1.9 - 0.45 + (rock.a - 0.5) * 0.7, 0.0, 1.0) * step(0.02, vKind.y);
-          vec4 g = mix(mix(grass, soil, s), rock, r);
+          vec2 rp = vec2(gp.x + gp.y * 0.35, vWorldP.y * 1.5 + gp.y * 0.6) * 0.34, rx = dFdx(rp), ry = dFdy(rp);
+          float s = 0.0, r = 0.0;
+          vec4 g = groundAt(gp * 0.62, gx * 0.62, gy * 0.62, 0.0);
+          // Most of the field is plain turf, and only pays for turf.
+          if (vKind.x > 0.02) {
+            vec4 soil = groundAt(gp * 0.7, gx * 0.7, gy * 0.7, 1.0);
+            s = clamp((vKind.x * 1.7 - 0.35) + (soil.a - g.a) * 0.9, 0.0, 1.0);
+            g = mix(g, soil, s);
+          }
+          if (vKind.y > 0.02) {
+            vec4 rock = groundAt(rp, rx, ry, 2.0);
+            r = clamp(vKind.y * 1.9 - 0.45 + (rock.a - 0.5) * 0.7, 0.0, 1.0);
+            g = mix(g, rock, r);
+          }
           vec3 slope = vec3(g.rg - 0.5, 0.0);
           float shade = g.b * 2.0;
           // Ploughland and crops stand in rows.
@@ -245,7 +259,7 @@ export const buildTerrainMesh = (model: TerrainModel, overlay: OverlayUniforms) 
             slope.xy += (vKind.z > 0.0 ? vec2(1.0, 0.0) : vec2(0.0, 1.0)) * cos(along) * 0.3 * row * aa;
           }
           // Straw and moss through the green, so no two yards of turf are the same colour.
-          float tone = texture2D(uClouds, gp * 0.11).g * 0.6 + texture2D(uClouds, gp * 0.043 + 0.2).r * 0.4 - 0.5;
+          float tone = texture2D(uClouds, gp * 0.11).g - 0.5;
           vec3 tint = mix(vec3(1.0), mix(vec3(0.82, 0.96, 0.78), vec3(1.2, 1.1, 0.86), clamp(tone * 2.2 + 0.5, 0.0, 1.0)), (1.0 - s) * (1.0 - r));
           diffuseColor.rgb *= shade * tint;
           groundN = vec3(-slope.x, 1.0, -slope.y);

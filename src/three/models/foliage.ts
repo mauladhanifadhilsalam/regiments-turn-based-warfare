@@ -154,9 +154,10 @@ const OAK: Lobe[] = [[0, 0.83, 0, 0.27], [0.2, 0.71, 0.07, 0.2], [-0.19, 0.73, -
 const POPLAR: Lobe[] = [[0, 0.44, 0, 0.12], [0.01, 0.64, 0.01, 0.145], [0, 0.85, 0, 0.14], [0.01, 1.05, 0, 0.12], [0, 1.23, 0, 0.095], [0, 1.38, 0, 0.065]];
 const BUSH: Lobe[] = [[0, 0.075, 0, 0.115], [0.095, 0.06, 0.03, 0.085], [-0.085, 0.055, -0.03, 0.085], [0.0, 0.055, 0.09, 0.075]];
 
+/** The dark inside of a crown. The leaves hide its shape, so it is as plain as can be. */
 const mass = (b: GeoBuilder, lobes: Lobe[], k: number, color: string, stretch = 1) => {
   b.surf('leaves');
-  for (const [x, y, z, r] of lobes) b.ball(1, color, { p: [x, y, z], s: [r * k, r * k * stretch, r * k] }, 1);
+  for (const [x, y, z, r] of lobes) b.ball(1, color, { p: [x, y, z], s: [r * k * 1.08, r * k * stretch * 1.08, r * k * 1.08] }, 0);
 };
 
 const limb = (b: GeoBuilder, pts: V3[], r0: number, r1: number, seg = 7) => {
@@ -166,14 +167,15 @@ const limb = (b: GeoBuilder, pts: V3[], r0: number, r1: number, seg = 7) => {
 /** `near` for trees by the battlefield; the distant countryside gets simpler ones. */
 export const oakWood = (near: boolean) => {
   const b = new GeoBuilder((near ? 0 : 1) as Lod);
-  limb(b, [[0, -0.06, 0], [0, 0.02, 0], [0.008, 0.14, 0], [-0.004, 0.32, 0.004], [0.004, 0.55, 0]], 0.066, 0.03, 9);
+  if (near) limb(b, [[0, -0.06, 0], [0, 0.02, 0], [0.008, 0.14, 0], [-0.004, 0.32, 0.004], [0.004, 0.55, 0]], 0.066, 0.03, 8);
+  else limb(b, [[0, -0.06, 0], [0.004, 0.55, 0]], 0.066, 0.034, 5);
   if (near) {
-    for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.28 + 0.4; b.surf('wood').loft([{ c: [Math.cos(a) * 0.032, 0.05, Math.sin(a) * 0.032], a: 0.018, b: 0.024 }, { c: [Math.cos(a) * 0.085, -0.02, Math.sin(a) * 0.085], a: 0.009, b: 0.01 }], 6, '#5f4932', { ref: [0, 1, 0], caps: true }); }
-    limb(b, [[0, 0.36, 0], [0.07, 0.49, 0.025], [0.15, 0.62, 0.05]], 0.024, 0.011);
-    limb(b, [[0, 0.38, 0], [-0.07, 0.52, -0.03], [-0.14, 0.64, -0.06]], 0.023, 0.011);
-    limb(b, [[0, 0.42, 0], [0.02, 0.54, -0.08], [0.04, 0.62, -0.15]], 0.019, 0.009);
+    for (let i = 0; i < 4; i++) { const a = (i / 4) * 6.28 + 0.4; b.surf('wood').loft([{ c: [Math.cos(a) * 0.032, 0.05, Math.sin(a) * 0.032], a: 0.018, b: 0.024 }, { c: [Math.cos(a) * 0.085, -0.02, Math.sin(a) * 0.085], a: 0.009, b: 0.01 }], 4, '#5f4932', { ref: [0, 1, 0], caps: true }); }
+    limb(b, [[0, 0.36, 0], [0.07, 0.49, 0.025], [0.15, 0.62, 0.05]], 0.024, 0.011, 5);
+    limb(b, [[0, 0.38, 0], [-0.07, 0.52, -0.03], [-0.14, 0.64, -0.06]], 0.023, 0.011, 5);
+    limb(b, [[0, 0.42, 0], [0.02, 0.54, -0.08], [0.04, 0.62, -0.15]], 0.019, 0.009, 5);
   }
-  mass(b, near ? OAK : OAK.slice(0, 5), near ? 0.72 : 0.8, '#3f5a26');
+  mass(b, near ? OAK : OAK.slice(0, 4), near ? 0.72 : 0.84, '#3f5a26');
   b.shade((_x, y, _z, _nx, ny) => (0.75 + 0.25 * ny) * (y > 0.45 && y < 0.65 ? 0.75 : 1));
   return b.build();
 };
@@ -181,8 +183,8 @@ export const oakLeaves = (near: boolean) => crown(near ? OAK : OAK.slice(0, 6), 
 
 export const poplarWood = (near: boolean) => {
   const b = new GeoBuilder((near ? 0 : 1) as Lod);
-  limb(b, [[0, -0.05, 0], [0, 0.2, 0], [0.004, 0.5, 0]], 0.04, 0.02);
-  mass(b, POPLAR, 0.66, '#425b27', 1.25);
+  limb(b, [[0, -0.05, 0], [0.004, 0.5, 0]], 0.04, 0.02, near ? 7 : 5);
+  mass(b, near ? POPLAR : POPLAR.filter((_, i) => i % 2 === 0 || i === 1), 0.66, '#425b27', 1.25);
   b.shade((_x, _y, _z, _nx, ny) => 0.78 + 0.22 * ny);
   return b.build();
 };
@@ -198,9 +200,10 @@ export const bushLeaves = () => crown(BUSH, 26, 0.052, SPRAY.bramble, '#628239',
 
 export const firWood = (near: boolean) => {
   const b = new GeoBuilder((near ? 0 : 1) as Lod);
-  limb(b, [[0, -0.05, 0], [0, 0.3, 0], [0, 1.0, 0]], 0.045, 0.008);
+  limb(b, [[0, -0.05, 0], [0, near ? 0.9 : 0.5, 0]], 0.045, 0.012, near ? 7 : 5);
   b.surf('leaves');
-  for (let i = 0; i < 4; i++) { const t = i / 3; b.cone(0.165 - t * 0.105, 0.4 - t * 0.08, near ? 9 : 6, '#314a27', { p: [0, 0.4 + t * 0.56, 0], r: [0, i, 0] }); }
+  const cones = near ? 4 : 3;
+  for (let i = 0; i < cones; i++) { const t = i / (cones - 1); b.cone(0.165 - t * 0.105, near ? 0.4 - t * 0.08 : 0.5, near ? 7 : 5, '#314a27', { p: [0, 0.4 + t * 0.56, 0], r: [0, i, 0] }); }
   b.shade((_x, _y, _z, _nx, ny) => 0.8 + 0.2 * ny);
   return b.build();
 };
@@ -283,7 +286,7 @@ export const buildFlowers = () => {
 export const buildRock = (near: boolean) => {
   const b = new GeoBuilder(0);
   const stone = (r: number, at: V3, s: V3, seed: number, color: string) => {
-    const g = new THREE.IcosahedronGeometry(r, near ? 2 : 1);
+    const g = new THREE.IcosahedronGeometry(r, near ? 1 : 0);
     const p = g.getAttribute('position'), v = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i);
@@ -296,7 +299,7 @@ export const buildRock = (near: boolean) => {
     b.surf('plaster').add(g, color, { p: at, s });
   };
   stone(0.1, [0, 0.01, 0], [1.3, 0.78, 1], 3, '#97907f');
-  stone(0.062, [0.105, -0.004, 0.045], [1, 0.8, 1.2], 8, '#857d6d');
+  if (near) stone(0.062, [0.105, -0.004, 0.045], [1, 0.8, 1.2], 8, '#857d6d');
   if (near) stone(0.036, [-0.1, 0, 0.07], [1.2, 0.8, 1], 5, '#8f8776');
   b.stain('#7d8a4a', (_x, y) => Math.max(0, y - 0.045) * 5);
   b.shade((_x, y, _z, _nx, ny) => (0.82 + 0.18 * ny) * (y < 0.01 ? 0.75 : 1));

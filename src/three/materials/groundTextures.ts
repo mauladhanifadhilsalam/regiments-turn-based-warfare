@@ -111,10 +111,18 @@ export const groundTexture = () => {
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
   t.generateMipmaps = true;
-  t.anisotropy = 8;
+  t.anisotropy = 4;
   t.needsUpdate = true;
   ground = t;
   return t;
+};
+
+/** How crisp the ground stays when seen at a low angle; filtering for it is a good part of a slow machine's frame. */
+export const setGroundSharpness = (n: number) => {
+  const t = groundTexture();
+  if (t.anisotropy === n) return;
+  t.anisotropy = n;
+  t.needsUpdate = true;
 };
 
 let ripples: THREE.DataTexture | null = null;
