@@ -2,7 +2,8 @@ import {
   calculateDamage, createInitialRegiment, findPath, getTerrainMpCost, getZoCStatus,
   isTargetInFiringLine, SUPPLY_NODE_BONUS, SUPPLY_PER_TURN, UNIT_COSTS,
 } from './engine';
-import { Facing, GameState, Regiment, Tile, UnitType } from './types';
+import { randomStream } from './rng';
+import { Facing, GameAnimation, GameState, Regiment, Tile, UnitType } from './types';
 
 export interface CommandResult {
   newState: GameState;
@@ -88,6 +89,12 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
   let cliToAdd: string[] = [];
   let error: string | null = null;
   let exportRequested = false;
+  const rng = randomStream(state.rng);
+
+  const animate = (animation: Omit<GameAnimation, 'id'>) => {
+    currentState.animations = [...currentState.animations, { ...animation, id: `a${currentState.nextAnimation}` }];
+    currentState.nextAnimation += 1;
+  };
 
   const localAddBattlefieldLog = (msg: string) => {
     logsToAdd = [msg, ...logsToAdd];
@@ -213,13 +220,15 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
       const emptyNeighbor = neighbors.find(n => currentState.map[n.y]?.[n.x] && !currentState.regiments.some(r => r.x === n.x && r.y === n.y) && currentState.map[n.y][n.x].terrain !== 'river' && currentState.map[n.y][n.x].terrain !== 'mountain');
       if (!emptyNeighbor) { error = "No space around CC."; break; }
 
-      const newId = `${currentState.currentPlayer}-${type}-${Date.now()}`;
+      const raised = currentState.raised[currentState.currentPlayer] + 1;
+      currentState.raised = { ...currentState.raised, [currentState.currentPlayer]: raised };
+      const newId = `p${currentState.currentPlayer}-r${raised}`;
       const index = currentState.regiments.filter(r => r.owner === currentState.currentPlayer && r.type === type).length;
-      const newUnit = createInitialRegiment(newId, type, currentState.currentPlayer, emptyNeighbor.x, emptyNeighbor.y, index);
+      const newUnit = createInitialRegiment(newId, type, currentState.currentPlayer, emptyNeighbor.x, emptyNeighbor.y, index, rng.next);
       newUnit.mp = 0; newUnit.hasAttacked = true;
       currentState.regiments = [...currentState.regiments, newUnit];
       currentState.supply = { ...currentState.supply, [currentState.currentPlayer]: currentState.supply[currentState.currentPlayer] - cost };
-      localAddBattlefieldLog(`Reinforcements arrived: ${newUnit.name} at (${emptyNeighbor.x}, ${emptyNeighbor.y}).`);
+      localAddBattlefieldLog(`Reinforcements arrived: [${newUnit.id}] ${newUnit.name} at (${emptyNeighbor.x}, ${emptyNeighbor.y}).`);
       continue;
     }
 
@@ -305,10 +314,7 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
           }
 
           // Add movement animation
-          currentState.animations = [
-            ...currentState.animations,
-            { id: Math.random().toString(36).substr(2, 9), timestamp: Date.now(), type: 'move', fromX: unit.x, fromY: unit.y, toX: currentX, toY: currentY, unitType: unit.type }
-          ];
+          animate({ type: 'move', fromX: unit.x, fromY: unit.y, toX: currentX, toY: currentY, unitType: unit.type });
 
           localAddBattlefieldLog(`[${unit.id}] ${unit.name} moved to (${currentX}, ${currentY}).`);
           localAddCliOutput(`Moved [${unit.id}] to (${currentX},${currentY}). Cost: ${pathResult.cost} MP.`);
@@ -329,8 +335,8 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
         if (!isTargetInFiringLine(unit, target.x, target.y)) { error = "Not in firing line."; break; }
         
         // Perform attack logic manually
-        const damage = calculateDamage(unit, target, currentState.map[target.y][target.x].terrain);
-        let counterDamage = (target.range >= dist && isTargetInFiringLine(target, unit.x, unit.y)) ? calculateDamage(target, unit, currentState.map[unit.y][unit.x].terrain) : 0;
+        const damage = calculateDamage(unit, target, currentState.map[target.y][target.x].terrain, rng.next);
+        let counterDamage = (target.range >= dist && isTargetInFiringLine(target, unit.x, unit.y)) ? calculateDamage(target, unit, currentState.map[unit.y][unit.x].terrain, rng.next) : 0;
         
         // Skirmishers (Light Infantry/Chasseurs) harass Line Infantry without taking return fire
         if ((unit.type === 'light_infantry' || unit.type === 'chasseurs') && target.type === 'line_infantry') {
@@ -352,15 +358,9 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
         }).filter(r => r.men > 0);
 
         // Add animations
-        const timestamp = Date.now();
-        currentState.animations = [
-          ...currentState.animations,
-          { id: Math.random().toString(36).substr(2, 9), timestamp, type: 'attack', fromX: unit.x, fromY: unit.y, toX: target.x, toY: target.y, unitType: unit.type },
-          { id: Math.random().toString(36).substr(2, 9), timestamp, type: 'damage', fromX: target.x, fromY: target.y, damage: actualDamage }
-        ];
-        if (actualCounterDamage > 0) {
-          currentState.animations.push({ id: Math.random().toString(36).substr(2, 9), timestamp, type: 'damage', fromX: unit.x, fromY: unit.y, damage: actualCounterDamage });
-        }
+        animate({ type: 'attack', fromX: unit.x, fromY: unit.y, toX: target.x, toY: target.y, unitType: unit.type });
+        animate({ type: 'damage', fromX: target.x, fromY: target.y, damage: actualDamage });
+        if (actualCounterDamage > 0) animate({ type: 'damage', fromX: unit.x, fromY: unit.y, damage: actualCounterDamage });
 
         localAddBattlefieldLog(`[${unit.id}] engaged [${target.id}]. Casualties: Enemy ${actualDamage}, Own ${actualCounterDamage}`);
         for (const r of [target, unit]) {
@@ -377,10 +377,7 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
           break; 
         }
         currentState.regiments = currentState.regiments.map(r => r.id === unit.id ? { ...r, isEntrenched: true, mp: 0 } : r);
-        currentState.animations = [
-          ...currentState.animations,
-          { id: Math.random().toString(36).substr(2, 9), timestamp: Date.now(), type: 'entrench', fromX: unit.x, fromY: unit.y }
-        ];
+        animate({ type: 'entrench', fromX: unit.x, fromY: unit.y });
         localAddBattlefieldLog(`[${unit.id}] entrenched.`);
         localAddCliOutput(`[${unit.id}] entrenched.`);
         break;
@@ -419,20 +416,14 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
       case 'box':
         if (unit.type !== 'line_infantry' || unit.mp < 1) { error = "Cannot form Box."; break; }
         currentState.regiments = currentState.regiments.map(r => r.id === unit.id ? { ...r, isBoxFormation: !r.isBoxFormation, mp: r.mp - 1 } : r);
-        currentState.animations = [
-          ...currentState.animations,
-          { id: Math.random().toString(36).substr(2, 9), timestamp: Date.now(), type: 'box_formation', fromX: unit.x, fromY: unit.y }
-        ];
+        animate({ type: 'box_formation', fromX: unit.x, fromY: unit.y });
         localAddBattlefieldLog(`[${unit.id}] ${unit.name} has ${unit.isBoxFormation ? 'disbanded' : 'formed'} Box Formation.`);
         localAddCliOutput(`[${unit.id}] toggled Box Formation.`);
         break;
       case 'pal':
         if (unit.type !== 'cannon' || unit.mp < 1) { error = "Cannot build Palisades."; break; }
         currentState.regiments = currentState.regiments.map(r => r.id === unit.id ? { ...r, isPalisaded: !r.isPalisaded, mp: 0 } : r);
-        currentState.animations = [
-          ...currentState.animations,
-          { id: Math.random().toString(36).substr(2, 9), timestamp: Date.now(), type: 'palisade', fromX: unit.x, fromY: unit.y }
-        ];
+        animate({ type: 'palisade', fromX: unit.x, fromY: unit.y });
         localAddBattlefieldLog(`[${unit.id}] ${unit.name} has ${unit.isPalisaded ? 'removed' : 'erected'} palisades.`);
         localAddCliOutput(`[${unit.id}] toggled Palisades.`);
         break;
@@ -444,6 +435,7 @@ export const applyCommands = (state: GameState, cmd: string): CommandResult => {
   return {
     newState: {
       ...currentState,
+      rng: rng.state(),
       battlefieldLogs: [...logsToAdd, ...currentState.battlefieldLogs].slice(0, 20),
       cliHistory: [...cliToAdd, ...currentState.cliHistory].slice(0, 50)
     },

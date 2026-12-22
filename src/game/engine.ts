@@ -1,3 +1,4 @@
+import { Random, randomStream } from './rng';
 import { Regiment, UnitType, Tile, GameState, Facing } from './types';
 
 const MAP_SIZE = 20;
@@ -22,9 +23,9 @@ const generateRegimentName = (type: UnitType, owner: number, index: number): str
   return `${getOrdinal(index + 1)} ${name}`;
 };
 
-const generateStandardColor = () => {
+const generateStandardColor = (random: Random) => {
   const colors = ["#b22222", "#4682b4", "#556b2f", "#daa520", "#4b0082", "#2f4f4f", "#8b4513", "#2e8b57"];
-  return colors[Math.floor(Math.random() * colors.length)];
+  return colors[Math.floor(random() * colors.length)];
 };
 
 export const UNIT_COSTS: { [key in UnitType]: number } = {
@@ -45,6 +46,7 @@ export const createInitialRegiment = (
   x: number,
   y: number,
   index: number,
+  random: Random,
   facing: Facing = owner === 1 ? 'north' : 'south'
 ): Regiment => {
   const stats = {
@@ -60,7 +62,7 @@ export const createInitialRegiment = (
     name: generateRegimentName(type, owner, index),
     type,
     owner,
-    standardColor: generateStandardColor(),
+    standardColor: generateStandardColor(random),
     x,
     y,
     facing,
@@ -78,13 +80,13 @@ export const createInitialRegiment = (
   };
 };
 
-export const generateMap = (): Tile[][] => {
+export const generateMap = (random: Random): Tile[][] => {
   const map: Tile[][] = [];
   for (let y = 0; y < MAP_SIZE; y++) {
     const row: Tile[] = [];
     for (let x = 0; x < MAP_SIZE; x++) {
       let terrain: Tile['terrain'] = 'grass';
-      const rand = Math.random();
+      const rand = random();
       if (rand < 0.1) terrain = 'forest';
       else if (rand < 0.18) terrain = 'mountain'; // Hills
       row.push({ x, y, terrain });
@@ -93,30 +95,30 @@ export const generateMap = (): Tile[][] => {
   }
 
   // Generate continuous river
-  let riverX = Math.floor(Math.random() * (MAP_SIZE - 4)) + 2;
+  let riverX = Math.floor(random() * (MAP_SIZE - 4)) + 2;
   for (let y = 0; y < MAP_SIZE; y++) {
     map[y][riverX].terrain = 'river';
-    const move = Math.random();
+    const move = random();
     if (move < 0.2 && riverX > 1) riverX--;
     else if (move > 0.8 && riverX < MAP_SIZE - 2) riverX++;
-    if (Math.random() > 0.5 && riverX < MAP_SIZE - 1) {
+    if (random() > 0.5 && riverX < MAP_SIZE - 1) {
       map[y][riverX + 1].terrain = 'river';
     }
   }
 
   // Generate continuous road
-  let roadY = Math.floor(Math.random() * (MAP_SIZE - 4)) + 2;
+  let roadY = Math.floor(random() * (MAP_SIZE - 4)) + 2;
   for (let x = 0; x < MAP_SIZE; x++) {
     map[roadY][x].terrain = 'road';
-    const move = Math.random();
+    const move = random();
     if (move < 0.1 && roadY > 1) roadY--;
     else if (move > 0.9 && roadY < MAP_SIZE - 2) roadY++;
   }
 
   // Generate building clusters (villages)
   for (let i = 0; i < 4; i++) {
-    const startX = Math.floor(Math.random() * (MAP_SIZE - 4)) + 2;
-    const startY = Math.floor(Math.random() * (MAP_SIZE - 4)) + 2;
+    const startX = Math.floor(random() * (MAP_SIZE - 4)) + 2;
+    const startY = Math.floor(random() * (MAP_SIZE - 4)) + 2;
     for (let dy = 0; dy < 2; dy++) {
       for (let dx = 0; dx < 2; dx++) {
         if (map[startY + dy][startX + dx].terrain !== 'river') {
@@ -136,8 +138,8 @@ export const generateMap = (): Tile[][] => {
   let nodesPlaced = 0;
   const radius = 4;
   while (nodesPlaced < 3) {
-    const x = Math.floor(Math.random() * (radius * 2 + 1)) + (centerX - radius);
-    const y = Math.floor(Math.random() * (radius * 2 + 1)) + (centerY - radius);
+    const x = Math.floor(random() * (radius * 2 + 1)) + (centerX - radius);
+    const y = Math.floor(random() * (radius * 2 + 1)) + (centerY - radius);
     
     // Ensure it's within map bounds and not the capture point
     if (x >= 0 && x < MAP_SIZE && y >= 0 && y < MAP_SIZE && (x !== centerX || y !== centerY)) {
@@ -241,8 +243,11 @@ export const getTerrainMpCost = (terrain: Tile['terrain']): number => {
   }
 };
 
-export const getInitialState = (): GameState => {
-  const map = generateMap();
+export const getInitialState = (seed: number): GameState => {
+  const rng = randomStream(seed);
+  const map = generateMap(rng.next);
+  const raise = (id: string, type: UnitType, owner: number, x: number, y: number, index: number) =>
+    createInitialRegiment(id, type, owner, x, y, index, rng.next);
   
   // Place Command Centers
   // Player 1 (Bottom)
@@ -252,37 +257,41 @@ export const getInitialState = (): GameState => {
 
   const regiments: Regiment[] = [
     // Player 2 (Top) - 6 Line, 2 Light, 2 Cannon, 2 Hussar, 1 Chasseur
-    createInitialRegiment('p2-l1', 'line_infantry', 2, 5, 2, 0),
-    createInitialRegiment('p2-l2', 'line_infantry', 2, 7, 2, 1),
-    createInitialRegiment('p2-l3', 'line_infantry', 2, 9, 2, 2),
-    createInitialRegiment('p2-l4', 'line_infantry', 2, 11, 2, 3),
-    createInitialRegiment('p2-l5', 'line_infantry', 2, 13, 2, 4),
-    createInitialRegiment('p2-l6', 'line_infantry', 2, 15, 2, 5),
-    createInitialRegiment('p2-li1', 'light_infantry', 2, 4, 3, 0),
-    createInitialRegiment('p2-li2', 'light_infantry', 2, 16, 3, 1),
-    createInitialRegiment('p2-c1', 'cannon', 2, 8, 1, 0),
-    createInitialRegiment('p2-c2', 'cannon', 2, 12, 1, 1),
-    createInitialRegiment('p2-h1', 'hussars', 2, 2, 2, 0),
-    createInitialRegiment('p2-h2', 'hussars', 2, 18, 2, 1),
-    createInitialRegiment('p2-ch1', 'chasseurs', 2, 10, 1, 0), // Moved slightly to avoid CC
+    raise('p2-l1', 'line_infantry', 2, 5, 2, 0),
+    raise('p2-l2', 'line_infantry', 2, 7, 2, 1),
+    raise('p2-l3', 'line_infantry', 2, 9, 2, 2),
+    raise('p2-l4', 'line_infantry', 2, 11, 2, 3),
+    raise('p2-l5', 'line_infantry', 2, 13, 2, 4),
+    raise('p2-l6', 'line_infantry', 2, 15, 2, 5),
+    raise('p2-li1', 'light_infantry', 2, 4, 3, 0),
+    raise('p2-li2', 'light_infantry', 2, 16, 3, 1),
+    raise('p2-c1', 'cannon', 2, 8, 1, 0),
+    raise('p2-c2', 'cannon', 2, 12, 1, 1),
+    raise('p2-h1', 'hussars', 2, 2, 2, 0),
+    raise('p2-h2', 'hussars', 2, 18, 2, 1),
+    raise('p2-ch1', 'chasseurs', 2, 10, 1, 0), // Moved slightly to avoid CC
 
     // Player 1 (Bottom) - 6 Line, 2 Light, 2 Cannon, 2 Hussar, 1 Chasseur
-    createInitialRegiment('p1-l1', 'line_infantry', 1, 5, 17, 0),
-    createInitialRegiment('p1-l2', 'line_infantry', 1, 7, 17, 1),
-    createInitialRegiment('p1-l3', 'line_infantry', 1, 9, 17, 2),
-    createInitialRegiment('p1-l4', 'line_infantry', 1, 11, 17, 3),
-    createInitialRegiment('p1-l5', 'line_infantry', 1, 13, 17, 4),
-    createInitialRegiment('p1-l6', 'line_infantry', 1, 15, 17, 5),
-    createInitialRegiment('p1-li1', 'light_infantry', 1, 4, 16, 0),
-    createInitialRegiment('p1-li2', 'light_infantry', 1, 16, 16, 1),
-    createInitialRegiment('p1-c1', 'cannon', 1, 8, 18, 0),
-    createInitialRegiment('p1-c2', 'cannon', 1, 12, 18, 1),
-    createInitialRegiment('p1-h1', 'hussars', 1, 2, 17, 0),
-    createInitialRegiment('p1-h2', 'hussars', 1, 18, 17, 1),
-    createInitialRegiment('p1-ch1', 'chasseurs', 1, 10, 18, 0), // Moved slightly to avoid CC
+    raise('p1-l1', 'line_infantry', 1, 5, 17, 0),
+    raise('p1-l2', 'line_infantry', 1, 7, 17, 1),
+    raise('p1-l3', 'line_infantry', 1, 9, 17, 2),
+    raise('p1-l4', 'line_infantry', 1, 11, 17, 3),
+    raise('p1-l5', 'line_infantry', 1, 13, 17, 4),
+    raise('p1-l6', 'line_infantry', 1, 15, 17, 5),
+    raise('p1-li1', 'light_infantry', 1, 4, 16, 0),
+    raise('p1-li2', 'light_infantry', 1, 16, 16, 1),
+    raise('p1-c1', 'cannon', 1, 8, 18, 0),
+    raise('p1-c2', 'cannon', 1, 12, 18, 1),
+    raise('p1-h1', 'hussars', 1, 2, 17, 0),
+    raise('p1-h2', 'hussars', 1, 18, 17, 1),
+    raise('p1-ch1', 'chasseurs', 1, 10, 18, 0), // Moved slightly to avoid CC
   ];
 
   return {
+    seed,
+    rng: rng.state(),
+    nextAnimation: 1,
+    raised: { 1: 0, 2: 0 },
     map,
     regiments,
     turn: 1,
@@ -304,7 +313,7 @@ export const getInitialState = (): GameState => {
   };
 };
 
-export const calculateDamage = (attacker: Regiment, defender: Regiment, defenderTerrain: Tile['terrain']): number => {
+export const calculateDamage = (attacker: Regiment, defender: Regiment, defenderTerrain: Tile['terrain'], random: Random): number => {
   let terrainBonus = getTerrainDefenseBonus(defenderTerrain);
   
   // Buildings bonus only for infantry
@@ -356,7 +365,7 @@ export const calculateDamage = (attacker: Regiment, defender: Regiment, defender
 
   const effectiveDefense = Math.min(baseDefense + terrainBonus + entrenchBonus + palisadeBonus, 0.95);
   const rawDamage = (attacker.men * attacker.attack * bonus) * (1 - effectiveDefense);
-  const variance = 0.9 + Math.random() * 0.2;
+  const variance = 0.9 + random() * 0.2;
   return Math.floor(rawDamage * variance);
 };
 

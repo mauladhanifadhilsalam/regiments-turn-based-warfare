@@ -3,12 +3,15 @@ import {
   calculateDamage, findPath, generateMap, getInitialState, getTerrainDefenseBonus,
   getTerrainMpCost, getZoCStatus, isTargetInFiringLine,
 } from './engine';
+import { randomStream } from './rng';
 import { openField, unit } from './testUtils';
 import { Regiment, Tile } from './types';
 
+const random = randomStream(1).next;
+
 const averageDamage = (attacker: Regiment, defender: Regiment, terrain: Tile['terrain'] = 'grass') => {
   let total = 0;
-  for (let i = 0; i < 4000; i++) total += calculateDamage(attacker, defender, terrain);
+  for (let i = 0; i < 4000; i++) total += calculateDamage(attacker, defender, terrain, random);
   return total / 4000;
 };
 
@@ -28,7 +31,7 @@ describe('damage', () => {
 
   it('is men x attack x (1 - defence), give or take 10%', () => {
     for (let i = 0; i < 500; i++) {
-      const d = calculateDamage(line, target, 'grass');
+      const d = calculateDamage(line, target, 'grass', random);
       expect(d).toBeGreaterThanOrEqual(Math.floor(158.4 * 0.9));
       expect(d).toBeLessThanOrEqual(158.4 * 1.1);
     }
@@ -101,12 +104,12 @@ describe('movement', () => {
 
 describe('starting position', () => {
   it('has 13 regiments a side, two command centres, one capture point and three supply nodes', () => {
-    const s = getInitialState();
+    const s = getInitialState(7);
     const count = (t: Tile['terrain']) => s.map.flat().filter(tile => tile.terrain === t).length;
     expect(s.regiments.filter(r => r.owner === 1)).toHaveLength(13);
     expect(s.regiments.filter(r => r.owner === 2)).toHaveLength(13);
     expect(new Set(s.regiments.map(r => `${r.x}:${r.y}`)).size).toBe(26);
     expect([count('command_center'), count('capture_point'), count('supply_node')]).toEqual([2, 1, 3]);
-    expect(generateMap()).toHaveLength(20);
+    expect(generateMap(random)).toHaveLength(20);
   });
 });

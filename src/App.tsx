@@ -57,6 +57,8 @@ function cn(...inputs: ClassValue[]) {
 
 const TILE_SIZE = 48;
 
+const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
+
 const GameAnimations = ({ animations, mapRotation }: { animations: GameAnimation[], mapRotation: number }) => {
   return (
     <div className="absolute inset-0 pointer-events-none z-50">
@@ -377,7 +379,7 @@ const AiConfigModal = ({
 };
 
 export default function App() {
-  const [gameState, setGameState] = useState<GameState>(getInitialState());
+  const [gameState, setGameState] = useState<GameState>(() => getInitialState(newSeed()));
   const [hoveredTile, setHoveredTile] = useState<Tile | null>(null);
   const [mapRotation, setMapRotation] = useState(0);
   const [commandInput, setCommandInput] = useState('');
@@ -446,11 +448,19 @@ export default function App() {
     }));
   };
 
+  // Animations play for a second and are then dropped. The rules do not use a
+  // clock, so the moment each one first appeared is remembered here.
+  const animationsSeen = useRef(new Map<string, number>());
+  useEffect(() => {
+    for (const { id } of gameState.animations) {
+      if (!animationsSeen.current.has(id)) animationsSeen.current.set(id, Date.now());
+    }
+  }, [gameState.animations]);
   useEffect(() => {
     const interval = setInterval(() => {
       const now = Date.now();
       setGameState(prev => {
-        const filtered = prev.animations.filter(a => now - a.timestamp < 1000);
+        const filtered = prev.animations.filter(a => now - (animationsSeen.current.get(a.id) ?? now) < 1000);
         if (filtered.length === prev.animations.length) return prev;
         return { ...prev, animations: filtered };
       });
@@ -794,11 +804,12 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
 
   const resetGame = () => {
     aiTurnRef.current = null;
-    setGameState(getInitialState());
+    animationsSeen.current.clear();
+    setGameState(getInitialState(newSeed()));
   };
 
   const exportLogs = () => {
-    const content = `--- BATTLEFIELD LOGS ---\n${gameState.battlefieldLogs.join('\n')}\n\n--- CLI HISTORY ---\n${gameState.cliHistory.join('\n')}`;
+    const content = `Seed: ${gameState.seed}\n\n--- BATTLEFIELD LOGS ---\n${gameState.battlefieldLogs.join('\n')}\n\n--- CLI HISTORY ---\n${gameState.cliHistory.join('\n')}`;
     const blob = new Blob([content], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

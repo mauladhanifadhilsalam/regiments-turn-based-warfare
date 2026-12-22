@@ -3,7 +3,7 @@ import { Facing, GameState, Regiment, Tile, UnitType } from './types';
 
 /** A regiment at full strength, facing the enemy unless told otherwise. */
 export const unit = (id: string, type: UnitType, owner: 1 | 2, x: number, y: number, facing?: Facing, over: Partial<Regiment> = {}): Regiment => ({
-  ...createInitialRegiment(id, type, owner, x, y, 0, facing),
+  ...createInitialRegiment(id, type, owner, x, y, 0, () => 0, facing),
   ...over,
 });
 
@@ -12,7 +12,7 @@ export const unit = (id: string, type: UnitType, owner: 1 | 2, x: number, y: num
  * centres (10:0 and 10:19) and the capture point (10:10) stay where they are.
  */
 export const openField = (regiments: Regiment[], terrain: Record<string, Tile['terrain']> = {}): GameState => {
-  const state = getInitialState();
+  const state = getInitialState(1);
   return {
     ...state,
     regiments,

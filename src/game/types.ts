@@ -41,7 +41,6 @@ export interface GameAnimation {
   toY?: number;
   unitType?: UnitType;
   damage?: number;
-  timestamp: number;
 }
 
 export interface AiConfig {
@@ -62,6 +61,14 @@ export interface MonologueEntry {
 }
 
 export interface GameState {
+  /** What the battle was generated from. Same seed and same orders, same battle. */
+  seed: number;
+  /** Current position in the random stream. */
+  rng: number;
+  /** Number for the next animation id. */
+  nextAnimation: number;
+  /** Reinforcements raised so far by each side, for their ids. */
+  raised: { [key: number]: number };
   map: Tile[][];
   regiments: Regiment[];
   turn: number;
