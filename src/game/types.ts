@@ -1,4 +1,8 @@
-export type UnitType = 'line_infantry' | 'grenadiers' | 'light_infantry' | 'cannon' | 'hussars' | 'chasseurs';
+export type UnitType =
+  | 'line_infantry' | 'grenadiers' | 'light_infantry' | 'cannon' | 'hussars' | 'chasseurs'
+  // Regiments only one army may raise: the French, then the British.
+  | 'lancers' | 'young_guard'
+  | 'marines' | 'rockets';
 
 /** The army a player commands; decides regiment names, uniforms, colours and flags. */
 export type Nation = 'british' | 'french';
@@ -56,7 +60,7 @@ export interface GameAnimation {
    * line; these are the two line regiments either side of the gap that fire into it.
    */
   shooters?: { x: number; y: number }[];
-  /** 'attack': line infantry or grenadiers closing with the bayonet instead of firing. */
+  /** 'attack': infantry closing with the bayonet instead of firing. */
   bayonet?: boolean;
   /** 'attack': grenadiers throwing hand grenades as they close. */
   grenades?: boolean;
@@ -109,8 +113,8 @@ export interface MonologueEntry {
 
 export type GameMode = 'manual' | 'ai' | 'versus';
 
-/** A starting army: today's combined arms, or one built around cavalry, skirmishers, guns or the Guard. */
-export type ArmyDoctrine = 'balanced' | 'cavalry' | 'light' | 'artillery' | 'guard';
+/** A starting army: combined arms, or one built around cavalry, skirmishers, guns, the Guard, or the regiments only its nation has. */
+export type ArmyDoctrine = 'balanced' | 'cavalry' | 'light' | 'artillery' | 'guard' | 'national';
 
 /** A side's running account of the battle; losses and strength are worked out from it and the field. */
 export interface SideTally {

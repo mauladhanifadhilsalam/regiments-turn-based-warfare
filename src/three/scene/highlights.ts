@@ -33,7 +33,7 @@ export const computeReach = (unit: Regiment, state: GameState): Reach => {
       const k = key(nx, ny);
       if (occupied.has(k)) continue;
       if (!getZoCStatus(nx, ny, unit, state.regiments).canPass) continue;
-      const nc = c0 + getTerrainMpCost(state.map[ny][nx].terrain);
+      const nc = c0 + getTerrainMpCost(state.map[ny][nx].terrain, unit);
       if (nc > unit.mp) continue;
       if (!cost.has(k) || cost.get(k)! > nc) {
         cost.set(k, nc);
@@ -135,7 +135,7 @@ export const paintOverlay = (
         const x = sel.x + dx, y = sel.y + dy;
         if ((dx === 0 && dy === 0) || x < 0 || y < 0 || x >= MAP_N || y >= MAP_N) continue;
         if (occupiedBy.has(key(x, y))) continue;
-        if (sel.mp < getTerrainMpCost(state.map[y][x].terrain)) continue;
+        if (sel.mp < getTerrainMpCost(state.map[y][x].terrain, sel)) continue;
         const z = getZoCStatus(x, y, sel, state.regiments);
         if (!z.canPass) continue;
         set(x, y, z.takesDamage ? COLORS.danger : COLORS.move, z.takesDamage ? 0.6 : 0.46);

@@ -13,15 +13,26 @@ On the start screen, choose the army Player 1 commands (British or French; Playe
 
 **Your own generals.** Tap a commander's portrait on the start screen to give them a picture of your choosing, a painting or a photo: pick or drop the file, drag it and zoom to frame the head and shoulders in the circle, and save. The portrait is kept in this browser under the general's name (up to 24 of them, as 256×256 JPEGs), and appears everywhere the general does: the turn banner, the dispatch bubble, AI settings and the battle report. It replaces the game's portrait for a historical commander until you remove it, and generals you made are offered again in the name list for their army. Pictures never leave the browser.
 
-**Armies.** Below each commander, choose the army they field. All five cost about the same at reinforcement prices (5,040 to 5,160 supply), so none is simply stronger; they play differently.
+**Armies.** Below each commander, choose the army they field. All six cost about the same at reinforcement prices (5,040 to 5,160 supply), so none is simply stronger; they play differently.
 
 | Army | Order of battle | Plays as |
 | :--- | :--- | :--- |
 | Combined arms | 6 line · 2 light · 2 guns · 2 hussars · 1 chasseur (13 regiments, 8,700 men) | The standard army, deployed as before |
+| National corps (British) | 2 Royal Marines · 1 Rocket Troop · 7 line · 2 light · 1 hussar · 1 chasseur (14, 10,950) | A long line that holds the front while the marines come up the river |
+| National corps (French) | 2 Polish Lancers · 2 Young Guard · 4 line · 2 light · 1 gun · 1 hussar (12, 7,950) | Attack: lancers no square can stop, and the Young Guard pressing on ahead of a thin line |
 | Guard corps | 3 grenadiers · 5 line · 1 light · 1 gun · 1 hussar (11, 8,550) | Assault: grenadiers storm the center with grenade and bayonet, if they survive the approach |
 | Cavalry corps | 4 line · 1 light · 1 gun · 4 hussars · 2 chasseurs (12, 7,150) | Swift flanking: the horse rides round the flanks for guns, skirmishers and exposed lines |
 | Light division | 4 line · 5 light · 1 gun · 1 hussar · 2 chasseurs (13, 8,350) | A skirmishing battle from woods and villages, out of reach of line musketry |
 | Grand battery | 5 line · 2 light · 4 guns · 1 hussar (12, 7,200) | Attrition: guns break the enemy as it crosses the killing ground before an entrenched line |
+
+**National regiments.** Each army can raise two kinds of regiment that the other cannot, as reinforcements in any battle or in its National corps:
+
+| Regiment | Army | Supply | What only it does |
+| :--- | :--- | :---: | :--- |
+| Polish Lancers | French | 600 (at most 2) | Squares give no protection against them |
+| Young Guard | French | 480 (at most 3) | Fires in any direction, and charges with the bayonet without turning first |
+| Royal Marines | British | 360 (at most 2) | Cross rivers for 1 MP and fight in them without a penalty |
+| Rocket Troop | British | 540 (at most 1) | Wildly unreliable: each salvo does anything from nothing to 2.5 times its normal damage |
 
 An AI general gets a short briefing on how to fight with its army, and a note on how to answer the enemy's. When both sides field combined arms nothing is added, so standard games keep the standard prompts and comparisons between models stay valid. The choice is kept per army in this browser, like the commander; a rematch keeps each side's army, and the report and the records name them.
 
@@ -76,6 +87,9 @@ The battle now plays out on a fully 3D field (toggle **3D / 2D** in the header; 
 - Line infantry stand in three ranks with their colours (painted with each regiment's own `standardColor`), an officer and a drummer.
 - Light infantry deploy in a loose skirmish chain.
 - Gunners crew their field pieces.
+- Royal Marines wear scarlet faced with blue and black round hats; the Young Guard, tall-plumed shakos and red shoulder straps.
+- The Rocket Troop, in crested helmets, serves a light car with a rack of Congreve rockets and no barrel at all.
+- Polish Lancers ride in crimson-fronted jackets and square-topped *czapkas*, a crimson and white pennon on every lance.
 - Hussars ride in busbies and pelisses, chasseurs carry carbines, and each squadron has a guidon.
 
 The number of figures tracks each regiment's strength. Shakos, crossbelts, lapels, packs and saddlery are modelled, and wool, leather, walnut, brass, steel and horsehide each have their own surface. Faces are left plain on purpose, since the men are seen from afar. Figures switch to simpler models with distance; zoom right in to inspect a regiment.
@@ -86,6 +100,8 @@ The number of figures tracks each regiment's strength. Shakos, crossbelts, lapel
 - Line volleys ripple down the ranks. Each musket flashes at the pan and the muzzle, and the smoke is lit by the sun and by the flashes, rolls out, drifts and frays. The target returns fire.
 - Cannon recoil, and the round shot arcs, grazes and bounces through its target. The crew stop their ears as it fires, then heave the gun back into line, sponge and ram.
 - Hussars charge in with sabres raised and cut left and right. Their blades leave a gleam in the air and strike sparks. Then they wheel back.
+- Polish Lancers couch their lances for the charge, thrust home, and ride right up to the bayonets of a square.
+- Rockets leave the rack one after another in a gout of flame, weave and corkscrew on trails of smoke, and burst among the enemy or well wide of them; some never go off. The worse the salvo went, the more of them miss.
 - Cavalry riding through a gap in an enemy line draw a volley from the regiments either side, which wheel to fire into the gap as the riders pass.
 - Line infantry engaging an adjacent enemy level their bayonets and charge to the drum behind their officer; the defenders brace to meet them, and both sides' losses fall at the clash.
 - Grenadiers, the British Foot Guards in bearskins and the French Old Guard, light and throw hand grenades before they charge. The grenades burst among the enemy with flying iron, smoke and scorched turf, and the men go in behind them.
@@ -97,6 +113,7 @@ The number of figures tracks each regiment's strength. Shakos, crossbelts, lapel
   - cannon, and round shot landing
   - boots marching behind the drum, and the Rifles' bugle-horn
   - galloping squadrons and gun teams rumbling into place
+  - rockets hissing off their rack and bursting
   - sabres whistling and clashing in a charge, and a bayonet charge going in with a cheer
   - bugle calls when the capture point or a depot changes hands, a flare-up as each capture-point brazier is lit, and a victory fanfare
 

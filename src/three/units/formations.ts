@@ -19,14 +19,22 @@ export const RANK_FIGURES: Record<UnitType, number> = {
   cannon: 4,
   hussars: 6,
   chasseurs: 6,
+  lancers: 6,
+  young_guard: 18,
+  marines: 21,
+  rockets: 4,
 };
 
 export const modeFor = (type: UnitType, box: boolean): FormationMode => {
   switch (type) {
     case 'line_infantry':
-    case 'grenadiers': return box ? 'square' : 'line';
+    case 'grenadiers':
+    case 'marines': return box ? 'square' : 'line';
+    case 'young_guard': return 'line';
     case 'light_infantry': return 'skirmish';
-    case 'cannon': return 'battery';
+    case 'cannon':
+    case 'rockets': return 'battery';
+    case 'lancers':
     case 'hussars': return 'squadron';
     case 'chasseurs': return 'loose';
   }

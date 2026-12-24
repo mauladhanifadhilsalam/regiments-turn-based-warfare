@@ -329,6 +329,19 @@ export class BattleAudio {
     this.crackleBurst(bus, t0 + 0.08, 0.5, 0.25, 2200);
   }
 
+  /** A rocket leaving its trough: the hiss and roar of the case burning, sliding in pitch as it goes. */
+  rocket(pos: THREE.Vector3, flight: number, delay = 0) {
+    if (!this.ready) return;
+    const t0 = this.ctx!.currentTime + delay, dur = Math.min(2.2, flight + 0.25);
+    const bus = this.bus(pos, 0.95, delay + dur + 1);
+    const gritty = this.drive(bus);
+    this.burst(gritty, t0, 0.12, 'bandpass', 900, 0.7, 0.8, 0.004);
+    this.burst(gritty, t0, dur, 'bandpass', rand(1300, 1900), 0.6, 0.55, 0.05);
+    this.burst(bus, t0, dur, 'lowpass', 420, 0.6, 0.45, 0.06);
+    this.sweep(bus, t0 + 0.02, dur, rand(1500, 2100), rand(2900, 4200), 6, 0.3);
+    this.crackleBurst(bus, t0 + 0.03, dur, 0.3, 2400);
+  }
+
   // -- movement ------------------------------------------------------------------
 
   private footsteps(dest: AudioNode, t0: number, duration: number, pace: number, feet: number, jitter: number, peak: number) {

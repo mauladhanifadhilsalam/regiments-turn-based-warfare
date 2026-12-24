@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { WIND, clamp } from '../core/constants';
+import { buildRocket } from '../models/soldierModels';
 import { BladeTrails, EARTH, FIRE, Ground, MAX_FLASHES, ParticlePool, SMOKE_TILES } from './particles';
 
 interface Projectile {
@@ -16,6 +17,21 @@ interface Projectile {
   grenade?: boolean;
 }
 
+/** A rocket in flight: where it left the rack and the way it was pointing, and how it strays. */
+interface RocketFlight {
+  from: THREE.Vector3;
+  via: THREE.Vector3;
+  to: THREE.Vector3;
+  t: number;
+  dur: number;
+  /** Side to side and up and down: how far, how fast, and from where in the swing. */
+  sway: [number, number, number, number];
+  dud: boolean;
+  onImpact?: (p: THREE.Vector3) => void;
+  trail: number;
+  pos: THREE.Vector3;
+}
+
 interface FlashLight { light: THREE.PointLight; t: number; peak: number; fade: number }
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
@@ -24,6 +40,7 @@ const puff = () => Math.floor(Math.random() * SMOKE_TILES);
 const CRATERS = 160;
 const SHOT_R = 0.03;
 const MAX_BALLS = 96;
+const MAX_ROCKETS = 24;
 /** A hand grenade beside a round shot. */
 const GRENADE = 0.52;
 
@@ -36,6 +53,8 @@ export class Effects {
   private trails: BladeTrails;
   private balls: THREE.InstancedMesh;
   private projectiles: Projectile[] = [];
+  private rocketMesh: THREE.InstancedMesh | null = null;
+  private rockets: RocketFlight[] = [];
   /** Grenades still in the hand this frame. */
   private held: THREE.Vector3[] = [];
   private craters: THREE.InstancedMesh;
@@ -349,6 +368,91 @@ export class Effects {
     return 0.18 + dist * 0.035;
   }
 
+  /** Seconds a rocket takes over this distance. */
+  static rocketTime(dist: number) {
+    return 0.42 + dist * 0.085;
+  }
+
+  /**
+   * A Congreve rocket: it leaves the rack along `dir` in a gout of flame, then weaves and
+   * corkscrews to `to` on a thick trail of smoke. `stray` is how wildly it wanders; a dud
+   * buries itself without bursting.
+   */
+  rocket(from: THREE.Vector3, dir: THREE.Vector3, to: THREE.Vector3, dur: number, stray: number, dud: boolean, onImpact?: (p: THREE.Vector3) => void) {
+    const d = from.distanceTo(to), k = Math.min(1, d / 8) * stray;
+    const via = from.clone().addScaledVector(dir, d * 0.45);
+    via.y = Math.max(via.y, from.y + 0.35);
+    this.rockets.push({ from: from.clone(), via, to: to.clone(), t: 0, dur, dud, onImpact, trail: 0, pos: from.clone(), sway: [rand(0.18, 0.42) * k * (Math.random() < 0.5 ? -1 : 1), rand(0.1, 0.26) * k, rand(1.6, 3), Math.random() * 6.28] });
+    // The blast out of its tail scorches the ground behind the rack.
+    const f = this.fire_, back = { x: from.x - dir.x * 0.1, y: from.y - dir.y * 0.1, z: from.z - dir.z * 0.1 };
+    this.flashLight(from, 4, 5);
+    f.spawn({ ...back, vx: -dir.x * 1.4, vy: -dir.y * 1.4, vz: -dir.z * 1.4, life: 0.22, s0: 0.3, s1: 0.42, stretch: 2, tile: FIRE.tongue, r: 2.4, g: 1.15, b: 0.35, a: 1, fadeIn: 0.01, drag: 3 });
+    f.spawn({ ...back, life: 0.18, s0: 0.75, s1: 0.5, tile: FIRE.glow, r: 1.1, g: 0.48, b: 0.13, a: 0.55, fadeIn: 0.01 });
+    const n = Math.round(9 * this.density) + 3;
+    for (let i = 0; i < n; i++) {
+      const v = rand(0.5, 2.6), w = rand(0.82, 0.95);
+      this.smoke.spawn({ ...back, vx: -dir.x * v + rand(-0.35, 0.35), vy: -dir.y * v * 0.4 + rand(0.05, 0.5), vz: -dir.z * v + rand(-0.35, 0.35), drag: 2.6, wind: 0.13, life: rand(3, 6), s0: 0.12, s1: rand(0.7, 1.25), tile: puff(), r: w, g: w, b: w, a: rand(0.4, 0.6), fadeIn: 0.03, vrot: rand(-0.4, 0.4) });
+    }
+  }
+
+  /** Moves the rockets along, trailing fire and smoke, and draws them nose first. */
+  private flyRockets(dt: number) {
+    if (!this.rockets.length) { if (this.rocketMesh) this.rocketMesh.visible = false; return; }
+    if (!this.rocketMesh) {
+      const g = buildRocket(1).translate(0, 0, -0.1);
+      this.rocketMesh = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.25 }), MAX_ROCKETS);
+      this.rocketMesh.frustumCulled = false;
+      this.rocketMesh.castShadow = true;
+      this.group.add(this.rocketMesh);
+    }
+    const dir = new THREE.Vector3(), side = new THREE.Vector3(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), ahead = new THREE.Vector3(0, 0, 1);
+    const at = (r: RocketFlight, t: number, out: THREE.Vector3) => {
+      // Slow off the rack and faster as it burns, along a curve that starts the way the rack points.
+      const u = Math.pow(t, 1.3), a = (1 - u) * (1 - u), b = 2 * u * (1 - u), c = u * u;
+      out.set(r.from.x * a + r.via.x * b + r.to.x * c, r.from.y * a + r.via.y * b + r.to.y * c, r.from.z * a + r.via.z * b + r.to.z * c);
+      const [sx, sy, rate, ph] = r.sway, grow = Math.sin(Math.PI * Math.min(1, u)) * Math.min(1, u * 2.4);
+      side.set(r.to.z - r.from.z, 0, r.from.x - r.to.x).normalize();
+      out.addScaledVector(side, Math.sin(u * rate * 6.28 + ph) * sx * grow * 2.2);
+      out.y = Math.max(out.y + Math.cos(u * rate * 6.28 + ph) * sy * grow * 1.6, this.ground(out.x, out.z) + 0.05 * (1 - u));
+      return out;
+    };
+    let n = 0;
+    for (const r of this.rockets) {
+      r.t += dt / r.dur;
+      const prev = this.tmpV.copy(r.pos);
+      at(r, Math.min(1, r.t), r.pos);
+      dir.subVectors(r.pos, prev);
+      const step = dir.length();
+      if (step > 1e-5) dir.divideScalar(step); else dir.subVectors(r.via, r.from).normalize();
+      // Smoke is laid by distance, so a slow machine draws the same trail as a fast one.
+      const gap = 0.075 / Math.max(0.35, this.density);
+      for (let d = gap - r.trail; d <= step; d += gap) {
+        const k = step > 0 ? d / step : 0, w = rand(0.84, 0.97);
+        const p = { x: prev.x + (r.pos.x - prev.x) * k, y: prev.y + (r.pos.y - prev.y) * k, z: prev.z + (r.pos.z - prev.z) * k };
+        this.smoke.spawn({ ...p, vx: rand(-0.08, 0.08), vy: rand(-0.02, 0.12), vz: rand(-0.08, 0.08), drag: 1.4, wind: 0.12, life: rand(1.8, 4.4), s0: 0.06, s1: rand(0.26, 0.52), tile: puff(), r: w, g: w, b: w * 1.01, a: rand(0.4, 0.6), fadeIn: 0.02, vrot: rand(-0.4, 0.4) });
+        if (Math.random() < 0.5) this.fire_.spawn({ ...p, vx: -dir.x * rand(0.3, 1.6) + rand(-0.4, 0.4), vy: rand(-0.3, 0.4), vz: -dir.z * rand(0.3, 1.6) + rand(-0.4, 0.4), drag: 2, grav: 2, life: rand(0.15, 0.45), s0: 0.02, s1: 0.005, stretch: 3, tile: FIRE.spark, r: 2.6, g: 1.3, b: 0.4, a: 1 });
+      }
+      r.trail = (r.trail + step) % gap;
+      const tail = { x: r.pos.x - dir.x * 0.09, y: r.pos.y - dir.y * 0.09, z: r.pos.z - dir.z * 0.09 };
+      this.fire_.spawn({ ...tail, vx: -dir.x * 0.6, vy: -dir.y * 0.6, vz: -dir.z * 0.6, life: 0.07, s0: 0.13, s1: 0.08, stretch: 2.4, tile: FIRE.tongue, r: 2.8, g: 1.5, b: 0.5, a: 1, fadeIn: 0.005 });
+      this.fire_.spawn({ ...tail, life: 0.06, s0: 0.3, s1: 0.2, tile: FIRE.glow, r: 1.2, g: 0.55, b: 0.16, a: 0.5, fadeIn: 0.005 });
+      if (r.t >= 1) {
+        if (r.dud) {
+          for (let i = 0; i < 3; i++) this.dustKick(r.to);
+          this.addCrater(r.to.x, r.to.z, 0.14);
+        } else this.grenadeBurst(r.to);
+        r.onImpact?.(r.to);
+        continue;
+      }
+      if (n < MAX_ROCKETS) this.rocketMesh.setMatrixAt(n, this.tmpM.compose(r.pos, q.setFromUnitVectors(ahead, dir), one));
+      this.rockets[n++] = r;
+    }
+    this.rockets.length = n;
+    this.rocketMesh.count = Math.min(n, MAX_ROCKETS);
+    this.rocketMesh.visible = n > 0;
+    this.rocketMesh.instanceMatrix.needsUpdate = true;
+  }
+
   /** A hand grenade thrown to land and burst after `dur` seconds, its fuse spitting all the way. */
   grenade(from: THREE.Vector3, to: THREE.Vector3, dur: number, onBurst?: (p: THREE.Vector3) => void) {
     this.projectiles.push({ from: from.clone(), to: to.clone(), bounce: to.clone(), t: 0, dur, arc: 0.3 + from.distanceTo(to) * 0.13, phase: 0, onImpact: onBurst, trail: 0, grenade: true });
@@ -437,6 +541,7 @@ export class Effects {
     this.balls.count = n;
     this.balls.visible = n > 0;
     this.balls.instanceMatrix.needsUpdate = true;
+    this.flyRockets(dt);
 
     for (const l of this.lights) {
       if (l.t >= 1) { l.light.intensity = 0; continue; }
@@ -457,6 +562,7 @@ export class Effects {
     this.fire_.clear();
     this.trails.clear();
     this.projectiles.length = 0;
+    this.rockets.length = 0;
     this.balls.count = 0;
     this.craterCount = 0;
     this.craters.count = 0;
@@ -468,6 +574,7 @@ export class Effects {
     this.earth.dispose();
     this.fire_.dispose();
     this.trails.dispose();
+    if (this.rocketMesh) { this.rocketMesh.geometry.dispose(); (this.rocketMesh.material as THREE.Material).dispose(); }
     this.balls.geometry.dispose();
     (this.balls.material as THREE.Material).dispose();
     this.craters.geometry.dispose();

@@ -22,6 +22,7 @@ const FR_BLUE = '#27407f';
 const FR_RED = '#b3261e';
 const FR_GREEN = '#2f5a3c';
 const CHAMOIS = '#d6b766';
+const PL_CRIMSON = '#ad2446';
 
 const PR_BLUE = '#232f58';
 const PR_RED = '#b3302a';
@@ -33,7 +34,9 @@ const RU_GREEN = '#2a4533';
 const RU_RED = '#b22f26';
 const RU_YELLOW = '#d8b13e';
 
-export type Headgear = 'belgic' | 'stovepipe' | 'french' | 'bicorne' | 'oilskin' | 'fieldcap' | 'kiwer' | 'bearskin' | 'guardshako' | 'mitre';
+export type Headgear = 'belgic' | 'stovepipe' | 'french' | 'bicorne' | 'oilskin' | 'fieldcap' | 'kiwer' | 'bearskin' | 'guardshako' | 'mitre'
+  /** The marines' lacquered round hat, and the horse artillery's crested helmet. */
+  | 'roundhat' | 'tarleton';
 
 export interface FootUniform {
   coat: string;
@@ -81,9 +84,12 @@ export interface FootUniform {
   tallPlume?: boolean;
 }
 
-export type FootKind = 'line' | 'light' | 'gunner' | 'officer' | 'lightOfficer' | 'drummer' | 'bearer'
-  /** The Guard. Modelled, but no regiment in the game wears it yet. */
+type CoreFootKind = 'line' | 'light' | 'gunner' | 'officer' | 'lightOfficer' | 'drummer' | 'bearer'
   | 'grenadier' | 'grenadierOfficer' | 'grenadierBearer';
+
+/** Regiments only one army has. */
+export type NationalFootKind = 'youngGuard' | 'marine' | 'marineOfficer' | 'marineBearer' | 'rocketeer';
+export type FootKind = CoreFootKind | NationalFootKind;
 
 const britLine: FootUniform = {
   coat: BRIT_RED, facing: BRIT_BUFF, lapels: null, lace: WHITE, turnbacks: WHITE,
@@ -172,7 +178,16 @@ const prGrenadier: FootUniform = {
 // The Pavlovsky Grenadiers, who kept their brass mitre caps by the Tsar's leave.
 const ruGrenadier: FootUniform = { ...ruLine, headgear: 'mitre', plume: WHITE, litzen: GOLD };
 
-export const FOOT_UNIFORMS: Record<Faction, Record<FootKind, FootUniform>> = {
+// Tirailleurs of the Young Guard: blue from collar to skirt, red shoulder straps, shakos with a tall plume.
+const frYoungGuard: FootUniform = {
+  ...frLine, lapels: FR_BLUE, turnbacks: FR_RED, plume: WHITE, tallPlume: true, cords: '#c0272d', straps: '#c0272d', gaiters: 'short', cuffFlap: FR_BLUE, swordKnot: '#c0272d',
+};
+// Royal Marines: scarlet with royal blue facings, white trousers and a black round hat.
+const britMarine: FootUniform = {
+  ...britLine, facing: '#2b3a72', trousers: '#e6e1d4', headgear: 'roundhat', pack: null, shoulders: { kind: 'strap', color: BRIT_RED }, straps: '#2b3a72',
+};
+
+const FOOT_UNIFORMS: Record<Faction, Record<CoreFootKind, FootUniform> & Partial<Record<NationalFootKind, FootUniform>>> = {
   british: {
     line: britLine,
     bearer: britBearer,
@@ -191,6 +206,15 @@ export const FOOT_UNIFORMS: Record<Faction, Record<FootKind, FootUniform>> = {
     officer: { ...britLine, lace: GOLD, headgear: 'bicorne', pack: null, shoulders: { kind: 'epaulette', color: GOLD } },
     // Drummers wore "reversed colours": the regiment's facing colour as their coat.
     drummer: { ...britLine, coat: BRIT_BUFF, facing: BRIT_RED, lace: BRIT_RED, turnbacks: BRIT_RED, pack: null },
+    marine: britMarine,
+    marineOfficer: { ...britMarine, lace: GOLD, headgear: 'bicorne', shoulders: { kind: 'epaulette', color: GOLD }, straps: undefined },
+    marineBearer: { ...britBearer, facing: britMarine.facing, trousers: britMarine.trousers, headgear: 'roundhat' },
+    // The Rocket Troop belonged to the Royal Horse Artillery: laced blue jackets and crested helmets.
+    rocketeer: {
+      coat: BRIT_NAVY, facing: BRIT_RED, lapels: null, lace: GOLD, turnbacks: BRIT_RED,
+      trousers: BRIT_GREY, belts: WHITE, plume: WHITE, headgear: 'tarleton', pack: null,
+      shoulders: { kind: 'strap', color: BRIT_NAVY }, straps: BRIT_RED, gaiters: 'short',
+    },
   },
   french: {
     line: frLine,
@@ -210,6 +234,7 @@ export const FOOT_UNIFORMS: Record<Faction, Record<FootKind, FootUniform>> = {
     officer: { ...frLine, headgear: 'bicorne', pack: null, shoulders: { kind: 'epaulette', color: GOLD } },
     // 1812 Imperial livery: green coats with yellow lace.
     drummer: { ...frLine, coat: FR_GREEN, facing: FR_RED, lapels: FR_GREEN, lace: GOLD, pack: null },
+    youngGuard: frYoungGuard,
   },
   prussian: {
     line: prLine,
@@ -240,6 +265,9 @@ export const FOOT_UNIFORMS: Record<Faction, Record<FootKind, FootUniform>> = {
     drummer: { ...ruLine, lace: WHITE, plume: RU_RED, pack: null, shoulders: { kind: 'nest', color: RU_RED }, straps: undefined },
   },
 };
+
+/** What a man of this kind wears; an army without such a regiment dresses him as its line. */
+export const footUniform = (n: Faction, kind: FootKind): FootUniform => FOOT_UNIFORMS[n][kind] ?? FOOT_UNIFORMS[n].line;
 
 /** What else sets an army's foot apart: how its kit is made rather than how it is coloured. */
 export interface FootKitStyle {
@@ -276,7 +304,8 @@ export const FOOT_KIT: Record<Faction, FootKitStyle> = {
   },
 };
 
-export type RiderBody = 'hussar' | 'chasseur';
+type CoreRiderBody = 'hussar' | 'chasseur';
+export type RiderBody = CoreRiderBody | 'lancer';
 
 export interface RiderUniform {
   coat: string;
@@ -287,7 +316,7 @@ export interface RiderUniform {
   pelisse: { cloth: string; fur: string } | null;
   breeches: string;
   sash: string;
-  headgear: 'busby' | 'colpack' | 'shako' | 'skull' | 'oilskin' | 'kiwer' | 'papakha';
+  headgear: 'busby' | 'colpack' | 'shako' | 'skull' | 'oilskin' | 'kiwer' | 'papakha' | 'czapka';
   /** Busby / colpack bag colour. */
   bag: string;
   plume: string;
@@ -296,6 +325,8 @@ export interface RiderUniform {
   sheepskin: string | null;
   /** A closed coat in place of lapels: two rows of buttons in this colour, or null for hidden hooks. */
   buttons?: string | null;
+  /** The coloured front of a lancer's jacket, edged with white. */
+  plastron?: string;
   /** Overalls worn over the boots, with this stripe. */
   overalls?: string;
   /** Belts, gloves and scabbard, where they are not white, white and steel. */
@@ -309,7 +340,7 @@ export interface RiderUniform {
   lance?: string;
 }
 
-export const RIDER_UNIFORMS: Record<Faction, Record<RiderBody, RiderUniform>> = {
+const RIDER_UNIFORMS: Record<Faction, Record<CoreRiderBody, RiderUniform> & { lancer?: RiderUniform }> = {
   british: {
     // British hussars: blue dolman and pelisse, white fur, white breeches.
     hussar: {
@@ -336,6 +367,13 @@ export const RIDER_UNIFORMS: Record<Faction, Record<RiderBody, RiderUniform>> = 
       coat: FR_GREEN, facing: FR_RED, braid: null, pelisse: null,
       breeches: FR_GREEN, sash: FR_RED, headgear: 'colpack', bag: FR_RED, plume: '#2f7a46',
       cloth: FR_GREEN, clothTrim: WHITE, sheepskin: null,
+    },
+    // Polish Lancers of the Guard: dark blue kurtkas with crimson fronts, and square-topped czapkas.
+    lancer: {
+      coat: '#24315f', facing: PL_CRIMSON, braid: null, pelisse: null, plastron: PL_CRIMSON,
+      breeches: '#24315f', sash: WHITE, headgear: 'czapka', bag: PL_CRIMSON, plume: WHITE,
+      cloth: '#24315f', clothTrim: PL_CRIMSON, sheepskin: WHITE, overalls: PL_CRIMSON,
+      shoulders: { kind: 'epaulette', color: WHITE },
     },
   },
   prussian: {
@@ -370,6 +408,8 @@ export const RIDER_UNIFORMS: Record<Faction, Record<RiderBody, RiderUniform>> = 
     },
   },
 };
+
+export const riderUniform = (n: Faction, body: RiderBody): RiderUniform => RIDER_UNIFORMS[n][body] ?? RIDER_UNIFORMS[n].chasseur;
 
 /** Main coat colour per army, used for camp tents and the HQ marquee. */
 export const ARMY_COAT: Record<Faction, string> = { british: BRIT_RED, french: FR_BLUE, prussian: PR_BLUE, russian: RU_GREEN };

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Crosshair, Eye, Grid3x3, Map as MapIcon, Sparkles, Tag, Video, Volume2, VolumeX } from 'lucide-react';
 import { GameState, Nation, Tile } from '../game/types';
-import { NATIONS, getTerrainDefenseBonus, getTerrainMpCost, nationOf } from '../game/engine';
+import { NATIONS, getTerrainDefenseBonus, getTerrainMpCost, isArtillery, nationOf } from '../game/engine';
 import { Battlefield, BattlefieldOptions, CameraView } from './scene/Battlefield';
 import { HoverInfo } from './scene/highlights';
 import { MAP_N, TILE } from './core/constants';
@@ -95,7 +95,7 @@ const Minimap = ({ state, view, onPick, size = 156 }: { state: GameState; view: 
     }
     for (const r of state.regiments) {
       g.fillStyle = ARMY[nationOf(state, r.owner)].unit;
-      const pad = r.type === 'cannon' ? 2.2 : 1.4;
+      const pad = isArtillery(r) ? 2.2 : 1.4;
       g.fillRect(r.x * s + pad, r.y * s + pad, s - pad * 2, s - pad * 2);
       if (r.id === state.selectedUnitId) {
         g.strokeStyle = '#facc15';
@@ -211,8 +211,10 @@ export default function BattlefieldView({ gameState, mapRotation, aiMode, compac
     const tile = gameState.map[info.y]?.[info.x];
     if (!tile) return null;
     const unit = gameState.regiments.find(r => r.x === info.x && r.y === info.y);
-    const def = Math.round(getTerrainDefenseBonus(tile.terrain) * 100);
-    return { tile, unit, def, info };
+    // For the regiment standing there, or else for the one that might march there.
+    const who = unit ?? gameState.regiments.find(r => r.id === gameState.selectedUnitId && r.owner === gameState.currentPlayer);
+    const def = Math.round(getTerrainDefenseBonus(tile.terrain, who) * 100);
+    return { tile, unit, def, info, mp: getTerrainMpCost(tile.terrain, who) };
   }, [hover, gameState]);
 
   if (failed) {
@@ -284,7 +286,7 @@ export default function BattlefieldView({ gameState, mapRotation, aiMode, compac
             <span className="opacity-50">{tooltip.info.x}:{tooltip.info.y}</span>
           </div>
           <div className="opacity-70">
-            {getTerrainMpCost(tooltip.tile.terrain)} MP · {tooltip.def >= 0 ? '+' : ''}{tooltip.def}% def
+            {tooltip.mp} MP · {tooltip.def >= 0 ? '+' : ''}{tooltip.def}% def
             {tooltip.tile.owner ? ` · P${tooltip.tile.owner}` : ''}
           </div>
           {tooltip.unit && (
