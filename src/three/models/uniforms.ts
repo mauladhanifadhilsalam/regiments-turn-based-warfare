@@ -60,6 +60,10 @@ export interface FootUniform {
   straps?: string;
   /** An edging on the collar and cuffs, where they would be lost against the coat. */
   piping?: string;
+  /** A buttoned flap down the outside of each cuff. */
+  cuffFlap?: string;
+  /** A short sabre worn beside the bayonet, with a tassel of this colour on its white knot. */
+  swordKnot?: string;
   /** The greatcoat, rolled and slung over the left shoulder. */
   greatcoat?: string;
   /** Cords looped round a kiwer, and whether it carries a tall plume or a pompon. */
@@ -101,12 +105,12 @@ const prLine: FootUniform = {
   trousers: PR_GREY, belts: WHITE, plume: WHITE, headgear: 'oilskin',
   pack: { body: '#7a5636', roll: null },
   shoulders: { kind: 'strap', color: PR_BLUE }, gaiters: 'short',
-  buttons: '#d2a947', straps: WHITE, greatcoat: '#9a9b9e',
+  buttons: '#d2a947', straps: WHITE, greatcoat: '#9a9b9e', cuffFlap: PR_BLUE, swordKnot: PR_RED,
 };
 
 // Prussian Jäger: green coats with red collars, black belts and hunting rifles.
 const prJaeger: FootUniform = {
-  ...prLine, coat: PR_GREEN, belts: BLACK, pack: null, shoulders: { kind: 'strap', color: PR_GREEN }, straps: PR_RED, greatcoat: undefined,
+  ...prLine, coat: PR_GREEN, belts: BLACK, pack: null, shoulders: { kind: 'strap', color: PR_GREEN }, straps: PR_RED, greatcoat: undefined, cuffFlap: undefined, swordKnot: '#4f7d4a',
 };
 
 // Russian grenadiers: green coats, red collars and shoulder straps, white trousers, tall black plumes.
@@ -115,7 +119,7 @@ const ruLine: FootUniform = {
   trousers: WHITE, belts: WHITE, plume: BLACK, headgear: 'kiwer', cords: WHITE, tallPlume: true,
   pack: { body: BLACK, roll: '#94897a' },
   shoulders: { kind: 'strap', color: RU_GREEN }, gaiters: 'long',
-  buttons: '#d2a947', straps: RU_RED,
+  buttons: '#d2a947', straps: RU_RED, cuffFlap: RU_GREEN, swordKnot: RU_RED,
 };
 
 // Russian Jägers: green from collar to ankle, piped red, with black belts.
@@ -163,7 +167,7 @@ export const FOOT_UNIFORMS: Record<Faction, Record<FootKind, FootUniform>> = {
     light: prJaeger,
     lightOfficer: { ...prJaeger, headgear: 'fieldcap', shoulders: { kind: 'epaulette', color: SILVER }, straps: undefined },
     // Artillery: blue with black collars and cuffs edged in red.
-    gunner: { ...prLine, facing: BLACK, piping: PR_RED, belts: BLACK, straps: PR_RED, pack: null, greatcoat: undefined },
+    gunner: { ...prLine, facing: BLACK, piping: PR_RED, belts: BLACK, straps: PR_RED, pack: null, greatcoat: undefined, cuffFlap: undefined },
     // Officers left their shakos behind for the peaked field cap.
     officer: { ...prLine, headgear: 'fieldcap', pack: null, greatcoat: undefined, shoulders: { kind: 'epaulette', color: SILVER }, straps: undefined },
     drummer: { ...prLine, pack: null, greatcoat: undefined, shoulders: { kind: 'nest', color: PR_RED }, straps: undefined },

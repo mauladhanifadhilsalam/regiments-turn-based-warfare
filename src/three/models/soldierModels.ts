@@ -236,6 +236,16 @@ const accoutrements = (b: GeoBuilder, kind: FootKind, u: FootUniform, n: Faction
     b.surf('brass').box(0.0085, 0.009, 0.0065, BRASS, { p: [0.0585, 0.113, -0.051] });
   }
   if (b.lod > 1) return;
+  if (u.swordKnot) {
+    // A short sabre with a brass hilt, a white knot looped round it and a coloured tassel.
+    b.surf('leather').limb([0.056, 0.222, -0.001], [0.07, 0.108, -0.026], 0.0085, 0.005, BLACK);
+    b.surf('brass').limb([0.0545, 0.24, 0.003], [0.056, 0.222, -0.001], 0.0062, 0.0062, BRASS).limb([0.0555, 0.2245, -0.011], [0.0565, 0.2215, 0.009], 0.0042, 0.0042, BRASS);
+    if (b.lod === 0) {
+      b.limb([0.0555, 0.223, 0.009], [0.0545, 0.24, 0.0105], 0.0026, 0.0026, BRASS).box(0.0075, 0.01, 0.0065, BRASS, { p: [0.0702, 0.107, -0.0263] });
+      b.surf('linen').limb([0.0575, 0.234, 0.0085], [0.0605, 0.207, 0.0095], 0.0032, 0.0022, WHITE);
+    }
+    b.surf('fur').ball(1, u.swordKnot, { p: [0.0615, 0.2005, 0.0098], s: [0.0044, 0.0078, 0.0044] }, 1);
+  }
   if (n === 'british') {
     // White haversack and the blue wooden canteen.
     b.surf('linen').loft([
@@ -485,6 +495,16 @@ export const oilskinShako = (b: GeoBuilder) => {
   ], 18, skin, { p: [0, 0, -0.0015], caps: false });
   hatPeak(b);
   if (b.lod === 0) for (const t of [-1.1, 1.1, Math.PI]) b.limb([Math.sin(t) * 0.036, y + 0.008, Math.cos(t) * 0.036 - 0.0015], [Math.sin(t) * 0.0412, y + 0.054, Math.cos(t) * 0.0412 - 0.0015], 0.0022, 0.0022, '#34343a'); // seams
+  if (b.lod < 2) {
+    // The drawn-in rim, the plate showing through at the front, and the tapes that close the cover behind.
+    b.surf('leather').lathe([[0.0431, y + 0.0555], [0.0446, y + 0.0575], [0.0444, y + 0.0605], [0.0436, y + 0.0615]], 18, '#2d2d32', { p: [0, 0, -0.0015], caps: false });
+    b.ball(1, '#252528', { p: [0, y + 0.03, 0.0344], s: [0.0165, 0.0175, 0.0032], r: [-0.13, 0, 0] }, 2);
+  }
+  if (b.lod === 0) {
+    b.surf('linen');
+    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) b.limb([s * 0.0055, y + 0.011 + i * 0.0115, -0.0375 - i * 0.001], [-s * 0.0055, y + 0.0195 + i * 0.0115, -0.0384 - i * 0.0011], 0.0017, 0.0017, '#6d6a62');
+    for (const s of [-1, 1]) b.limb([0, y + 0.0095, -0.0378], [s * 0.0078, y + 0.0005, -0.0385], 0.0021, 0.0017, '#6d6a62');
+  }
   b.surf('fur').ball(1, WHITE, { p: [0, y + 0.0695, 0.0355], s: [0.0084, 0.0072, 0.0072] }, 1);
   if (b.lod < 2) b.ball(1, BLACK, { p: [0, y + 0.0785, 0.0355], s: [0.0068, 0.0062, 0.006] }, 1);
 };
@@ -613,7 +633,7 @@ export const buildUpperArm = (coat: string, shoulders: FootUniform['shoulders'],
 };
 
 /** Forearm, laced cuff and a hand closed on whatever it holds; the grip is at -MAN.fore. */
-export const buildForearm = (coat: string, cuff: string, lace: string | null, lod: Lod = 0, glove: string | null = null, extra?: (b: GeoBuilder) => void) => {
+export const buildForearm = (coat: string, cuff: string, lace: string | null, lod: Lod = 0, glove: string | null = null, extra?: (b: GeoBuilder) => void, flap?: string) => {
   const b = new GeoBuilder(lod);
   b.surf('wool').loft([
     { c: [0, 0.0075, 0], a: 0.0095, b: 0.01, fine: true }, { c: [0, 0, 0], a: 0.0148, b: 0.0155 }, { c: [0, -0.024, 0], a: 0.0142, b: 0.0148 },
@@ -623,6 +643,11 @@ export const buildForearm = (coat: string, cuff: string, lace: string | null, lo
     b.surf('linen').lathe([[0.0153, -0.0485], [0.0155, -0.0445]], 12, lace, { caps: false });
     b.surf('brass');
     for (let i = 0; i < 3; i++) b.ball(0.0023, BRASS, { p: [0.0155, -0.05 - i * 0.0058, -0.002] }, 0);
+  }
+  if (flap && lod < 2) {
+    // The buttoned flap down the outside of the cuff.
+    b.surf('wool').box(0.0026, 0.0245, 0.0108, flap, { p: [0.0152, -0.0555, -0.001] });
+    if (lod === 0) { b.surf('brass'); for (let i = 0; i < 3; i++) b.ball(0.0022, BRASS, { p: [0.0168, -0.0475 - i * 0.008, -0.001] }, 0); }
   }
   // A fist: palm, curled fingers and thumb.
   const skin = glove ?? SKIN;
@@ -693,7 +718,7 @@ export const buildFootForearm = (kind: FootKind, n: Faction, lod: Lod) => {
   return buildForearm(u.coat, u.facing, u.lace && kind !== 'light' ? u.lace : u.piping ?? null, lod, officer ? WHITE : null, kind === 'drummer' ? b => {
     // The drumstick, tipped with its acorn, held through the fist.
     b.surf('wood', 'z').rod([0, -MAN.fore, -0.02], [0, -MAN.fore - 0.022, 0.075], 0.0024, '#7a4a26', 5).ball(0.0042, '#7a4a26', { p: [0, -MAN.fore - 0.0225, 0.077] }, 1);
-  } : undefined);
+  } : undefined, u.cuffFlap);
 };
 
 // ---------------------------------------------------------------------------
