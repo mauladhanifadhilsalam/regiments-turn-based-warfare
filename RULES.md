@@ -2,6 +2,8 @@
 
 Welcome to **Regiments**, a turn-based strategy game of maneuver, supply, and attrition.
 
+Two armies meet: the **British** in red and the **French** in blue. In a skirmish, player 1 chooses one of them and player 2 gets the other. That sets names, uniforms and flags. The rules are the same for both.
+
 The unit, terrain and supply tables below are checked against the game code by `src/game/docs.test.ts`.
 
 ---
@@ -10,7 +12,7 @@ The unit, terrain and supply tables below are checked against the game code by `
 Pick a battle in the menu. The **Briefing** says exactly how each side can win it, and you can open it again at any time. The rules for units, terrain and combat are the same in every battle.
 
 ### Skirmish
-Equal armies on a random map. The southern half mirrors the northern half, so both sides fight over the same ground. You win as soon as you do **one** of the following:
+A random map, whose southern half mirrors the northern half, so both sides fight over the same ground. Each side picks one of four armies that cost about the same: combined arms, cavalry corps, light division or grand battery. A **map code** brings back the same map. You win as soon as you do **one** of the following:
 1.  **Decapitation Strike**: Capture the enemy **Command Center (CC)** by moving any unit onto it.
 2.  **Strategic Dominance**: Own the **Strategic Point** (10:10) at the end of **5 of your own turns** in a row.
 3.  **Annihilation**: Destroy every enemy regiment. If both armies fall in the same exchange, the attacker wins.
@@ -56,16 +58,16 @@ Player 1 starts with 100 supply. Player 2 starts with 150, because moving second
 
 | Unit Type | Men | Attack | Defense | MP | Range | Cost |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Line Infantry** | 1000 | 18 | 12 | 3 | 2 | 100 |
-| **Light Infantry** | 600 | 14 | 6 | 4 | 3 | 120 |
-| **Cannon** | 150 | 35 | 2 | 2 | 8 | 200 |
-| **Hussars** | 400 | 35 | 5 | 6 | 1 | 150 |
-| **Chasseurs** | 400 | 12 | 5 | 6 | 3 | 180 |
+| **Line Infantry** | 1000 | 18 | 12 | 3 | 2 | 300 |
+| **Light Infantry** | 600 | 14 | 6 | 4 | 3 | 360 |
+| **Cannon** | 150 | 35 | 2 | 2 | 8 | 600 |
+| **Hussars** | 400 | 35 | 5 | 6 | 1 | 450 |
+| **Chasseurs** | 400 | 12 | 5 | 6 | 3 | 540 |
 
-*   **Line Infantry**: The main battle force. Fires only forwards. Can form a **Box Formation**, and blocks gaps in its line.
+*   **Line Infantry**: The main battle force. Fires only forwards, and charges with the **bayonet** at close quarters. Can form a **Box Formation**, and blocks gaps in its line.
 *   **Light Infantry**: Fires in all directions. Line infantry cannot return its fire.
 *   **Cannon**: Very long range, but weak against adjacent and entrenched targets. Can erect **Palisades**. Cannot cross a river.
-*   **Hussars**: Light cavalry. Deadly against light infantry and against the rear of line infantry.
+*   **Hussars**: Light cavalry. Deadly against light infantry and against the flanks of line infantry.
 *   **Chasseurs**: Fast mounted skirmishers. Fire in all directions. Line infantry cannot return their fire.
 
 ---
@@ -100,29 +102,43 @@ Player 1 starts with 100 supply. Player 2 starts with 150, because moving second
 *   **Damage** = men × attack × bonuses × (1 − defense), give or take 10%.
 *   **Defense** adds up the unit's own value, terrain, entrenchment and palisades, up to 95%.
 *   **Return Fire**: The target shoots back at the same moment if the attacker is in its range and firing line.
-    *   Line infantry cannot return fire against light infantry or chasseurs.
+    *   Line infantry cannot return fire against light infantry or chasseurs. A box formation can against chasseurs.
     *   Attacking hussars take 60% less return fire, unless they attack a box formation.
+    *   The bonuses below count for return fire too. So a unit that attacks something on its own flank is hit harder: face your target.
+*   **Flanks**: The front of a unit is the 90° cone ahead of it. An attack from anywhere else, the side or the rear, is an attack in the flank.
 
 | Bonus | Damage |
 | :--- | :--- |
-| Attack from **behind** (anywhere to the rear of the target; its sides do not count) | ×1.5 |
-| Hussars attacking line infantry from behind | ×2 instead |
-| Hussars against light infantry | ×2.5, multiplied by any bonus from behind |
-| Chasseurs against light infantry | ×1.5, multiplied by any bonus from behind |
-| Hussars against a box formation | ×0.25 |
-| Any attack or return fire **by** a box formation | ×0.5 |
-| Cannon against an adjacent target | ×0.3, and no other bonus |
+| Attack in the **flank** (the side or the rear) | ×1.5 |
+| Hussars attacking line infantry in the flank | ×2 instead |
+| Hussars against light infantry | ×2.5, multiplied by any bonus for the flank |
+| Chasseurs against light infantry | ×1.5, multiplied by any bonus for the flank |
+| Hussars and chasseurs against a box formation | ×0.25 |
+| Cannon against a box formation | ×2 |
+| Any attack or return fire **by** a box formation, except against cavalry | ×0.5 |
+| Cannon against an adjacent target | ×0.3 instead of any bonus for the flank |
 | Cannon against an entrenched target | ×0.5 |
+
+### Bayonet charge
+Line infantry that attacks an **adjacent** enemy charges with the bayonet instead of firing, unless it is in a box formation.
+
+*   Entrenchment and palisades protect **neither** side. Terrain still counts.
+*   The charge does ×1.2 damage, on top of any bonus for the flank.
+*   The defender always fights back, whatever it is and wherever it faces, at ×0.9. A unit that is charged in the flank fights back at half of that.
+
+So a volley hardly hurts an entrenched line, and a charge ignores its earthworks.
 
 ---
 
 ## 🛡️ Special Abilities
-*   **Entrench (at least 1 MP, uses all of it)**: +45% defense for any unit. Lost when the unit moves, kept when it turns. Not possible on an objective.
+*   **Entrench (at least 1 MP, uses all of it)**: +60% defense for any unit, and cannon do it half damage. Not possible on an objective.
+    *   An entrenched unit can turn and attack, but **cannot move**. Leaving the earthworks costs 1 MP, and the unit can then march with what is left.
 *   **Box Formation (1 MP to form, 1 MP to disband)**: Line infantry only.
-    *   Fires in all directions, but at half strength.
-    *   Has no rear, so attacks from behind get no bonus.
-    *   Hussars do a quarter of their usual damage to it, and take its return fire in full.
-    *   Cannot move, and is no better protected against infantry or cannon.
+    *   Fires in all directions, but does half damage to anything except cavalry.
+    *   Has no flank.
+    *   Hussars and chasseurs do a quarter of their usual damage to it, and take its return fire in full.
+    *   Cannon do it **double** damage.
+    *   Cannot move, and does not charge with the bayonet.
 *   **Palisades (at least 1 MP, uses all of it, to erect or remove)**: Cannon only.
     *   +70% defense.
     *   Cannot move or turn, and fires only into a 90° cone to the front.
@@ -130,9 +146,10 @@ Player 1 starts with 100 supply. Player 2 starts with 150, because moving second
 ---
 
 ## 💡 Tactical Tips
-*   **Watch Your Rear**: Damage from behind is half as much again, and double from hussars.
-*   **Dig In**: An entrenched line regiment takes about half the damage it would take in the open. On good ground it is close to untouchable.
-*   **Form a Box in Time**: A box formation shrugs off hussars, but loses a firefight against a line.
+*   **Watch Your Flanks**: Damage in the flank is half as much again, and double from hussars.
+*   **Dig In**: Shot does an entrenched line regiment little harm. A bayonet charge does, so keep the enemy's line at a distance.
+*   **Storm the Earthworks**: March line infantry up to a dug-in enemy, face it, and charge.
+*   **Form a Box in Time**: A box formation shrugs off cavalry, but it is a gift to enemy guns.
 *   **Combined Arms**: Use hussars to hunt down light infantry, and skirmishers to wear down line infantry without losses.
 *   **Hold the Ways In**: Block the ways to an objective, because one enemy unit reaching it resets your count.
 *   **Count Your Losses**: In a scenario, winning every exchange but breaking first still loses the battle.

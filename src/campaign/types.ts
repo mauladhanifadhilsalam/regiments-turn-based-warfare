@@ -35,6 +35,8 @@ export interface Army {
   id: string;
   name: string;
   side: Side;
+  /** Who leads it into battle. */
+  general: string;
 }
 
 /** Everything about an operation that does not change while it is played. */

@@ -75,9 +75,19 @@ describe('the bot', () => {
     expect(watch(nearly).state).toMatchObject({ winner: 1, ending: 'broke' });
   });
 
+  it('climbs out of its earthworks to march', () => {
+    const s = openField([unit('a', 'hussars', 1, 10, 4, 'north', { isEntrenched: true }), unit('b', 'line_infantry', 2, 2, 10)]);
+    expect(watch(s)).toMatchObject({ orders: ['ent a', 'mv a 10:1'], state: { winner: 1 } });
+  });
+
+  it('charges a dug-in enemy with the bayonet rather than shoot at him', () => {
+    const s = scenarioField([unit('a', 'line_infantry', 1, 10, 12), unit('b', 'line_infantry', 2, 10, 10, 'south', { isEntrenched: true, men: 700 })]);
+    expect(watch(s).orders.slice(0, 2)).toEqual(['mv a 10:11', 'eg a b']);
+  });
+
   it('brings on reserves when they are due and raises regiments for supply', () => {
     expect(watch({ ...createBattle(SCENARIOS[1].setup(1)), turn: 2 }).orders).toEqual(expect.arrayContaining(['spawn p1-l3', 'spawn p1-c1']));
-    expect(watch(createSkirmish(1)).orders).toContain('spawn line_infantry');
+    expect(watch({ ...createSkirmish(1), supply: { 1: 300, 2: 0 } }).orders).toContain('spawn line_infantry');
   });
 });
 

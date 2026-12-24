@@ -33,6 +33,7 @@ export const paintOverlay = (
   data: Uint8Array,
   state: GameState,
   hover: { x: number; y: number } | null,
+  canCommand: boolean,
   reachCache: { id: string; sig: string; reach: Reach } | null,
 ): { hover: HoverInfo | null; reachCache: { id: string; sig: string; reach: Reach } | null } => {
   data.fill(0);
@@ -50,7 +51,7 @@ export const paintOverlay = (
     data[i + 3] = Math.round(a * 255);
   };
 
-  const mine = sel.owner === state.currentPlayer && !state.winner;
+  const mine = sel.owner === state.currentPlayer && !state.winner && canCommand;
   const occupiedBy = new Map(state.regiments.map(r => [key(r.x, r.y), r]));
 
   // Firing arc (shown for any selected unit so you can read enemy threats too).
@@ -66,7 +67,7 @@ export const paintOverlay = (
 
   let reach: Reach | null = null;
   let cache = reachCache;
-  if (mine && sel.mp > 0 && !sel.isBoxFormation && !sel.isPalisaded) {
+  if (mine && sel.mp > 0 && !sel.isBoxFormation && !sel.isPalisaded && !sel.isEntrenched) {
     const sig = `${sel.x},${sel.y},${sel.mp},${state.regiments.map(r => `${r.id}${r.x}.${r.y}`).join('|')}`;
     if (cache && cache.id === sel.id && cache.sig === sig) reach = cache.reach;
     else {

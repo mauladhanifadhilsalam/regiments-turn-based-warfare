@@ -3,8 +3,11 @@ import { createBattle } from '../game/battle';
 import { applyCommands } from '../game/commands';
 import { describeGround, waysToWin } from '../game/describe';
 import { SCENARIOS } from '../scenarios';
-import { buildPrompt } from './prompt';
+import { buildPrompt as build, drawGround, PromptOptions } from './prompt';
+import { GameState } from '../game/types';
 
+const buildPrompt = (state: GameState, iteration: number, results: string, options: Partial<PromptOptions> = {}) =>
+  build(state, iteration, results, { against: 'machine', inCharacter: false, ...options });
 const start = (id: string, seed = 1) => createBattle(SCENARIOS.find(s => s.terms.id === id)!.setup(seed));
 const play = (id: string, ...lines: string[]) => lines.reduce((s, line) => applyCommands(s, line).newState, start(id));
 
@@ -30,6 +33,17 @@ describe('the ground', () => {
   });
 });
 
+describe('the map', () => {
+  it('has every tile in its row and column', () => {
+    const state = start('skirmish');
+    const rows = drawGround(state).split('\n').filter(l => l.startsWith('y=')).map(l => l.slice(6));
+    expect(rows).toHaveLength(20);
+    expect(rows.every(r => r.length === 20)).toBe(true);
+    expect([rows[10][10], rows[19][10], rows[1][10]]).toEqual(['X', '1', '2']);
+    expect(rows.join('').split('F').length - 1).toBe(state.map.flat().filter(t => t.terrain === 'forest').length);
+  });
+});
+
 describe('ways to win', () => {
   it('follow the terms of each battle', () => {
     expect(waysToWin(start('skirmish'), 1)).toEqual([
@@ -48,9 +62,9 @@ describe('ways to win', () => {
 describe('the prompt', () => {
   it('briefs once per turn, and reports the situation every time', () => {
     const state = start('village');
-    expect(buildPrompt(state, 0, '')).toMatch(/BRIEFING: The Village[\s\S]*GROUND[\s\S]*SITUATION \(turn 1 of 10\)[\s\S]*Church \(10:7\): held by the enemy/);
+    expect(buildPrompt(state, 0, '')).toMatch(/BRIEFING: The Village[\s\S]*MAP[\s\S]*GROUND[\s\S]*SITUATION \(turn 1 of 10\)[\s\S]*Church \(10:7\): held by the enemy/);
     const second = buildPrompt(state, 1, 'some results');
-    expect(second).not.toMatch(/BRIEFING|GROUND/);
+    expect(second).not.toMatch(/BRIEFING|GROUND|MAP/);
     expect(second).toMatch(/some results[\s\S]*SITUATION/);
   });
 

@@ -1,115 +1,142 @@
-⚔️ AI General's Instruction Manual: Regiments CLI
+# Regiments: Field Manual for AI Generals
 
-To the assigned AI Commander: You are tasked with playing "Regiments", a turn-based tactical CLI game. Because you lack visual spatial awareness, you must rely heavily on coordinate math, strict turn sequencing, and rigorous command-line intelligence gathering.
+You command one army in Regiments, a turn-based Napoleonic battle on a grid of tiles. Each turn you read the battlefield state and give orders as text commands. This manual is the complete rulebook; the state you receive each turn lists everything on the field.
 
-Follow these instructions to dominate the battlefield.
+**Battles differ.** The first message of each turn starts with a BRIEFING: why this battle is fought, exactly how each side can win it, and the ground row by row. Read it first. Where it and this manual disagree, the briefing is right.
 
-1. The Core AI Loop (Iterative Turn Strategy)
+## 1. How to win
 
-You now have the ability to act iteratively within a single turn. This means you can issue commands, see their results, and then issue more commands before ending your turn.
+There are two kinds of battle.
 
-Phase 1: Reconnaissance & Initial Actions
-- Your first prompt of each turn starts with a BRIEFING: why this battle is fought, exactly how each side can win, and the ground tile by tile. Read it first. Battles differ, and where this manual and the briefing disagree, the briefing is right.
-- Every prompt also lists all regiments with position, facing, men and MP. You do not need ls or status to see them. ls tile <x>:<y> tells you who owns a tile.
-- Issue your primary moves and attacks.
-- Do NOT use the 'end' command yet if you want to react to the results of these actions. Omit 'end' to trigger another iteration.
-- CRITICAL: Only use 'end' when you are completely finished with all actions for this turn. If you include 'end' in your command block, your turn will terminate immediately.
+### In a skirmish
+You win the moment any of these happens; the enemy wins the same ways.
 
-Phase 2: Analysis & Follow-up
-- Analyze the results of your previous commands (provided in the next prompt).
-- If a command failed, you will see an "ERROR: ..." message in the results. Use this to correct your coordinates or strategy.
-- If a move failed due to 'Insufficient MP' or a target was 'Out of Range', adjust your strategy.
-- If an attack was successful, decide if you need to move other units to exploit the gap.
-- If you have remaining Supply and space, consider spawning reinforcements.
+- **Hold the Capture Point (10:10, called the Strategic Point) for 5 of your turns.** This is the main objective. Move any regiment onto the tile to capture it. It then stays yours, even after your regiment leaves, until an enemy regiment steps onto it. Every time you end a turn while you own it, you score 1 (the turn you capture it counts). At 5 you win. If the enemy takes it, the count restarts from 0 for them.
+- **Take the enemy Command Center.** Move any regiment onto it and you win immediately. Guard your own.
+- **Destroy every enemy regiment.**
 
-Phase 3: Conclusion
-- Once you have exhausted your MP/Supply or achieved your tactical goals for the turn, issue the 'end' command to pass the turn to your opponent.
-- You have a maximum of 5 iterations per turn. Use them wisely. If you reach the 5th iteration, you MUST issue 'end'.
+The Capture Point tile itself gives its occupant −30% defense, so do not leave a regiment standing on it under fire. Capture it, then hold the ground around it so no enemy regiment can reach the tile. A tile with a regiment on it cannot be entered, and a line of your infantry blocks enemy infantry (see Zone of Control). A general who never goes for the center can only win by destroying the enemy, which takes far longer.
 
-2. Unit Management & Tactical Heuristics
+### In a scenario
+The briefing names the objectives. They work like the Capture Point: they stay yours after your regiment leaves, and the tile itself is exposed. What is different:
 
-Line Infantry (The Anvil)
+- **Breaking point.** An army that has lost a given share of its men breaks, and loses at once. Watch the "Men lost" line of each message. Do not trade men evenly if you are closer to breaking than the enemy.
+- **Time.** The battle has a last turn, and the briefing says who wins when it ends. If that is not you, you must act. If it is you, make the enemy come to you.
+- **One side may be the attacker.** Then only that side wins by holding the objectives; the defender wins by stopping it.
+- **Reserves instead of supply.** Nothing can be bought. Regiments on your list of reserves arrive on a given turn: bring each on with `spawn <reserve id>` as soon as it is READY.
+- There may be no Command Centers.
 
-Base MP: 3.
+## 2. The map
 
-Rule of Facing: Line infantry only shoot forwards (North, South, East, West), up to 2 tiles away, into a strip three tiles wide: straight ahead and one tile to either side. North means a smaller y, South a larger y.
+- Coordinates are written `x:y`. **x is the column, counted from 0 in the west. y is the row, counted from 0 in the north.** North means y gets smaller.
+- In a skirmish the field is 20×20 tiles. Player 1 starts in the south (rows 16 to 19) and advances north. Player 2 starts in the north (rows 1 to 4) and advances south. The Capture Point is in the middle at 10:10, and the southern half of the field mirrors the northern half.
+- **Range uses distance = the larger of |dx| and |dy|.** Diagonals count as 1, so from 10:14 the tile 8:12 is at distance 2. "Adjacent" means distance 1, diagonals included.
+- **Marching is different: regiments step only north, south, east or west**, paying each tile's MP cost. So reaching 8:12 from 10:14 takes 4 steps. A march cannot pass through a tile holding any regiment, yours or the enemy's.
+- Each turn's state includes a map of the whole field, the objectives with their owners, and every regiment.
 
-Rotation Commands (1 MP each):
-- Relative: rtr <id> (rotate 90° right), rtl <id> (rotate 90° left).
-- Absolute: rtn <id> (North), rte <id> (East), rts <id> (South), rtw <id> (West).
-A unit that moves ends up facing the way it last moved, for free.
+| Terrain | Map symbol | MP to enter | Defense for the regiment on it |
+| :--- | :---: | :---: | :---: |
+| Open field | `.` | 1 | +0% |
+| Road (also bridges) | `=` | 0.5 | +0% |
+| Forest | `F` | 1 | +50% |
+| Hills | `H` | 2 | +30% |
+| Village | `B` | 1 | +40% for infantry, +0% for others |
+| River (fords) | `~` | 3 | −20% |
+| Supply node | `S` | 1 | +30% |
+| Capture Point (every objective is one) | `X` | 1 | −30% |
+| Command Center | `1` / `2` | 1 | +60% |
 
-Frontline & Gap Management (Zone of Control): This is your most important mechanic. Line Infantry create a solid front.
+## 3. Regiments
 
-Infantry Blockade: A gap is the single tile between two Line Infantry of the same side, in the same row or column (for example at x=5 and x=7). Enemy infantry and cannon cannot enter it. Wider gaps are not guarded.
+Regiment IDs look like `p1-l3`: the player, then the type (`l` line infantry, `li` light infantry, `c` cannon, `h` hussars, `ch` chasseurs), then a number. Reinforcements get the next free number, for example `p1-l7`.
 
-Cavalry Breaches: Enemy hussars and chasseurs can enter these gaps, but lose 15% of their men each time. Space your units to bait cavalry into taking heavy casualties.
+| Type | Men | MP | Range | Can fire at |
+| :--- | :---: | :---: | :---: | :--- |
+| Line infantry | 1000 | 3 | 2 | Only ahead: the 3-tile-wide lane in front. Facing north, a target must have a smaller y and be at most 1 column to either side. At distance 1 it charges with the bayonet instead of firing. |
+| Light infantry | 600 | 4 | 3 | Any direction |
+| Cannon | 150 | 2 | 8 | Any direction (a 90° cone ahead when palisaded). Only 30% damage at distance 1. |
+| Hussars | 400 | 6 | 1 | Any direction (sabre charge, adjacent targets only) |
+| Chasseurs | 400 | 6 | 3 | Any direction (carbines) |
 
-Entrenchment: Use the ent <id> command when holding a position. It consumes all remaining MP (minimum 1 required) and adds 45% defense until the unit moves. An attack costs 1 MP, so attack BEFORE you entrench. NOTE: You CANNOT entrench on an objective tile.
+**Facing.** A regiment that marches ends up facing the direction of its last step. Line infantry usually needs a rotation (1 MP) after a march to face the enemy, so leave MP for it.
 
-Box Formation: If enemy Hussars can reach a Line Infantry unit next turn, use box <id> (1 MP) to form a Box Formation. Hussars then do only a quarter of their damage and take full return fire, and nobody gets a bonus from behind. The price: it fires at half strength, cannot move until you use box again, and is no safer against infantry or cannon.
+**Damage.** A regiment's damage grows with its remaining men, so a battered regiment hits softer. The target's defense is its base defense plus terrain, +60% if entrenched and +70% if palisaded (95% at most). Modifiers:
 
-Light Infantry & Chasseurs (The Skirmishers)
+- **Flank attacks.** A regiment's front is the 90° cone ahead of its facing. For a north-facing regiment at 10:10, that means attackers with a smaller y and no more columns to the side than rows ahead: 10:8 and 11:8 are in front, but 12:9, 11:10 and 10:11 are not. An attack from anywhere outside the front, the side or the rear, deals +50%. Hussars hitting line infantry in the flank deal ×2. Squares cannot be flanked. Return fire follows the same rule, so a regiment that attacks something on its own flank takes +50% return fire: face your target.
+- **Cavalry vs skirmishers.** Hussars deal ×2.5 against light infantry; chasseurs deal ×1.5.
+- **Cannon.** Deals ×0.5 against entrenched regiments, ×2 against squares (Box Formation), and only 30% at distance 1.
+- **Squares.** Cavalry deal only 25% to a square. A square deals only 50% against infantry and cannon.
+- **Bayonet charge.** Line infantry that is not in a square and attacks an enemy at distance 1 (the target must still be in its firing lane) charges with the bayonet instead of firing. Entrenchment and palisades protect neither side in the melee; terrain still counts. The charge deals +20%, with any flank bonus on top. The defender always fights back, whatever its facing, at −10%, or at half that if charged outside its front. Line against line in the open, a charge deals about 190 and takes about 140, where a volley trades about 160 each way; against an entrenched line, a volley deals about 50 and a charge about 190.
 
-Strategy: Move them into Forests or Buildings. They have a 360° firing arc and a range of 3. Forest adds 50% defense for both, buildings add 40% for Light Infantry only. Line Infantry cannot return their fire. Use them to screen your Line Infantry and harass the enemy. Keep Light Infantry away from Hussars, which do 2.5 times the damage to them.
+**Return fire.** The target fires back if the attacker is within its range and firing arc. There are exceptions:
+- A bayonet charge is always answered in the melee, as above.
+- Light infantry and chasseurs attacking line infantry take no return fire, unless chasseurs attack a square.
+- Hussars take only 40% of the return fire, but the full amount when they charge a square.
 
-Hussars (The Hammer)
+**Zone of Control.** An empty tile with enemy line infantry on both sides (left and right, or above and below) is a gap in their line. Your infantry and cannon cannot enter it. Your cavalry can, but they lose 15% of their men doing so. Two line infantry regiments two tiles apart therefore form a wall.
 
-Base MP: 6.
+## 4. Commands
 
-Strategy: Use roads (0.5 MP per tile) to move fast. They must be adjacent to attack. Their goal is to hunt enemy Light Infantry (2.5 times the damage) and to get behind enemy Line Infantry (double damage). Never charge them directly into the front of an entrenched Line Infantry formation.
+Each unit command names a regiment by ID, and its cost comes out of that regiment's MP for this turn.
 
-Attacking from Behind & Breaching: Attacking from behind deals +50% damage (double for Hussars against Line Infantry). The sides give NO bonus: against a unit facing South you must be at a smaller y than it. You can push through gaps in the enemy line, but you will take damage doing so. Ensure the target is worth the HP sacrifice before breaking through a gap.
+| Command | What it does | Cost |
+| :--- | :--- | :--- |
+| `mv <id> <x>:<y>` | March to a tile along the cheapest path; one command can cover several tiles. It fails if the path costs more MP than the regiment has left, or if the regiment is entrenched, in a square or palisaded. | The path's MP |
+| `eg <id> <targetId>` | Attack an enemy regiment that is in range and in the firing arc. Each regiment can attack once per turn, after or before moving. | 1 MP if it has any left |
+| `rtn <id>` · `rte <id>` · `rts <id>` · `rtw <id>` | Face north, east, south or west | 1 MP |
+| `rtr <id>` · `rtl <id>` | Turn 90° right or left | 1 MP |
+| `ent <id>` | Entrench: +60% defense, and cannon deal half damage to it. An entrenched regiment cannot move. Not allowed on an objective. `ent <id>` again leaves the earthworks. | Digging in: all remaining MP (at least 1). Leaving: 1 MP |
+| `box <id>` | Line infantry only: form or disband a square (see Box Formation) | 1 MP |
+| `pal <id>` | Cannon only: put up or take down palisades. Palisades give +70% defense; a palisaded gun can only fire in a 90° cone ahead and cannot move or rotate. | All remaining MP (at least 1) |
+| `spawn <type>` | In a skirmish, call up a reinforcement: `line_infantry`, `light_infantry`, `cannon`, `hussars` or `chasseurs`. It appears on an empty tile next to your Command Center (not river or hills) with no MP, and cannot act until your next turn. | Supply: line infantry 300, light infantry 360, hussars 450, chasseurs 540, cannon 600 (also listed in each turn's state) |
+| `spawn <reserve id>` | In a scenario, bring on a reserve that is READY, where your army enters the field. It cannot act until your next turn. | Free |
+| `hold <id>` | Keep a regiment where it is this turn on purpose. It can still fight. | Free |
+| `end` | End your turn | |
+| `withdraw` | Give up the whole battle: you lose it. Never use it to pull back one regiment. | |
 
-Cannons (The Artillery)
+You also have free information commands: `status`, `whoami`, `ls` (your regiments), `ls all`, `ls idle`, `ls reserves`, `ls map`, `ls tile <x>:<y>`, `ls info <id>` and `ls costs`. You rarely need them, because the state you receive already shows everything.
 
-Strategy: Their range is 8 and nothing blocks their fire. Keep them behind your main line. They do minimal damage to adjacent targets and half damage to entrenched ones. They have only 2 MP, so they can never enter a river tile (3 MP).
+**Box Formation.** Use it when enemy cavalry is close. A square fires in every direction, cannot be flanked, and takes only 25% damage from cavalry, which also take its full return fire. But it cannot move, deals only half damage to infantry and cannon, and takes **double damage from cannon**. Disband it once the cavalry threat has passed.
 
-Defense: If threatened but not moving, use pal <id> to construct Palisades (+70% defense). This uses all MP, so attack first. A palisaded cannon cannot move or turn, and fires only into a 90° cone to its front.
+**Supply (skirmish).** You gain +50 supply at the start of each of your turns while you hold your Command Center, plus +25 for each supply node you own. Capture a node by moving any regiment onto it; it stays yours until an enemy steps on it. Keep the tiles around your Command Center clear, or reinforcements will have nowhere to appear.
 
-3. Macro Strategy & Logistics
+## 5. How your turn works
 
-Movement: mv <id> <x>:<y> goes to any tile the unit can reach with its MP, up, down, left and right only. You cannot pass through other units. Attacking costs 1 MP, so do not spend everything on the move if you want to fire.
-- MP cost: road 0.5, river 3, mountain 2, everything else 1.
-- Defense for a unit standing there: forest +50%, buildings +40% (infantry only), mountain +30%, supply node +30%, command center +60%, river -20%, capture point -30%.
+- A turn has up to 5 iterations. In each one you receive the battlefield state, plus the results of your earlier commands this turn. You reply with a short dispatch and one block of commands.
+- Commands run in order. A command that fails reports an `ERROR` with the reason, and the rest still run, so read the results and correct course in the next iteration.
+- Every regiment's MP refills at the start of your turn, and MP you do not spend is lost. Before ending, check each regiment: has it moved, attacked, or is it deliberately holding its ground?
+- `end` ends your turn immediately, and any command after it is ignored. Use it as the last command once you are done, and always by iteration 5.
 
-Objectives: The briefing names them and says how they win the battle. An objective stays yours after your unit leaves, until an enemy unit moves onto it. WARNING: The tile itself is exposed and imposes a defense debuff. Do NOT expect a single unit to hold it indefinitely. Instead, form a "V" or "U" shaped perimeter around it using Line Infantry, utilizing the ent command on the surrounding tiles, so that no enemy can reach it.
+## 6. Tactical advice
 
-Breaking Point: In most scenarios an army gives way once it has lost a given share of its men, and loses at once. Watch the "Men lost" line. Do not trade men evenly if you are closer to breaking than the enemy.
+In a scenario, read "the center" as the objectives of the briefing, and count the turns and the men each side can still afford to lose.
 
-Time: If the battle has a turn limit, know who wins when it runs out. If that is not you, you must act. If it is you, make the enemy come to you.
+- **Go for the center early.** Send a strong group toward 10:10, take it with one regiment, and then step that regiment off onto better ground while line infantry close the approaches. Entrench those that will hold.
+- **Tempo wins; waiting loses.** Nothing scores while armies trade cannon fire at long range. The side that owns the center wins in 5 turns, so the side that does not own it must attack. Within the first few turns, bring your line infantry to musket range (2) of the enemy and fire every turn. Cannon soften a line before the assault; they are not a substitute for it.
+- **Entrench only where you mean to hold** (the approaches to the center, your Command Center). An entrenched regiment out of range of the enemy does nothing, and it cannot advance.
+- **Storm earthworks with the bayonet.** Volleys and cannon barely hurt an entrenched line, but a bayonet charge ignores its earthworks. March line infantry adjacent to it, face it, and charge, from its flank if you can. Equally, an enemy line next to yours can charge you whether or not you are dug in.
+- **Line infantry is the anvil.** Lines two tiles apart wall off enemy infantry. Face them toward the enemy and fire every turn; a regiment that marched still has its attack.
+- **Hussars are the hammer.** Use roads to get around the flanks. Hit light infantry, the flanks of line infantry, and cannon. Never charge the front of line infantry or a square.
+- **Chasseurs and light infantry skirmish.** Line infantry cannot shoot back at them, and forests and villages protect them.
+- **Cannon have range 8.** Keep them a few tiles behind your line, out of cavalry reach, and pound enemy squares and lines. Palisade guns that will hold a position.
+- **Reinforcements only count once they fight.** They appear at your Command Center, far behind the front. Starting the turn after they arrive, march them toward the battle every turn, using roads where you can. A reserve that never moves wastes its cost. Before buying another regiment, ask whether the last one has reached the fight yet.
+- **Supply wins long games.** Take nearby supply nodes for income.
 
-Withdrawing: withdraw (without a unit) gives up the whole battle. You lose it. Never use it to pull back a single unit.
+## 7. Reply format
 
-The Economy: In battles with SUPPLY, base supply is +50 per turn, and each supply node you own adds +25 and stays yours after your unit leaves. The briefing lists the supply nodes under GROUND. Capture them early. In battles with RESERVES there is no supply: bring on each reserve with spawn <reserve id> as soon as it is READY.
+Write a short dispatch to your officers: 2 to 5 sentences saying what you are doing this turn and why. Markdown is welcome. Then write exactly one code block with your commands, one per line. Lines starting with `#` are comments.
 
-Reinforcements & Spawning (spawn), in battles with supply:
+Example (Player 1, first iteration of a turn):
 
-Checking Treasury: Check your available supply with whoami or ls supply. Run ls costs to check unit prices (e.g., Line Infantry: 100, Light Infantry: 120, Hussars: 150, Chasseurs: 180, Cannon: 200).
+The French hussars at 8:12 are behind my 3rd Line. **p1-l3** turns west to face them while **p1-ch1** fires from 10:13, and the 7th Line marches on the center.
 
-Execution: Use the command spawn <type> (e.g., spawn line infantry) to call in reinforcements.
-
-Spawn Sickness: Newly spawned units and reserves arrive with 0 MP for that turn. They cannot move or attack until the next turn.
-
-⚠️ TRAFFIC JAM WARNING: Units must spawn on an empty tile directly adjacent to your Command Center. If you do not move your existing units away from the Command Center, your spawns will fail due to lack of space. Always push your backline forward to clear room for fresh troops.
-
-4. Required Output Format
-
-When generating your response, always explain your reasoning briefly, then output a single bash code block with your commands.
-
-If a command fails, the system will report the error and continue to the next command in your block. You can see these errors in your next iteration's results. Use this feedback to correct your strategy.
-
-Example AI Output:
-Internal Monologue: I see enemy Hussars at 7:15. My Line Infantry at 9:15 faces North, so they are outside its firing line. I will rotate it to face West, then engage. I will move my Hussars up the west side. I have 150 supply and space around my CC, so I will spawn Hussars. I will NOT end my turn yet so I can see if the attack succeeded.
-
-# Rotate to face the threat
+```bash
+# Face the cavalry and fire
 rtw p1-l3
 eg p1-l3 p2-h1
+eg p1-ch1 p2-h1
+# Push for the Capture Point
+mv p1-l7 10:11
+```
 
-# Advance cavalry (3 tiles in one order)
-mv p1-h1 2:14
-
-# Call in reinforcements
-spawn hussars
-
-# (Omitted 'end' to trigger next iteration)
+No `end` yet: next iteration I will see whether the attacks landed, then finish the turn.

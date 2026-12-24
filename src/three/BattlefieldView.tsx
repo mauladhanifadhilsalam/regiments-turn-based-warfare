@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Crosshair, Eye, Grid3x3, Map as MapIcon, Sparkles, Tag, Video, Volume2, VolumeX } from 'lucide-react';
-import { GameState, Side, Tile } from '../game/types';
+import { GameState, Nation, Side, Tile } from '../game/types';
 import { objectiveAt } from '../game/battle';
-import { getTerrainDefenseBonus, getTerrainMpCost } from '../game/engine';
+import { getTerrainDefenseBonus, getTerrainMpCost, nationOf } from '../game/engine';
 import { Battlefield, BattlefieldOptions, CameraView } from './scene/Battlefield';
 import { HoverInfo } from './scene/highlights';
 import { MAP_N, TILE } from './core/constants';
@@ -14,6 +14,10 @@ interface Props {
   aiMode: boolean;
   /** Whether clicks can give orders to the selected regiment right now. */
   canCommand: boolean;
+  /** The army the camera stays behind from turn to turn, or null for whichever is to move. */
+  viewSide: Side | null;
+  /** Phone-sized layout: icon-only toolbar and a smaller minimap. */
+  compact?: boolean;
   onTileClick: (x: number, y: number) => void;
   onTileHover: (tile: Tile | null) => void;
 }
@@ -42,6 +46,12 @@ const MINI_COLORS: Record<Tile['terrain'], string> = {
   capture_point: '#d9d3c2',
 };
 
+/** Per-army colours for the minimap and overlays: British red, French blue (literal Tailwind classes). */
+const ARMY: Record<Nation, { tile: string; unit: string; light: string; banner: string; dark: string }> = {
+  british: { tile: '#dc2626', unit: '#b91c1c', light: 'text-red-300', banner: 'text-red-200', dark: 'text-red-800' },
+  french: { tile: '#2563eb', unit: '#1d4ed8', light: 'text-blue-300', banner: 'text-blue-200', dark: 'text-blue-800' },
+};
+
 const loadOpts = (aiMode: boolean): BattlefieldOptions => {
   const base: BattlefieldOptions = { labels: true, grid: true, follow: aiMode, sound: true, quality: 'high' };
   try {
@@ -53,22 +63,27 @@ const loadOpts = (aiMode: boolean): BattlefieldOptions => {
   return base;
 };
 
-const ToolButton = ({ on, onClick, title, children }: { on?: boolean; onClick: () => void; title: string; children: React.ReactNode }) => (
+const ToolButton = ({ on, onClick, title, icon, label, compact }: {
+  on?: boolean; onClick: () => void; title: string; icon: React.ReactNode; label: string; compact?: boolean;
+}) => (
   <button
     onClick={onClick}
     title={title}
+    aria-label={compact ? title : undefined}
+    aria-pressed={on}
     className={
-      'h-8 px-2 flex items-center gap-1.5 border border-[#141414] text-[10px] uppercase font-bold tracking-tight transition-colors ' +
+      'flex items-center gap-1.5 border border-[#141414] text-[10px] uppercase font-bold tracking-tight transition-colors ' +
+      (compact ? 'h-9 w-9 justify-center ' : 'h-8 px-2 ') +
       (on ? 'bg-[#141414] text-[#E4E3E0]' : 'bg-[#E4E3E0]/90 hover:bg-[#141414] hover:text-[#E4E3E0]')
     }
   >
-    {children}
+    {icon}{!compact && ` ${label}`}
   </button>
 );
 
-const Minimap = ({ state, view, onPick }: { state: GameState; view: CameraView | null; onPick: (x: number, z: number) => void }) => {
+const Minimap = ({ state, view, onPick, size = 156 }: { state: GameState; view: CameraView | null; onPick: (x: number, z: number) => void; size?: number }) => {
   const ref = useRef<HTMLCanvasElement>(null);
-  const SIZE = 156;
+  const SIZE = size;
   const s = SIZE / MAP_N;
   useEffect(() => {
     const c = ref.current;
@@ -79,13 +94,13 @@ const Minimap = ({ state, view, onPick }: { state: GameState; view: CameraView |
       g.fillStyle = MINI_COLORS[t.terrain];
       g.fillRect(t.x * s, t.y * s, s + 0.5, s + 0.5);
       if (t.owner) {
-        g.strokeStyle = t.owner === 1 ? '#2563eb' : '#dc2626';
+        g.strokeStyle = ARMY[nationOf(state, t.owner)].tile;
         g.lineWidth = 1.5;
         g.strokeRect(t.x * s + 1, t.y * s + 1, s - 2, s - 2);
       }
     }
     for (const r of state.regiments) {
-      g.fillStyle = r.owner === 1 ? '#1d4ed8' : '#b91c1c';
+      g.fillStyle = ARMY[nationOf(state, r.owner)].unit;
       const pad = r.type === 'cannon' ? 2.2 : 1.4;
       g.fillRect(r.x * s + pad, r.y * s + pad, s - pad * 2, s - pad * 2);
       if (r.id === state.selectedUnitId) {
@@ -105,7 +120,7 @@ const Minimap = ({ state, view, onPick }: { state: GameState; view: CameraView |
       g.fillStyle = '#fff';
       g.fillRect(view.target.x * k - 1.5, view.target.z * k - 1.5, 3, 3);
     }
-  }, [state, view, s]);
+  }, [state, view, s, SIZE]);
   const pick = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     onPick(((e.clientX - r.left) / r.width) * MAP_N * TILE, ((e.clientY - r.top) / r.height) * MAP_N * TILE);
@@ -123,24 +138,26 @@ const Minimap = ({ state, view, onPick }: { state: GameState; view: CameraView |
   );
 };
 
-export default function BattlefieldView({ gameState, mapRotation, aiMode, canCommand, onTileClick, onTileHover }: Props) {
+export default function BattlefieldView({ gameState, mapRotation, aiMode, canCommand, viewSide, compact = false, onTileClick, onTileHover }: Props) {
   const { terms } = gameState;
   const mountRef = useRef<HTMLDivElement>(null);
   const bfRef = useRef<Battlefield | null>(null);
   const clickRef = useRef(onTileClick);
   const hoverRef = useRef(onTileHover);
   const stateRef = useRef(gameState);
+  const viewerRef = useRef({ side: viewSide, canCommand });
   clickRef.current = onTileClick;
   hoverRef.current = onTileHover;
   stateRef.current = gameState;
+  viewerRef.current = { side: viewSide, canCommand };
 
   const [opts, setOpts] = useState<BattlefieldOptions>(() => loadOpts(aiMode));
   const [hover, setHover] = useState<{ info: HoverInfo; screen: { x: number; y: number } } | null>(null);
   const [view, setView] = useState<CameraView | null>(null);
   const [showHelp, setShowHelp] = useState(true);
+  // Touch screens get tap and pinch wording in the help.
+  const touch = useMemo(() => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches, []);
   const [failed, setFailed] = useState<string | null>(null);
-  const [banner, setBanner] = useState<{ key: number; turn: number; player: number } | null>(null);
-  const lastTurnRef = useRef<string | null>(null);
 
   useEffect(() => {
     const el = mountRef.current;
@@ -163,7 +180,7 @@ export default function BattlefieldView({ gameState, mapRotation, aiMode, canCom
     }
     bfRef.current = bf;
     bf.setRotation(mapRotation);
-    bf.update(stateRef.current);
+    bf.update(stateRef.current, viewerRef.current);
     const t = setTimeout(() => setShowHelp(false), 9000);
     return () => {
       clearTimeout(t);
@@ -175,20 +192,8 @@ export default function BattlefieldView({ gameState, mapRotation, aiMode, canCom
   }, []);
 
   useEffect(() => {
-    bfRef.current?.update(gameState);
-  }, [gameState]);
-
-  // Announce each new turn with a banner across the battlefield.
-  useEffect(() => {
-    const key = `${gameState.turn}:${gameState.currentPlayer}`;
-    if (lastTurnRef.current === key) return;
-    const first = lastTurnRef.current === null;
-    lastTurnRef.current = key;
-    if (first || gameState.winner) return;
-    setBanner({ key: Date.now(), turn: gameState.turn, player: gameState.currentPlayer });
-    const t = setTimeout(() => setBanner(null), 2600);
-    return () => clearTimeout(t);
-  }, [gameState.turn, gameState.currentPlayer, gameState.winner]);
+    bfRef.current?.update(gameState, { side: viewSide, canCommand });
+  }, [gameState, viewSide, canCommand]);
 
   useEffect(() => {
     bfRef.current?.setRotation(mapRotation);
@@ -231,12 +236,12 @@ export default function BattlefieldView({ gameState, mapRotation, aiMode, canCom
 
       {/* Toolbar */}
       <div className="absolute top-3 left-3 flex flex-wrap gap-1 z-10 max-w-[calc(100%-1.5rem)]">
-        <ToolButton on={opts.labels} onClick={() => toggle('labels')} title="Regiment labels"><Tag size={12} /> Labels</ToolButton>
-        <ToolButton on={opts.grid} onClick={() => toggle('grid')} title="Tile grid"><Grid3x3 size={12} /> Grid</ToolButton>
-        <ToolButton on={opts.follow} onClick={() => toggle('follow')} title="Camera follows the action"><Video size={12} /> Follow</ToolButton>
-        <ToolButton on={opts.sound} onClick={() => toggle('sound')} title="Battle sounds">{opts.sound ? <Volume2 size={12} /> : <VolumeX size={12} />} Sound</ToolButton>
-        <ToolButton on={opts.quality === 'high'} onClick={() => setOpts(o => ({ ...o, quality: o.quality === 'high' ? 'low' : 'high' }))} title="Shadows and full-resolution rendering"><Sparkles size={12} /> {opts.quality === 'high' ? 'High' : 'Low'}</ToolButton>
-        <ToolButton onClick={() => bfRef.current?.overview()} title="Overview (Home)"><MapIcon size={12} /> Overview</ToolButton>
+        <ToolButton compact={compact} on={opts.labels} onClick={() => toggle('labels')} title="Regiment labels" icon={<Tag size={compact ? 14 : 12} />} label="Labels" />
+        <ToolButton compact={compact} on={opts.grid} onClick={() => toggle('grid')} title="Tile grid" icon={<Grid3x3 size={compact ? 14 : 12} />} label="Grid" />
+        <ToolButton compact={compact} on={opts.follow} onClick={() => toggle('follow')} title="Camera follows the action" icon={<Video size={compact ? 14 : 12} />} label="Follow" />
+        <ToolButton compact={compact} on={opts.sound} onClick={() => toggle('sound')} title="Battle sounds" icon={opts.sound ? <Volume2 size={compact ? 14 : 12} /> : <VolumeX size={compact ? 14 : 12} />} label="Sound" />
+        <ToolButton compact={compact} on={opts.quality === 'high'} onClick={() => setOpts(o => ({ ...o, quality: o.quality === 'high' ? 'low' : 'high' }))} title="Shadows and full-resolution rendering" icon={<Sparkles size={compact ? 14 : 12} />} label={opts.quality === 'high' ? 'High' : 'Low'} />
+        <ToolButton compact={compact} onClick={() => bfRef.current?.overview()} title="Overview (Home)" icon={<MapIcon size={compact ? 14 : 12} />} label="Overview" />
         {gameState.selectedUnitId && (
           <ToolButton
             onClick={() => {
@@ -244,42 +249,38 @@ export default function BattlefieldView({ gameState, mapRotation, aiMode, canCom
               if (u) bfRef.current?.focusTile(u.x, u.y);
             }}
             title="Focus selected regiment (F)"
-          >
-            <Crosshair size={12} /> Focus
-          </ToolButton>
+            compact={compact}
+            icon={<Crosshair size={compact ? 14 : 12} />}
+            label="Focus"
+          />
         )}
       </div>
 
       {/* Minimap */}
-      <div className="absolute bottom-3 left-3 z-10 border-2 border-[#141414] bg-[#141414] shadow-xl">
-        <Minimap state={gameState} view={view} onPick={(x, z) => bfRef.current?.focusWorld(x, z)} />
+      <div className={'absolute z-10 border-2 border-[#141414] bg-[#141414] shadow-xl ' + (compact ? 'bottom-2 left-2' : 'bottom-3 left-3')}>
+        <Minimap state={gameState} view={view} size={compact ? 92 : 156} onPick={(x, z) => bfRef.current?.focusWorld(x, z)} />
         <div className="flex justify-between px-1.5 py-0.5 text-[8px] font-mono uppercase text-[#E4E3E0]/70">
-          <span>Turn {gameState.turn}</span>
-          <span className={gameState.currentPlayer === 1 ? 'text-blue-300' : 'text-red-300'}>P{gameState.currentPlayer} to move</span>
+          <span>Turn {gameState.turn}{terms.turnLimit !== null && ` / ${terms.turnLimit}`}</span>
+          <span className={ARMY[nationOf(gameState, gameState.currentPlayer)].light}>P{gameState.currentPlayer} to move</span>
         </div>
       </div>
 
       {/* Controls help */}
       <div
         className={
-          'absolute bottom-3 left-[180px] z-10 bg-[#141414]/85 text-[#E4E3E0] px-3 py-2 text-[9px] font-mono uppercase leading-relaxed transition-opacity duration-700 pointer-events-none hidden md:block ' +
+          'absolute z-10 bg-[#141414]/85 text-[#E4E3E0] px-3 py-2 text-[9px] font-mono uppercase leading-relaxed transition-opacity duration-700 pointer-events-none ' +
+          (compact ? 'bottom-2 left-[110px] right-2 max-w-sm ' : 'bottom-3 left-[180px] hidden md:block ') +
           (showHelp ? 'opacity-100' : 'opacity-0')
         }
       >
         <div className="flex items-center gap-1 opacity-60 mb-0.5"><Eye size={10} /> Field glass</div>
-        Click: select / move / attack · Drag: pan · Right-drag: rotate<br />
-        Wheel: zoom · WASD: pan · Q/E: rotate · Dbl-click / F: focus · Home: overview
+        {touch ? (
+          <>Tap: select / march / engage · Drag: pan<br />Pinch: zoom · Two-finger twist: rotate · Double-tap: focus</>
+        ) : (
+          <>Click: select / move / attack · Drag: pan · Right-drag: rotate<br />
+          Wheel: zoom · WASD: pan · Q/E: rotate · Dbl-click / F: focus · Home: overview</>
+        )}
       </div>
-
-      {/* Turn banner */}
-      {banner && (
-        <div key={banner.key} className="bf-turn-banner absolute left-1/2 top-[18%] z-20 pointer-events-none text-center">
-          <div className="text-[10px] font-mono uppercase tracking-[0.4em] text-[#E4E3E0]/80">Turn {banner.turn}{banner.turn === terms.turnLimit && ', the last'}</div>
-          <div className={'text-4xl font-serif italic font-bold tracking-tight ' + (banner.player === 1 ? 'text-blue-200' : 'text-red-200')}>
-            {terms.armies[banner.player as Side].name} to march
-          </div>
-        </div>
-      )}
 
       {/* Hover tooltip */}
       {tooltip && hover && (
@@ -296,7 +297,7 @@ export default function BattlefieldView({ gameState, mapRotation, aiMode, canCom
             {tooltip.tile.owner ? ` · ${terms.armies[tooltip.tile.owner as Side].name}` : ''}
           </div>
           {tooltip.unit && (
-            <div className={'mt-1 pt-1 border-t border-[#141414]/20 ' + (tooltip.unit.owner === 1 ? 'text-blue-800' : 'text-red-800')}>
+            <div className={'mt-1 pt-1 border-t border-[#141414]/20 ' + ARMY[nationOf(gameState, tooltip.unit.owner)].dark}>
               <div className="font-bold">{tooltip.unit.name}</div>
               <div className="opacity-80">{tooltip.unit.id} · {tooltip.unit.men}/{tooltip.unit.maxMen} men · {tooltip.unit.mp} MP</div>
             </div>

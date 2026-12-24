@@ -31,13 +31,13 @@ export const OddsPanel = ({ state }: { state: GameState }) => {
         <span className="font-mono text-[10px] opacity-60 whitespace-nowrap">{odds ? `${odds.battles} battles` : 'Counting...'}</span>
       </div>
       <div className="flex h-2 bg-[#141414]/15">
-        {odds && <div className={sideFill(1)} style={{ width: percent(share(odds.wins[1])) }} />}
-        {odds && <div className={`${sideFill(2)} ml-auto`} style={{ width: percent(share(odds.wins[2])) }} />}
+        {odds && <div className={sideFill(1, state.nations)} style={{ width: percent(share(odds.wins[1])) }} />}
+        {odds && <div className={`${sideFill(2, state.nations)} ml-auto`} style={{ width: percent(share(odds.wins[2])) }} />}
       </div>
       <div className="flex justify-between gap-3">
         {SIDES.map(side => (
           <p key={side} className={side === 2 ? 'text-right' : ''}>
-            <span className={`font-bold ${sideText(side)}`}>{state.terms.armies[side].name}</span>
+            <span className={`font-bold ${sideText(side, state.nations)}`}>{state.terms.armies[side].name}</span>
             {odds ? `: ${percent(share(odds.wins[side]))} won, ${percent(odds.lost[side])} of the men lost` : ': ...'}
           </p>
         ))}

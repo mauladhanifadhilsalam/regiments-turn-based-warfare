@@ -7,6 +7,8 @@ import { GameState } from '../game/types';
 import { OddsPanel } from './OddsPanel';
 import { sideText } from './theme';
 
+const focusQuietly = (button: HTMLButtonElement | null) => button?.focus({ preventScroll: true });
+
 /** Why the battle is fought and how each side wins it. The AI generals are told the same. */
 export const BriefingDialog = ({ state, match, closeLabel, onClose, onResolve }: {
   state: GameState;
@@ -39,7 +41,7 @@ export const BriefingDialog = ({ state, match, closeLabel, onClose, onResolve }:
             return (
               <section key={side} className="p-4 border border-[#141414]/30 bg-white/60 text-xs leading-relaxed space-y-3">
                 <div className="flex justify-between items-baseline gap-2">
-                  <h3 className={`text-lg font-bold uppercase ${sideText(side)}`}>{name}</h3>
+                  <h3 className={`text-lg font-bold uppercase ${sideText(side, state.nations)}`}>{name}</h3>
                   <span className="font-mono text-[10px] uppercase opacity-60">{CONTROLLER_NAMES[match[side].controller]}</span>
                 </div>
                 <p>{task}</p>
@@ -63,7 +65,8 @@ export const BriefingDialog = ({ state, match, closeLabel, onClose, onResolve }:
 
         <div className="flex flex-wrap gap-3">
           <button
-            autoFocus
+            // `autoFocus` would scroll a small screen past everything there is to read.
+            ref={focusQuietly}
             onClick={onClose}
             className="flex-1 bg-[#141414] text-[#E4E3E0] p-4 uppercase font-bold tracking-widest hover:bg-[#2a2a2a] transition-colors"
           >

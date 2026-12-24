@@ -15,6 +15,7 @@
     "operations": "tsx scripts/operations.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.133.0",
     "@google/genai": "^1.29.0",
     "@tailwindcss/vite": "^4.1.14",
     "@vitejs/plugin-react": "^5.0.4",
@@ -24,6 +25,7 @@
     "langsmith": "^0.5.14",
     "lucide-react": "^0.546.0",
     "motion": "^12.38.0",
+    "openai": "^7.25.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "tailwind-merge": "^3.5.0",

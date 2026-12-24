@@ -309,7 +309,9 @@ export const battleSetup = (state: Campaign): BattleSetup => {
   const both = <T,>(ours: T, theirs: T) => (attacker === 1 ? { 1: ours, 2: theirs } : { 1: theirs, 2: ours });
   const names = (who: Participant[]) => listed(who.map(p => corpsOf(state, p.corps).name));
   const entry = (attacks: boolean): Point => gate(attacks, edge);
-  const { sides } = state.operation;
+  const { sides, armies } = state.operation;
+  // The first corps on the spot brings its army's general.
+  const general = (who: Participant[]) => armies.find(a => a.id === corpsOf(state, who[0].corps).army)!.general;
 
   const terms: BattleTerms = {
     id: state.operation.id,
@@ -326,7 +328,7 @@ export const battleSetup = (state: Campaign): BattleSetup => {
     economy: 'reserves',
     firstPlayer: attacker,
   };
-  return { seed, terms, map, regiments: [...attack.regiments, ...defence.regiments], reserves: both(attack.reserves, defence.reserves) };
+  return { seed, commanders: both(general(attackers), general(defenders)), terms, map, regiments: [...attack.regiments, ...defence.regiments], reserves: both(attack.reserves, defence.reserves) };
 };
 
 /** Carries the outcome of the pending battle over into the campaign. */

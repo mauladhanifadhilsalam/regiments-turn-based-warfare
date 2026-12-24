@@ -143,6 +143,16 @@ describe('saved operations', () => {
     expect(readSave(store, '1')).toBeNull();
   });
 
+  it('go on without a battle that an older version of the game saved', () => {
+    const store = memory();
+    const campaign = played.find(s => s.pending?.kind === 'battle')!;
+    const { timeline, ...older } = pendingBattle(campaign);
+    writeSave(store, '1', { campaign, side: 2, battle: older as typeof older & { timeline: typeof timeline } }, 0);
+    const { session } = readSave(store, '1')!;
+    expect(session.battle).toBeNull();
+    expect(session.campaign.pending?.kind).toBe('battle');
+  });
+
   it('are ignored if they cannot be read, and a full storage is reported', () => {
     const store = memory();
     for (const rubbish of ['', 'nonsense', '{}', '{"side":3}', '{"side":1,"campaign":"{}"}']) {

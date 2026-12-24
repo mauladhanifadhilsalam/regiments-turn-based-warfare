@@ -1,7 +1,7 @@
 import { menBrought, menLeft, ownerAt } from './battle';
 import { applyCommands } from './commands';
 import {
-  calculateDamage, calculateReturnFire, getTerrainMpCost, isTargetInFiringLine, UNIT_COSTS,
+  calculateDamage, getTerrainMpCost, isTargetInFiringLine, resolveAttack, UNIT_COSTS,
 } from './engine';
 import { computeReach, pathTo } from './reach';
 import { randomStream } from './rng';
@@ -120,27 +120,41 @@ const worthOfMan = (state: GameState, side: Side) => {
   return 100 / limit / Math.max(0.5, Math.min(1, spare + 0.25));
 };
 
-/** An enemy regiment that could fire at a tile on its next turn, from where it would probably do so. */
-interface Threat { from: Regiment; chance: number }
+/** A way an enemy regiment could hurt whoever stands on a tile on its next turn, from where it would probably do so. */
+interface Threat { foe: string; from: Regiment; chance: number; melee?: 'charge' }
 
 const threatsTo = (tile: Point, foes: Regiment[]): Threat[] => {
   const threats: Threat[] = [];
   for (const foe of foes) {
     const d = distance(foe, tile);
+    /** The foe on the near side of the tile, at most this far from it. */
+    const cameTo = (reach: number): Regiment => {
+      const step = (gap: number) => Math.sign(gap) * Math.min(reach, Math.abs(gap));
+      return { ...foe, x: tile.x + step(foe.x - tile.x), y: tile.y + step(foe.y - tile.y), isEntrenched: false, isBoxFormation: false };
+    };
+    // Every attack costs 1 MP, and so does leaving earthworks or breaking up a square. Hills and corners cost some more.
+    const march = foe.isPalisaded ? 0 : (foe.maxMp - (foe.isEntrenched || foe.isBoxFormation ? 2 : 1)) * 0.8;
     if (d <= foe.range) {
-      threats.push({ from: foe, chance: isTargetInFiringLine(foe, tile.x, tile.y) ? 0.8 : foe.isPalisaded ? 0 : 0.5 });
-    } else if (!foe.isPalisaded && d <= foe.range + (foe.maxMp - 1) * 0.8) {
-      // Guess that it stops at its full range, on the near side.
-      const step = (gap: number) => Math.sign(gap) * Math.min(foe.range, Math.abs(gap));
-      threats.push({ from: { ...foe, x: tile.x + step(foe.x - tile.x), y: tile.y + step(foe.y - tile.y) }, chance: 0.4 });
+      threats.push({ foe: foe.id, from: foe, chance: isTargetInFiringLine(foe, tile.x, tile.y) ? 0.8 : foe.isPalisaded ? 0 : 0.5 });
+    } else if (d <= foe.range + march) {
+      // Guess that it stops at its full range.
+      threats.push({ foe: foe.id, from: cameTo(foe.range), chance: 0.4 });
     }
+    if (foe.type === 'line_infantry' && d <= 1 + march) threats.push({ foe: foe.id, from: cameTo(1), chance: d === 1 ? 0.8 : 0.5, melee: 'charge' });
   }
   return threats;
 };
 
-/** Men a regiment will probably lose before it can act again. */
-const expectedLoss = (unit: Regiment, terrain: Tile['terrain'], threats: Threat[]) =>
-  Math.min(unit.men, threats.reduce((sum, { from, chance }) => sum + chance * calculateDamage(from, unit, terrain, average), 0));
+/** Men a regiment will probably lose before it can act again. A foe that can fire or charge does whichever hurts more. */
+const expectedLoss = (unit: Regiment, terrain: Tile['terrain'], threats: Threat[]) => {
+  let sum = 0, worst = 0, foe = '';
+  for (const t of threats) {
+    const loss = t.chance * calculateDamage(t.from, unit, terrain, average, t.melee);
+    if (t.foe !== foe) { sum += worst; worst = 0; foe = t.foe; }
+    worst = Math.max(worst, loss);
+  }
+  return Math.min(unit.men, sum + worst);
+};
 
 /** The best thing a regiment can do now, as its first order, or null to leave it as it is. */
 const nextOrder = (state: GameState, unit: Regiment, look: Outlook, mayMove: boolean): string | null => {
@@ -186,7 +200,9 @@ const nextOrder = (state: GameState, unit: Regiment, look: Outlook, mayMove: boo
     if (score > best.score + (order ? 1e-6 : -1e-6)) best = { order, score };
   };
 
-  const reach = mayMove && !unit.isBoxFormation && !unit.isPalisaded ? computeReach(unit, state) : null;
+  // To march, it first has to climb out of its earthworks. That is then the order to give now.
+  const marcher = unit.isEntrenched ? { ...unit, isEntrenched: false, mp: unit.mp - 1 } : unit;
+  const reach = mayMove && !unit.isBoxFormation && !unit.isPalisaded && marcher.mp > 0 ? computeReach(marcher, state) : null;
   for (const [k, cost] of reach ? reach.cost : [[here, 0] as const]) {
     const tile = state.map[Math.floor(k / width)][k % width];
     const moved = k !== here;
@@ -196,20 +212,20 @@ const nextOrder = (state: GameState, unit: Regiment, look: Outlook, mayMove: boo
       const last = path[path.length - 1], before = path[path.length - 2] ?? unit;
       facing = last.x > before.x ? 'east' : last.x < before.x ? 'west' : last.y > before.y ? 'south' : 'north';
     }
-    const there: Regiment = { ...unit, x: tile.x, y: tile.y, facing, mp: unit.mp - cost, isEntrenched: !moved && unit.isEntrenched };
+    const there: Regiment = moved ? { ...marcher, x: tile.x, y: tile.y, facing, mp: marcher.mp - cost } : unit;
     const ground = worthOfGround(tile, k);
     const threats = answered ? threatsTo(tile, foes) : [];
     const mayDigIn = tile.terrain !== 'capture_point' && !there.isEntrenched;
 
-    /** Scores standing here as `after`, digging in or forming a box if that helps. The first order decides what is done now. */
+    /** Scores standing here as `after`, digging in or forming a square if that helps. The first order decides what is done now. */
     const settle = (after: Regiment, gain: number, first: string | null) => {
       const loss = (as: Regiment) => caution * manOfOurs * expectedLoss(as, tile.terrain, threats);
-      const go = moved ? `mv ${unit.id} ${tile.x}:${tile.y}` : first;
+      const go = !moved ? first : unit.isEntrenched ? `ent ${unit.id}` : `mv ${unit.id} ${tile.x}:${tile.y}`;
       consider(go, ground + gain - loss(after));
       if (after.mp < 1 || !threats.length) return;
       if (mayDigIn) consider(go ?? `ent ${unit.id}`, ground + gain - loss({ ...after, isEntrenched: true }));
-      if (unit.type === 'line_infantry' && !after.isBoxFormation && threats.some(t => t.from.type === 'hussars')) {
-        // The box has to be broken up again before the regiment can go anywhere.
+      if (unit.type === 'line_infantry' && !after.isBoxFormation && threats.some(t => t.from.type === 'hussars' || t.from.type === 'chasseurs')) {
+        // The square has to be broken up again before the regiment can go anywhere.
         consider(go ?? `box ${unit.id}`, ground + gain - 1 - loss({ ...after, isBoxFormation: true }));
       }
     };
@@ -223,8 +239,7 @@ const nextOrder = (state: GameState, unit: Regiment, look: Outlook, mayMove: boo
       if (unit.hasAttacked || stance.mp < 1) continue;
       for (const foe of foes) {
         if (distance(foe, stance) > unit.range || !isTargetInFiringLine(stance, foe.x, foe.y)) continue;
-        const dealt = Math.min(foe.men, calculateDamage(stance, foe, state.map[foe.y][foe.x].terrain, average));
-        const taken = Math.min(unit.men, calculateReturnFire(stance, foe, tile.terrain, average));
+        const { damage: dealt, counterDamage: taken } = resolveAttack(stance, foe, state.map, average);
         let gain = manOfTheirs * dealt - manOfOurs * taken;
         if (dealt >= foe.men) gain += 2;
         if (dealt >= menToBreak) gain += DECISIVE;

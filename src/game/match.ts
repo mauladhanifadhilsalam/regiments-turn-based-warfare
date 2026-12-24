@@ -1,19 +1,10 @@
-import { BattleTerms, Facing, Side } from './types';
+import { DEFAULT_MODELS, DEFAULT_THINKING_LEVEL, resolveAiModel } from '../ai/models';
+import { AiConfig, BattleTerms, Facing, Side } from './types';
 
 /** Who commands a side: a person, the built-in bot, or an LLM. */
 export type Controller = 'human' | 'bot' | 'llm';
 
 export const CONTROLLER_NAMES: Record<Controller, string> = { human: 'Human', bot: 'Computer', llm: 'AI general' };
-
-export interface AiConfig {
-  apiKey: string;
-  model: string;
-  langsmithApiKey?: string;
-  langsmithProject?: string;
-  useVertexAI?: boolean;
-  projectId?: string;
-  location?: string;
-}
 
 export interface SideSettings {
   controller: Controller;
@@ -32,9 +23,21 @@ export interface MatchSettings {
 
 export const SIDES: Side[] = [1, 2];
 
+const defaultAi = (side: Side): AiConfig => ({
+  provider: 'gemini',
+  apiKey: '',
+  model: DEFAULT_MODELS.gemini,
+  claudeModel: DEFAULT_MODELS.claude,
+  openaiModel: DEFAULT_MODELS.openai,
+  openrouterModel: DEFAULT_MODELS.openrouter,
+  thinkingLevel: DEFAULT_THINKING_LEVEL,
+  langsmithApiKey: '',
+  langsmithProject: `regiments-p${side}`,
+});
+
 export const defaultMatch = (): MatchSettings => ({
-  1: { controller: 'human', ai: { apiKey: '', model: 'gemini-3-flash-preview', langsmithApiKey: '', langsmithProject: 'regiments-p1' } },
-  2: { controller: 'human', ai: { apiKey: '', model: 'gemini-3-flash-preview', langsmithApiKey: '', langsmithProject: 'regiments-p2' } },
+  1: { controller: 'human', ai: defaultAi(1) },
+  2: { controller: 'human', ai: defaultAi(2) },
 });
 
 export const withControllers = (match: MatchSettings, one: Controller, two: Controller): MatchSettings => ({
@@ -42,9 +45,12 @@ export const withControllers = (match: MatchSettings, one: Controller, two: Cont
   2: { ...match[2], controller: two },
 });
 
-/** AI sides that cannot play yet because they have no API key. */
+/** Lets each general command the other side, with his key and his model. */
+export const swapGenerals = (match: MatchSettings): MatchSettings => ({ 1: match[2], 2: match[1] });
+
+/** AI sides that cannot play yet because they have no API key for the service they use. */
 export const sidesMissingKey = (match: MatchSettings): Side[] =>
-  SIDES.filter(s => match[s].controller === 'llm' && !match[s].ai.apiKey.trim());
+  SIDES.filter(s => match[s].controller === 'llm' && !resolveAiModel(match[s].ai).apiKey);
 
 /** The side of the one person playing against a machine, or null if there are two people or none. */
 export const onlyHuman = (match: MatchSettings): Side | null => {
@@ -59,8 +65,12 @@ export const onlyHuman = (match: MatchSettings): Side | null => {
 export const viewerSide = (match: MatchSettings, currentPlayer: number): Side =>
   onlyHuman(match) ?? (SIDES.every(s => match[s].controller === 'llm') && currentPlayer === 2 ? 2 : 1);
 
-/** Map rotation in degrees that puts the viewer's army at the bottom, with the enemy ahead of it. */
-export const viewRotation = (match: MatchSettings, { armies }: BattleTerms, currentPlayer: number): number => {
+/** Map rotation in degrees that puts a side's army at the bottom, with the enemy ahead of it. */
+export const frontRotation = ({ armies }: Pick<BattleTerms, 'armies'>, side: Side): number => {
   const rotation: Record<Facing, number> = { north: 0, west: 90, south: 180, east: 270 };
-  return rotation[armies[viewerSide(match, currentPlayer)].front];
+  return rotation[armies[side].front];
 };
+
+/** The same for whoever is looking at the battle. */
+export const viewRotation = (match: MatchSettings, terms: BattleTerms, currentPlayer: number): number =>
+  frontRotation(terms, viewerSide(match, currentPlayer));

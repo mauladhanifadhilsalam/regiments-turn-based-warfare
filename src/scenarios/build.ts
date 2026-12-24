@@ -1,12 +1,13 @@
-import { BattleSetup } from '../game/battle';
-import { createInitialRegiment } from '../game/engine';
+import { BattleSetup, SkirmishOptions } from '../game/battle';
+import { createInitialRegiment, ID_PREFIX } from '../game/engine';
 import { BattleTerms, Facing, Objective, Regiment, Side, Tile, UnitType } from '../game/types';
 
 export interface Scenario {
   terms: BattleTerms;
   /** One line for the menu. */
   summary: string;
-  setup: (seed: number) => BattleSetup;
+  /** Only the skirmish has options: it alone has a random map and armies to choose from. */
+  setup: (seed: number, options?: SkirmishOptions) => BattleSetup;
 }
 
 /**
@@ -37,8 +38,6 @@ export const turnedAround = (north: string[]) => [...north, ...north.map(row => 
 export const heldBy = (map: Tile[][], side: Side, objectives: Objective[]): Tile[][] =>
   map.map(row => row.map(t => (objectives.some(o => o.x === t.x && o.y === t.y) ? { ...t, owner: side } : t)));
 
-export const PREFIX: Record<UnitType, string> = { line_infantry: 'l', light_infantry: 'li', cannon: 'c', hussars: 'h', chasseurs: 'ch' };
-
 /** Raises the regiments of one army, numbered p1-l1, p1-l2 and so on. */
 export const recruiter = (owner: Side, front: Facing) => {
   const raised: Partial<Record<UnitType, number>> = {};
@@ -47,6 +46,6 @@ export const recruiter = (owner: Side, front: Facing) => {
     raised[type] = index + 1;
     // Colours are only decoration, so they need not come from the battle's seed.
     const colour = () => ((index * 3 + owner) % 8) / 8;
-    return { ...createInitialRegiment(`p${owner}-${PREFIX[type]}${index + 1}`, type, owner, x, y, index, colour, front), ...over };
+    return { ...createInitialRegiment(`p${owner}-${ID_PREFIX[type]}${index + 1}`, type, owner, x, y, index, colour, front), ...over };
   };
 };

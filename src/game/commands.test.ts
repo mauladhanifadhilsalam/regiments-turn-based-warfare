@@ -22,14 +22,15 @@ describe('mv', () => {
     expect(errorOf(openField([unit('a', 'line_infantry', 1, 5, 5)]), 'mv a 9:5')).toMatch(/Insufficient MP/);
   });
 
-  it('ends entrenchment, and is refused in box formation or behind palisades', () => {
+  it('is refused in earthworks, in a square and behind palisades', () => {
     const s = openField([
       unit('a', 'line_infantry', 1, 5, 5, 'north', { isEntrenched: true }),
       unit('b', 'line_infantry', 1, 8, 5, 'north', { isBoxFormation: true }),
       unit('c', 'cannon', 1, 11, 5, 'north', { isPalisaded: true }),
       unit('z', 'cannon', 2, 0, 0),
     ]);
-    expect(find(ok(s, 'mv a 5:4'), 'a')!.isEntrenched).toBe(false);
+    expect(errorOf(s, 'mv a 5:4')).toMatch(/entrenched/);
+    expect(find(ok(s, 'ent a', 'mv a 5:3'), 'a')).toMatchObject({ isEntrenched: false, y: 3, mp: 0 });
     expect(errorOf(s, 'mv b 8:4')).toMatch(/box/);
     expect(errorOf(s, 'mv c 11:4')).toMatch(/palisaded/);
   });
@@ -39,6 +40,7 @@ describe('mv', () => {
       unit('h', 'hussars', 1, 5, 6), unit('l', 'line_infantry', 2, 4, 5), unit('r', 'line_infantry', 2, 6, 5),
     ]), 'mv h 5:4');
     expect(find(s, 'h')).toMatchObject({ x: 5, y: 4, men: 340 });
+    expect(s.animations.find(a => a.type === 'gauntlet')).toMatchObject({ toX: 5, toY: 5, damage: 60, shooters: [{ x: 4, y: 5 }, { x: 6, y: 5 }] });
   });
 
   it('takes supply nodes and the capture point it stops on, and wins on the enemy command centre', () => {
@@ -58,6 +60,14 @@ describe('eg', () => {
     expect(find(s, 'a')!.men).toBeLessThan(1000);
     expect(find(s, 'a')).toMatchObject({ mp: 2, hasAttacked: true });
     expect(errorOf(s, 'eg a b')).toMatch(/Already attacked/);
+  });
+
+  it('sends line infantry in with the bayonet when it can touch the enemy', () => {
+    const s = ok(duel(), 'eg a b');
+    expect(s.battlefieldLogs[0]).toMatch(/charged \[b\] with the bayonet/);
+    expect(s.animations[0]).toMatchObject({ type: 'attack', bayonet: true });
+    expect(s.tally[1]).toMatchObject({ attacks: 1, charges: 1 });
+    expect(ok(openField([unit('a', 'line_infantry', 1, 5, 7, 'north'), unit('b', 'line_infantry', 2, 5, 5, 'south')]), 'eg a b').tally[1]).toMatchObject({ attacks: 1, charges: 0 });
   });
 
   it('makes a box formation beat the hussars that charge it', () => {
@@ -112,17 +122,44 @@ describe('orders in general', () => {
 
 describe('spawn', () => {
   it('buys a regiment next to the command centre that cannot act yet', () => {
-    const s = ok(openField([unit('a', 'cannon', 1, 5, 6), unit('z', 'cannon', 2, 0, 0)]), 'spawn line infantry');
-    expect(s.supply[1]).toBe(0);
-    expect(s.regiments.at(-1)).toMatchObject({ type: 'line_infantry', owner: 1, x: 10, y: 18, mp: 0, hasAttacked: true });
+    const rich = { ...openField([unit('p1-l4', 'cannon', 1, 5, 6), unit('z', 'cannon', 2, 0, 0)]), supply: { 1: 350, 2: 0 } };
+    const s = ok(rich, 'spawn line infantry');
+    expect(s.supply[1]).toBe(50);
+    expect(s.tally[1]).toMatchObject({ raised: 1, raisedMen: 1000, supplySpent: 300 });
+    expect(s.regiments.at(-1)).toMatchObject({ id: 'p1-l7', type: 'line_infantry', owner: 1, x: 10, y: 18, mp: 0, hasAttacked: true });
     expect(errorOf(s, 'spawn line infantry')).toMatch(/Insufficient supply/);
+  });
+});
+
+describe('the roll call', () => {
+  const idle = () => openField([unit('a', 'line_infantry', 1, 5, 6), unit('b', 'cannon', 1, 8, 6), unit('z', 'cannon', 2, 0, 0)]);
+
+  it('keeps an AI general from ending its turn with regiments forgotten', () => {
+    const s = ok(idle(), 'mv a 5:5');
+    const { newState, error, cli } = applyCommands(s, 'end', { rollCall: true });
+    expect(error).toBeNull();
+    expect(newState.currentPlayer).toBe(1);
+    expect(cli.join('\n')).toMatch(/TURN NOT ENDED: 1 regiment has/);
+    expect(cli.join('\n')).toMatch(/b \(cannon\)/);
+    expect(applyCommands(ok(s, 'hold b'), 'end', { rollCall: true }).newState.currentPlayer).toBe(2);
+  });
+
+  it('is only for them', () => {
+    expect(ok(idle(), 'end').currentPlayer).toBe(2);
+  });
+
+  it('starts afresh every turn, and a regiment told to hold can still fight', () => {
+    const s = ok(idle(), 'hold a', 'hold b');
+    expect(applyCommands(s, 'ls idle').cli[0]).toMatch(/Every regiment/);
+    expect(find(ok(s, 'mv a 5:5', 'end'), 'b')!.holding).toBe(false);
   });
 });
 
 describe('end of turn', () => {
   it('pays the next player and refreshes every regiment', () => {
     const s = processEndTurn({ ...openField([unit('a', 'cannon', 1, 5, 6, 'north', { mp: 0, hasAttacked: true }), unit('z', 'cannon', 2, 0, 0)]) });
-    expect(s).toMatchObject({ currentPlayer: 2, turn: 1, supply: { 1: 100, 2: 200 } });
+    expect(s).toMatchObject({ currentPlayer: 2, turn: 1, supply: { 1: 100, 2: 200 }, tally: { 2: { supplyEarned: 50 } } });
+    expect(s.timeline.at(-1)).toEqual({ turn: 1, player: 1, men: { 1: 150, 2: 150 }, regiments: { 1: 1, 2: 1 } });
     expect(find(s, 'a')).toMatchObject({ mp: 2, hasAttacked: false });
     expect(processEndTurn(s)).toMatchObject({ currentPlayer: 1, turn: 2 });
   });
@@ -162,6 +199,12 @@ describe('rules that used to depend on how you gave the order', () => {
     expect(ok(both(2), 'eg a z')).toMatchObject({ winner: 2, regiments: [] });
   });
 
+  it('counts the orders it refuses, for the report', () => {
+    const s = openField([unit('a', 'line_infantry', 1, 5, 6), unit('z', 'cannon', 2, 0, 0)]);
+    expect(applyCommands(s, 'mv a 5:0').newState.tally[1].ordersRejected).toBe(1);
+    expect(ok(s, 'mv a 5:5').tally[1].ordersRejected).toBe(0);
+  });
+
   it('needs 1 MP to attack, so an entrenching regiment cannot also fire', () => {
     const s = openField([unit('a', 'line_infantry', 1, 5, 6, 'north'), unit('z', 'cannon', 2, 5, 5)]);
     expect(errorOf(ok(s, 'ent a'), 'eg a z')).toMatch(/Insufficient MP/);
@@ -184,7 +227,7 @@ describe('rules that used to depend on how you gave the order', () => {
 
   it('takes no more orders once someone has won, but still answers questions', () => {
     const s = { ...openField([unit('a', 'line_infantry', 1, 5, 6, 'north'), unit('c', 'cannon', 1, 8, 8), unit('z', 'cannon', 2, 5, 5)]), winner: 1 };
-    for (const cmd of ['mv a 6:6', 'eg a z', 'ent a', 'rtr a', 'box a', 'pal c', 'spawn cannon', 'end']) {
+    for (const cmd of ['mv a 6:6', 'eg a z', 'ent a', 'rtr a', 'box a', 'pal c', 'hold a', 'spawn cannon', 'end']) {
       const r = applyCommands(s, cmd);
       expect(r.error, cmd).toMatch(/battle is over/);
       expect({ ...r.newState, cliHistory: [] }, cmd).toEqual({ ...s, cliHistory: [] });

@@ -58,6 +58,27 @@ describe('RULES.md', () => {
   });
 });
 
+describe('the manual of the AI generals', () => {
+  const manual = 'public/llm_instruction.md';
+  /** The cells of the table row whose first cell starts with this. */
+  const cells = (name: string) => read(manual).split('\n').find(l => l.startsWith(`| ${name}`))!.split('|').slice(1, -1).map(c => c.trim());
+  const minus = (text: string) => parseInt(text.replace('−', '-'), 10);
+
+  it.each([
+    ['Open field', 'grass'], ['Road', 'road'], ['Forest', 'forest'], ['Hills', 'mountain'], ['Village', 'buildings'], ['River', 'river'],
+    ['Supply node', 'supply_node'], ['Capture Point', 'capture_point'], ['Command Center', 'command_center'],
+  ] as [string, Tile['terrain']][])('gives the right cost and defense for %s', (name, terrain) => {
+    const [, , mp, defense] = cells(name);
+    expect([Number(mp), minus(defense)]).toEqual([getTerrainMpCost(terrain), Math.round(getTerrainDefenseBonus(terrain) * 100)]);
+  });
+
+  it.each(Object.keys(UNIT_COSTS) as UnitType[])('gives the right strength and price for %s', type => {
+    const name = type[0].toUpperCase() + type.slice(1).replace('_', ' '), u = createInitialRegiment('u', type, 1, 0, 0, 0, () => 0);
+    expect(cells(name).slice(1, 4).map(Number)).toEqual([u.maxMen, u.maxMp, u.range]);
+    expect(cells('`spawn <type>`')[2]).toContain(`${name.toLowerCase()} ${UNIT_COSTS[type]}`);
+  });
+});
+
 describe('command documentation', () => {
   it('lists the starting positions', () => {
     for (const r of createSkirmish(1).regiments) expect(row('commands.md', r.id)[2]).toBe(`${r.x}:${r.y}`);
@@ -66,7 +87,7 @@ describe('command documentation', () => {
   it.each(['commands.md', 'public/llm_instruction.md'])('%s names only commands that exist', file => {
     const used = file === 'commands.md'
       ? [...read(file).matchAll(/^\| `\w+`(?: `\w+`)*/gm)].flatMap(m => m[0].match(/\w+/g)!)
-      : [...read(file).matchAll(/\b(\w+) <id>/g)].map(m => m[1]);
+      : [...read(file).matchAll(/(?<!ls )\b(\w+) <id>/g)].map(m => m[1]);
     expect(used.length).toBeGreaterThan(5);
     for (const command of used) {
       expect(applyCommands(createSkirmish(1), `${command} p1-l1`).error ?? '').not.toMatch(/Unknown command/);

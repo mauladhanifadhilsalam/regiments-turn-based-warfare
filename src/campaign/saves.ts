@@ -35,7 +35,8 @@ export const readSave = (store: Store, slot: Slot): Save | null => {
   try {
     const { savedAt, side, battle, campaign } = JSON.parse(store.getItem(key(slot)) ?? 'null');
     if (side !== 1 && side !== 2) return null;
-    return { savedAt, session: { side, battle: battle ?? null, campaign: loadCampaign(campaign) } };
+    // A battle saved by an older version was fought by other rules. The operation still has it to fight, from its start.
+    return { savedAt, session: { side, battle: battle?.timeline ? battle : null, campaign: loadCampaign(campaign) } };
   } catch {
     return null;
   }

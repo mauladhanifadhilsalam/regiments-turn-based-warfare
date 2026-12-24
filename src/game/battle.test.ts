@@ -57,7 +57,7 @@ describe('withdrawing', () => {
     expect(find(s, 'a')!.men).toBe(950);
     expect(find(s, 'b')!.men).toBe(1000);
     expect(errorOf(s, 'end')).toMatch(/over/);
-    expect(s.battlefieldLogs[0]).toBe('Player 1 withdrew from the field.');
+    expect(s.battlefieldLogs[0]).toBe('The British withdrew from the field.');
   });
 
   it('is refused when it names a unit, which would mean something else', () => {
@@ -123,7 +123,7 @@ describe('the turn limit', () => {
     // P1 holds the point for two turns, steps aside, and P2 walks in on the last move of the battle.
     const end = run(s, 'mv a 10:10', 'end', 'end', 'end', 'end', 'mv a 9:10', 'end', 'mv b 10:10', 'end');
     expect(end).toMatchObject({ winner: 1, ending: 'time', groundHeld: { 1: 3, 2: 1 } });
-    expect(getResult(end)!.reason).toBe('Time ran out, and Player 1 had held more ground: 3 points to 1.');
+    expect(getResult(end)!.reason).toBe('Time ran out, and The British had held more ground: 3 points to 1.');
   });
 
   it('otherwise goes to whoever has more points, then to whoever lost fewer men, or is a draw', () => {
@@ -181,7 +181,7 @@ describe('the result', () => {
   });
 
   it('includes regiments raised during a skirmish', () => {
-    const s = run(createSkirmish(1), 'spawn line infantry', 'withdraw');
-    expect(getResult(s)!.regiments.map(r => r.id)).toContain('p1-r1');
+    const s = run({ ...createSkirmish(1), supply: { 1: 300, 2: 0 } }, 'spawn line infantry', 'withdraw');
+    expect(getResult(s)!.regiments.map(r => r.id)).toContain('p1-l7');
   });
 });

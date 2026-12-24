@@ -1,6 +1,5 @@
-import { createInitialRegiment } from '../game/engine';
+import { createInitialRegiment, ID_PREFIX } from '../game/engine';
 import { Side, UnitType } from '../game/types';
-import { PREFIX } from '../scenarios/build';
 import { Corps, Link, Operation, Region } from './types';
 
 /*
@@ -71,9 +70,9 @@ export const HUNDRED_DAYS: Operation = {
   firstSide: FRENCH,
   turns: [15, 16, 17, 18].flatMap(day => [`${day} June, morning`, `${day} June, evening`]),
   armies: [
-    { id: 'anglo-allied', name: 'The Anglo-Allied army', side: COALITION },
-    { id: 'prussian', name: 'The Prussian army', side: COALITION },
-    { id: 'french', name: 'The Army of the North', side: FRENCH },
+    { id: 'anglo-allied', name: 'The Anglo-Allied army', side: COALITION, general: 'General Wellington' },
+    { id: 'prussian', name: 'The Prussian army', side: COALITION, general: 'Marshal Blücher' },
+    { id: 'french', name: 'The Army of the North', side: FRENCH, general: 'Emperor Napoléon' },
   ],
   regions,
   links,
@@ -163,7 +162,7 @@ export const orderOfBattle = (): Corps[] => DRAFTS.map(({ id, name, army, at, tu
     regiments: roll.flat().map(([type, regiment, quality = 1]) => {
       raised[type] = (raised[type] ?? 0) + 1;
       const men = Math.round(FULL_STRENGTH[type] * quality);
-      return { id: `${id}-${PREFIX[type]}${raised[type]}`, name: regiment, type, full: men, men, stragglers: 0 };
+      return { id: `${id}-${ID_PREFIX[type]}${raised[type]}`, name: regiment, type, full: men, men, stragglers: 0 };
     }),
     marches: surprisedUntil ? 0 : cavalry ? 2 : 1,
     canForce: !surprisedUntil && !cavalry,

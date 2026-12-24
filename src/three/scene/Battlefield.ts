@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { canWinByHolding } from '../../game/battle';
 import { Reach } from '../../game/reach';
-import { GameState } from '../../game/types';
+import { GameState, Side } from '../../game/types';
+import { nationOf } from '../../game/engine';
+import { frontRotation } from '../../game/match';
 import { MAP_N, TILE, inMap, tileCenter } from '../core/constants';
 import { flagUniforms } from '../models/flags';
 import { ActionEvent, UnitManager } from '../units/UnitManager';
@@ -11,10 +13,12 @@ import { Obstacles } from '../world/obstacles';
 import { BRAZIERS, Scenery } from '../world/scenery';
 import { TerrainModel } from '../world/TerrainModel';
 import { buildTerrainMesh, buildWater, createOverlay } from '../world/terrainMesh';
+import { setGroundSharpness } from '../materials/groundTextures';
 import { BattleAudio } from './audio';
 import { CameraRig } from './CameraRig';
 import { Effects } from './effects';
 import { HoverInfo, paintOverlay } from './highlights';
+import { PostFx } from './postfx';
 
 export interface BattlefieldOptions {
   labels: boolean;
@@ -22,6 +26,14 @@ export interface BattlefieldOptions {
   follow: boolean;
   sound: boolean;
   quality: 'high' | 'low';
+}
+
+/** Who is looking at the battle. */
+export interface Viewer {
+  /** The army the camera stays behind, or null for whichever is to move. */
+  side: Side | null;
+  /** Whether clicks can give orders right now. */
+  canCommand: boolean;
 }
 
 export interface CameraView {
@@ -36,7 +48,14 @@ export interface BattlefieldCallbacks {
   onReady?: () => void;
 }
 
-const signature = (state: GameState) => state.map.map(r => r.map(t => t.terrain.slice(0, 3)).join('')).join('/');
+const signature = (state: GameState) =>
+  `${nationOf(state, 1)}:${nationOf(state, 2)}|` + state.map.map(r => r.map(t => t.terrain.slice(0, 3)).join('')).join('/');
+
+/** How many braziers burn at each objective: all of them once a side has held every objective for long enough to win. */
+const litBraziers = (state: GameState) => {
+  const { capturePointOwner, capturePointTurns, terms } = state;
+  return capturePointOwner !== null && canWinByHolding(state, capturePointOwner) ? Math.min(BRAZIERS, Math.ceil((capturePointTurns / terms.holdTurns) * BRAZIERS)) : 0;
+};
 
 /**
  * Owns the WebGL renderer and the whole 3D battlefield. React feeds it game
@@ -59,6 +78,7 @@ export class Battlefield {
   private units: UnitManager | null = null;
   private sig = '';
   private state: GameState | null = null;
+  private viewer: Viewer = { side: null, canCommand: false };
   private hover: { x: number; y: number } | null = null;
   private mouse: { x: number; y: number } | null = null;
   private mouseDirty = false;
@@ -76,6 +96,10 @@ export class Battlefield {
   private resizeObs: ResizeObserver;
   private disposed = false;
   private opts: BattlefieldOptions;
+  private post: PostFx | null = null;
+  /** How far the picture has been simplified to keep up: 0 is everything, 3 the least. */
+  private strain = 0;
+  private slow = { time: 0, frames: 0, spells: 0 };
 
   constructor(private container: HTMLElement, private cb: BattlefieldCallbacks, opts: BattlefieldOptions) {
     this.opts = { ...opts };
@@ -95,7 +119,7 @@ export class Battlefield {
 
     this.rig = new CameraRig(this.renderer.domElement);
     this.audio = new BattleAudio(this.rig.camera);
-    this.env = new Environment(this.scene, 2048);
+    this.env = new Environment(this.scene, 2048, this.renderer);
     this.effects = new Effects(this.scene, (x, z) => (this.model ? this.model.ground(x, z) : 0));
     this.applyQuality();
 
@@ -118,19 +142,43 @@ export class Battlefield {
 
   // -- public API --------------------------------------------------------------
 
-  update(state: GameState) {
+  update(state: GameState, viewer: Viewer) {
+    if (viewer.canCommand !== this.viewer.canCommand) this.overlayDirty = true;
+    this.viewer = viewer;
     const sig = signature(state);
     const reset = this.state && state.turn < this.state.turn;
-    if (sig !== this.sig || reset) {
+    const rebuilt = sig !== this.sig || !!reset;
+    if (rebuilt) {
       this.sig = sig;
       this.buildWorld(state);
       this.focusOnNearSide();
+    } else if (this.state && state.currentPlayer !== this.state.currentPlayer && !state.winner) {
+      this.turnCamera(state);
     }
+    const prev = rebuilt ? null : this.state;
     this.state = state;
     this.units!.sync(state);
     this.units!.applySelection(state, this.hover);
-    this.scenery!.updateOwners(state.map);
+    const changes = this.scenery!.updateOwners(state.map);
+    if (prev) this.playCues(prev, state, changes);
     this.overlayDirty = true;
+  }
+
+  /** Bugle calls for captures, a flare-up as each brazier is lit, a fanfare for victory. */
+  private playCues(prev: GameState, state: GameState, changes: { terrain: string; owner: number; pos: THREE.Vector3 }[]) {
+    for (const c of changes) {
+      if (c.owner === 0) continue;
+      if (c.terrain === 'capture_point') this.audio.bugle(c.pos, 'capture');
+      else if (c.terrain === 'supply_node') this.audio.bugle(c.pos, 'depot');
+    }
+    const before = litBraziers(prev), now = litBraziers(state);
+    for (const { pos, index } of this.scenery!.braziers) {
+      if (index < before || index >= now) continue;
+      this.audio.ignite(pos);
+      for (let i = 0; i < 14; i++) this.effects.fire(pos, 1.6);
+      this.effects.sparks(pos, 12);
+    }
+    if (state.winner && !prev.winner) this.audio.bugle(null, 'victory', 0.4);
   }
 
   setOptions(opts: Partial<BattlefieldOptions>) {
@@ -140,15 +188,38 @@ export class Battlefield {
     this.units?.setLabelsVisible(this.opts.labels);
     this.labels.domElement.style.display = this.opts.labels ? '' : 'none';
     this.audio.setEnabled(this.opts.sound);
-    if (prevQuality !== this.opts.quality) this.applyQuality();
+    if (prevQuality !== this.opts.quality) {
+      this.strain = 0;
+      this.applyQuality();
+    }
   }
 
-  /** Mirrors the 2D view's map rotation: 0 looks north, 90 west, 180 south and 270 east. */
+  /**
+   * Mirrors the 2D view's map rotation: 0 looks north, 90 west, 180 south and 270
+   * east. A step of 90 degrees is the "Rotate View" button and turns the camera
+   * from where it is; any other change is another army to look from.
+   */
   setRotation(deg: number) {
-    if (this.rotationDeg === deg) return;
-    const first = this.rotationDeg === null;
+    const prev = this.rotationDeg;
+    if (prev === deg) return;
     this.rotationDeg = deg;
-    if (!first) this.rig.rotateTo((deg * Math.PI) / 180);
+    if (prev === null) return;
+    const delta = ((((deg - prev) % 360) + 540) % 360) - 180;
+    if (Math.abs(Math.abs(delta) - 90) < 1) this.rig.rotateBy((delta * Math.PI) / 180);
+    else this.rig.rotateTo((deg * Math.PI) / 180);
+  }
+
+  /** New turn: swing round behind the army to look from, facing its front. */
+  private turnCamera(state: GameState) {
+    const side = this.viewer.side ?? (state.currentPlayer as Side);
+    const mine = state.regiments.filter(r => r.owner === side);
+    if (!mine.length) return;
+    const azimuth = (frontRotation(state.terms, side) * Math.PI) / 180;
+    const middle = (of: 'x' | 'y') => (mine.reduce((sum, r) => sum + r[of], 0) / mine.length + 0.5) * TILE;
+    const onMap = (v: number) => Math.min(MAP_N * TILE - TILE * 2, Math.max(TILE * 2, v));
+    // Look a little ahead of the army, towards the enemy.
+    const x = onMap(middle('x') - Math.sin(azimuth) * TILE * 3), z = onMap(middle('y') - Math.cos(azimuth) * TILE * 3);
+    this.rig.flyTo(new THREE.Vector3(x, this.model ? this.model.ground(x, z) : 0, z), { azimuth, distance: 30, polar: 0.9, duration: 1.5 });
   }
 
   focusTile(tx: number, ty: number, opts: { distance?: number; polar?: number; azimuth?: number; duration?: number } = {}) {
@@ -178,6 +249,7 @@ export class Battlefield {
     el.removeEventListener('dblclick', this.onDblClick);
     window.removeEventListener('keydown', this.onKey);
     this.disposeWorld();
+    this.post?.dispose();
     this.effects.dispose();
     this.env.dispose();
     this.audio.dispose();
@@ -220,7 +292,7 @@ export class Battlefield {
     this.scene.add(this.terrain);
     this.water = buildWater(this.model, this.overlay.uniforms, SUN_DIR);
     this.scene.add(this.water.mesh);
-    this.scenery = new Scenery(this.model, this.obstacles);
+    this.scenery = new Scenery(this.model, this.obstacles, { 1: nationOf(state, 1), 2: nationOf(state, 2) });
     this.scene.add(this.scenery.group);
     this.units = new UnitManager(
       this.scene,
@@ -236,6 +308,7 @@ export class Battlefield {
       },
     );
     this.units.setLabelsVisible(this.opts.labels);
+    this.applyQuality();
     this.reachCache = null;
     this.cb.onReady?.();
   }
@@ -260,11 +333,43 @@ export class Battlefield {
   }
 
   private applyQuality() {
-    const high = this.opts.quality === 'high';
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, high ? 2 : 1));
-    this.env.sun.castShadow = high;
-    this.effects.density = high ? 1 : 0.5;
+    const high = this.opts.quality === 'high', k = this.strain;
+    const dpr = window.devicePixelRatio || 1;
+    this.renderer.setPixelRatio(high ? Math.max(0.65, Math.min(dpr, 2) * [1, 0.78, 0.65, 0.5][k]) : Math.min(dpr, 1) * [1, 0.85, 0.75, 0.65][k]);
+    const post = high && k < 2;
+    if (post && !this.post) this.post = new PostFx(this.renderer, this.scene, this.rig.camera);
+    else if (!post && this.post) { this.post.dispose(); this.post = null; }
+    const shadows = high && k < 3;
+    this.env.sun.castShadow = shadows;
+    this.effects.density = high && k < 3 ? 1 : 0.5;
+    this.units?.setLodBias(high ? [1, 1.15, 1.45, 1.9][k] : 1.9, shadows);
+    if (this.terrain) {
+      const ground = this.terrain.material as THREE.Material, plain = !high || k > 1;
+      setGroundSharpness(plain ? 1 : 4);
+      if (plain !== 'PLAIN' in (ground.defines ?? {})) {
+        ground.defines = plain ? { STANDARD: '', PLAIN: '' } : { STANDARD: '' };
+        ground.needsUpdate = true;
+      }
+    }
     this.resize();
+  }
+
+  /** On a machine that cannot keep up, gives up sharpness first, then the glow, then detail. */
+  private watchPace(ms: number) {
+    if (document.hidden) return;
+    // One long gap is a world being built or a tab coming back; it must not count for more than a slow frame.
+    this.slow.time += Math.min(ms, 400);
+    this.slow.frames++;
+    if (this.slow.time < 2500) return;
+    const mean = this.slow.time / this.slow.frames;
+    this.slow.time = this.slow.frames = 0;
+    // Twice running, so that shaders being compiled do not pass for a slow machine.
+    this.slow.spells = mean > 36 ? this.slow.spells + 1 : 0;
+    if (this.slow.spells >= 2 && this.strain < 3) {
+      this.slow.spells = 0;
+      this.strain++;
+      this.applyQuality();
+    }
   }
 
   private resize() {
@@ -273,6 +378,7 @@ export class Battlefield {
     this.renderer.setSize(w, h, false);
     this.renderer.domElement.style.width = `${w}px`;
     this.renderer.domElement.style.height = `${h}px`;
+    this.post?.setSize(w, h, this.renderer.getPixelRatio());
     this.labels.setSize(w, h);
     this.rig.resize(w, h);
   }
@@ -366,8 +472,10 @@ export class Battlefield {
     this.raf = requestAnimationFrame(this.loop);
     const nowMs = performance.now();
     const dt = Math.min(0.05, (nowMs - this.last) / 1000);
+    const gap = nowMs - this.last;
     this.last = nowMs;
     if (this.paused) return;
+    this.watchPace(gap);
     this.simulate(dt);
     this.render();
   };
@@ -382,7 +490,8 @@ export class Battlefield {
   }
 
   private render() {
-    this.renderer.render(this.scene, this.rig.camera);
+    if (this.post) this.post.render();
+    else this.renderer.render(this.scene, this.rig.camera);
     if (this.opts.labels && this.model) this.labels.render(this.scene, this.rig.camera);
   }
 
@@ -408,7 +517,7 @@ export class Battlefield {
     }
     if (this.overlayDirty) {
       this.overlayDirty = false;
-      const res = paintOverlay(this.overlay.data, this.state, this.hover, this.reachCache);
+      const res = paintOverlay(this.overlay.data, this.state, this.hover, this.viewer.canCommand, this.reachCache);
       this.reachCache = res.reachCache;
       this.overlay.tex.needsUpdate = true;
       const sel = this.state.regiments.find(r => r.id === this.state!.selectedUnitId);
@@ -419,18 +528,16 @@ export class Battlefield {
 
     this.overlay.uniforms.uTime.value = t;
     flagUniforms.uTime.value = t;
-    this.scenery.update(dt, t);
+    this.scenery.update(dt, t, this.rig.camera.position);
 
-    // The braziers are all lit once a side has held every objective for long enough to win.
-    const { capturePointOwner, capturePointTurns, terms } = this.state;
-    const lit = capturePointOwner !== null && canWinByHolding(this.state, capturePointOwner) ? (capturePointTurns / terms.holdTurns) * BRAZIERS : 0;
+    const lit = litBraziers(this.state);
     for (const { pos, index } of this.scenery.braziers) {
       if (index < lit && Math.random() < 0.7) this.effects.fire(pos, 1);
     }
     this.effects.campfires(this.scenery.campfires, dt);
 
-    this.units.update(dt);
-    this.effects.update(dt);
+    this.units.update(dt, this.rig.camera.position);
+    this.effects.update(dt, this.rig.camera.position);
 
     this.cameraTick += dt;
     if (this.cameraTick > 0.12 && this.cb.onCamera) {

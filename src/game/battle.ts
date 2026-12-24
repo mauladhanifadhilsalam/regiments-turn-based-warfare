@@ -1,12 +1,21 @@
-import { createInitialRegiment, generateMap, STARTING_SUPPLY } from './engine';
+import {
+  createInitialRegiment, DEFAULT_NATIONS, DOCTRINES, generateMap, ID_PREFIX, MIDDLE_ROW, NATIONS,
+  randomMapCode, STARTING_SUPPLY, streamOfMapCode,
+} from './engine';
 import { randomStream } from './rng';
-import { BattleTerms, Ending, Fate, GameState, Regiment, Reserve, Side, Tile, UnitType } from './types';
+import { ArmyDoctrine, BattleTerms, Ending, Fate, GameState, Nation, Regiment, Reserve, Side, SideTally, Tile, TurnSnapshot, UnitType } from './types';
 
 /** Everything needed to start a battle. Scenarios are written as one, and a campaign will produce them. */
 export interface BattleSetup {
+  /** The dice, and the computer's generals. */
   seed: number;
-  /** Where the dice start in the random stream, if generating the map already used some of it. */
-  rng?: number;
+  /** The map code, if the map was generated from one. */
+  mapCode?: string;
+  /** British and French unless set otherwise. */
+  nations?: { [player: number]: Nation };
+  /** The name each side's general goes by. Without one, the best known of his nation. */
+  commanders?: { [player: number]: string };
+  doctrines?: { [player: number]: ArmyDoctrine };
   terms: BattleTerms;
   map: Tile[][];
   regiments: Regiment[];
@@ -34,13 +43,24 @@ export const rosterEntry = ({ id, name, type, owner, men }: Regiment) => ({ id, 
 const startingSupply = ({ economy, firstPlayer }: BattleTerms, side: Side) =>
   economy !== 'supply' ? 0 : side === firstPlayer ? STARTING_SUPPLY.movesFirst : STARTING_SUPPLY.movesSecond;
 
-export const createBattle = ({ seed, rng = seed, terms, map, regiments, reserves }: BattleSetup): GameState => {
+/** The highest number in use for each kind of id, so that reinforcements are numbered after them. */
+const countIds = (regiments: Regiment[]) => regiments.reduce<Record<string, number>>((highest, { id }) => {
+  const [, prefix, number] = /^(p\d+-[a-z]+)(\d+)$/.exec(id) ?? [];
+  if (prefix) highest[prefix] = Math.max(highest[prefix] ?? 0, Number(number));
+  return highest;
+}, {});
+
+export const createBattle = ({ seed, mapCode, nations = DEFAULT_NATIONS, commanders, doctrines, terms, map, regiments, reserves }: BattleSetup): GameState => {
   const everyone = [...regiments, ...reserves[1].map(r => r.regiment), ...reserves[2].map(r => r.regiment)];
   const state: GameState = {
     seed,
-    rng,
+    rng: seed,
     nextAnimation: 1,
-    raised: { 1: 0, 2: 0 },
+    idCounters: countIds(everyone),
+    mapCode,
+    nations,
+    commanders,
+    doctrines,
     terms,
     map,
     regiments,
@@ -56,6 +76,8 @@ export const createBattle = ({ seed, rng = seed, terms, map, regiments, reserves
     capturePointOwner: null,
     capturePointTurns: 0,
     groundHeld: { 1: 0, 2: 0 },
+    tally: { 1: openingTally(everyone, 1), 2: openingTally(everyone, 2) },
+    timeline: [snapshot({ regiments, reserves }, 0, 0)],
     battlefieldLogs: ["Welcome Commander. 19th Century Warfare Simulation Active."],
     cliHistory: [],
     monologueHistory: [],
@@ -81,7 +103,7 @@ const sum = (list: { men: number }[]) => list.reduce((total, r) => total + r.men
 /** All the men a side brought to this battle, reserves included. */
 export const menBrought = (state: GameState, side: number) => sum(state.roster.filter(r => r.owner === side));
 
-export const menLeft = (state: GameState, side: number) =>
+export const menLeft = (state: Pick<GameState, 'regiments' | 'reserves'>, side: number) =>
   sum(state.regiments.filter(r => r.owner === side)) + sum(state.reserves[side].map(r => r.regiment));
 
 /** Share of its men a side has lost, from 0 to 1. */
@@ -89,6 +111,49 @@ export const shareLost = (state: GameState, side: number) => 1 - menLeft(state, 
 
 /** Whether a side can start its turns towards winning by holding the objectives. */
 export const canWinByHolding = ({ terms }: GameState, side: number) => terms.attacker === null || terms.attacker === side;
+
+// -- the account of it ---------------------------------------------------------
+
+export const openingTally = (everyone: Regiment[], owner: number): SideTally => {
+  const mine = everyone.filter(r => r.owner === owner);
+  return {
+    startRegiments: mine.length,
+    startMen: sum(mine),
+    raised: 0, raisedMen: 0, supplySpent: 0, supplyEarned: 0,
+    attacks: 0, charges: 0, capturePointTurns: 0, ordersRejected: 0,
+  };
+};
+
+/** Adds to a side's counts, e.g. bumpTally(tally, 1, { attacks: 1 }). */
+export const bumpTally = (tally: GameState['tally'], player: number, add: Partial<SideTally>): GameState['tally'] => {
+  const side = { ...tally[player] };
+  for (const [k, v] of Object.entries(add)) side[k as keyof SideTally] += v ?? 0;
+  return { ...tally, [player]: side };
+};
+
+const regimentsLeft = (state: Pick<GameState, 'regiments' | 'reserves'>, side: number) =>
+  state.regiments.filter(r => r.owner === side).length + state.reserves[side].length;
+
+/** Both armies' men and regiments, those still on the way included. */
+export const snapshot = (state: Pick<GameState, 'regiments' | 'reserves'>, turn: number, player: number): TurnSnapshot => ({
+  turn,
+  player,
+  men: { 1: menLeft(state, 1), 2: menLeft(state, 2) },
+  regiments: { 1: regimentsLeft(state, 1), 2: regimentsLeft(state, 2) },
+});
+
+/** A side's standing and losses so far, those still on the way included. */
+export const sideStats = (state: Pick<GameState, 'regiments' | 'reserves' | 'tally'>, player: number) => {
+  const t = state.tally[player];
+  const men = menLeft(state, player), regiments = regimentsLeft(state, player);
+  return {
+    ...t,
+    regiments,
+    men,
+    lostRegiments: t.startRegiments + t.raised - regiments,
+    lostMen: t.startMen + t.raisedMen - men,
+  };
+};
 
 // -- how it ends -------------------------------------------------------------
 
@@ -180,8 +245,8 @@ export const SKIRMISH_TERMS: BattleTerms = {
   title: 'Skirmish',
   situation: 'Two armies meet on open ground. Both can raise fresh regiments for as long as their supply lasts.',
   armies: {
-    1: { name: 'Player 1', task: 'Take the Strategic Point, or the enemy Command Center.', front: 'north', breakPoint: null, entry: null },
-    2: { name: 'Player 2', task: 'Take the Strategic Point, or the enemy Command Center.', front: 'south', breakPoint: null, entry: null },
+    1: { name: 'The British', task: 'Take the Strategic Point, or the enemy Command Center.', front: 'north', breakPoint: null, entry: null },
+    2: { name: 'The French', task: 'Take the Strategic Point, or the enemy Command Center.', front: 'south', breakPoint: null, entry: null },
   },
   attacker: null,
   objectives: [{ name: 'Strategic Point', x: 10, y: 10 }],
@@ -191,29 +256,39 @@ export const SKIRMISH_TERMS: BattleTerms = {
   firstPlayer: 1,
 };
 
-/** The standard battle: a random map that is the same for both sides, 13 regiments a side, and reinforcements for supply. */
-export const skirmishSetup = (seed: number): BattleSetup => {
-  const rng = randomStream(seed);
-  const map = generateMap(rng.next);
+export interface SkirmishOptions {
+  /** Which battlefield. Any code will do; without one, the seed picks it. */
+  mapCode?: string;
+  nations?: { [player: number]: Nation };
+  /** What each side's army is made of. Combined arms unless set otherwise. */
+  doctrines?: { [player: number]: ArmyDoctrine };
+  /** Who leads the two armies. Each nation has a best known general. */
+  commanders?: { [player: number]: string };
+}
+
+/**
+ * The standard battle: a random map that is the same for both sides, and reinforcements for
+ * supply. The map comes from its code and the dice from the seed, so that the same ground
+ * can be fought over again without the same battle happening on it.
+ */
+export const skirmishSetup = (seed: number, options: SkirmishOptions = {}): BattleSetup => {
+  const { mapCode = randomMapCode(randomStream(seed).next), nations = DEFAULT_NATIONS, doctrines = { 1: 'balanced', 2: 'balanced' }, commanders } = options;
+  const { next } = streamOfMapCode(mapCode);
+  const map = generateMap(next);
   map[19][10] = { x: 10, y: 19, terrain: 'command_center', owner: 1 };
   map[1][10] = { x: 10, y: 1, terrain: 'command_center', owner: 2 };
 
-  const army = (owner: Side, line: number, screen: number, guns: number): Regiment[] => {
-    const at = (id: string, type: UnitType, x: number, y: number, index: number) =>
-      createInitialRegiment(`p${owner}-${id}`, type, owner, x, y, index, rng.next);
-    return [
-      ...[5, 7, 9, 11, 13, 15].map((x, i) => at(`l${i + 1}`, 'line_infantry', x, line, i)),
-      at('li1', 'light_infantry', 4, screen, 0),
-      at('li2', 'light_infantry', 16, screen, 1),
-      at('c1', 'cannon', 8, guns, 0),
-      at('c2', 'cannon', 12, guns, 1),
-      at('h1', 'hussars', 2, line, 0),
-      at('h2', 'hussars', 18, line, 1),
-      at('ch1', 'chasseurs', 10, guns, 0),
-    ];
+  const army = (owner: Side): Regiment[] => {
+    const raised: Partial<Record<UnitType, number>> = {};
+    return DOCTRINES[doctrines[owner]].deploy.map(([type, x, y]) => {
+      const index = raised[type] ?? 0;
+      raised[type] = index + 1;
+      return createInitialRegiment(`p${owner}-${ID_PREFIX[type]}${index + 1}`, type, owner, x, owner === 1 ? y : 2 * MIDDLE_ROW - y, index, next, undefined, nations[owner]);
+    });
   };
-  const regiments = [...army(2, 3, 4, 2), ...army(1, 17, 16, 18)];
-  return { seed, rng: rng.state(), terms: SKIRMISH_TERMS, map, regiments, reserves: { 1: [], 2: [] } };
+  const named = (side: Side) => ({ ...SKIRMISH_TERMS.armies[side], name: `The ${NATIONS[nations[side]].adjective}` });
+  const terms = { ...SKIRMISH_TERMS, armies: { 1: named(1), 2: named(2) } };
+  return { seed, mapCode, nations, commanders, doctrines, terms, map, regiments: [...army(2), ...army(1)], reserves: { 1: [], 2: [] } };
 };
 
-export const createSkirmish = (seed: number) => createBattle(skirmishSetup(seed));
+export const createSkirmish = (seed: number, options?: SkirmishOptions) => createBattle(skirmishSetup(seed, options));

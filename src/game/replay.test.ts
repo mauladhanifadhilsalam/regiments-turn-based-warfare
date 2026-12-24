@@ -34,7 +34,7 @@ const playRandomly = (seed: number, turns: number) => {
       }
       if (random() < 0.2) order(pick([`ent ${id}`, `box ${id}`, `pal ${id}`, `rtr ${id}`]));
     }
-    order(pick(['spawn line infantry', 'spawn hussars', 'status']));
+    order(pick(['spawn line infantry', 'spawn hussars', 'spawn cannon']));
     order('end');
   }
   return { orders, state };
@@ -53,7 +53,7 @@ describe('replay', () => {
 
   it.each([1, 2, 3, 4, 5])('gives the same battle for the same seed and orders (seed %d)', seed => {
     const { orders, state } = playRandomly(seed, 25);
-    expect(state.regiments.length).toBeLessThan(26 + state.raised[1] + state.raised[2]); // people actually fought
+    expect(state.regiments.length).toBeLessThan(26 + state.tally[1].raised + state.tally[2].raised); // people actually fought
     expect(replay(seed, orders)).toEqual(state);
   });
 
@@ -75,7 +75,7 @@ describe('replay', () => {
     let s = createSkirmish(3), raised = 0;
     for (const cmd of orders) {
       s = applyCommands(s, cmd).newState;
-      if (s.raised[1] + s.raised[2] > raised) { raised += 1; ids.add(s.regiments.at(-1)!.id); }
+      if (s.tally[1].raised + s.tally[2].raised > raised) { raised += 1; ids.add(s.regiments.at(-1)!.id); }
     }
     expect(raised).toBeGreaterThan(0);
     expect(ids.size).toBe(raised);

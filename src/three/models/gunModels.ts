@@ -1,0 +1,168 @@
+import * as THREE from 'three';
+import { GeoBuilder, Lod, Paint, V3 } from '../core/GeoBuilder';
+import type { Surface } from '../materials/surfaces';
+import { Nation } from '../../game/types';
+import { BRASS, IRON } from './soldierModels';
+import { CARRIAGE } from './uniforms';
+
+/*
+ * Field guns: a turned bronze barrel on its painted carriage, with the wheels as separate
+ * models so they roll. Wheels stand on y = 0 and the gun points along +Z.
+ */
+
+export const WHEEL_R = 0.158;
+export const WHEEL_X = 0.128;
+export const GUN = {
+  /** Muzzle, vent and the way the barrel is laid. */
+  muzzle: new THREE.Vector3(0, 0.258, 0.292),
+  vent: new THREE.Vector3(0, 0.272, -0.098),
+  trail: new THREE.Vector3(0, 0.03, -0.45),
+  tilt: 0.045,
+} as const;
+
+const BRONZE = '#b08a45';
+const BRONZE_DARK = '#8f6d34';
+
+/** Half-profile of a 6- or 8-pounder from muzzle face to cascable: [radius, distance from the trunnions]. */
+const barrel = (n: Nation): [number, number, Paint?, Surface?][] => {
+  const k = n === 'french' ? 1.04 : 1;
+  return ([
+    [0.0135, 0.2915], [0.0262, 0.2915], [0.0285, 0.288], [0.0292, 0.28], [0.0268, 0.268], [0.0232, 0.254], [0.0248, 0.2505], [0.0248, 0.2465], [0.0225, 0.243],
+    [0.0232, 0.18], [0.0243, 0.12], [0.0272, 0.117], [0.0274, 0.11], [0.0258, 0.1075], [0.0272, 0.045], [0.0282, -0.005], [0.031, -0.008], [0.0312, -0.0165], [0.0292, -0.019],
+    [0.0305, -0.075], [0.0345, -0.0785], [0.0348, -0.0885], [0.0318, -0.0925], [0.0245, -0.102], [0.0125, -0.109], [0.0092, -0.115], [0.0135, -0.121], [0.0142, -0.127], [0.009, -0.134], [0.0005, -0.136],
+  ] as [number, number][]).map(([r, z]) => [r * k, z]);
+};
+
+export const buildGun = (n: Nation, lod: Lod = 0) => {
+  const b = new GeoBuilder(lod);
+  const c = CARRIAGE[n];
+  const strap = '#3f4146';
+  const barrelAt = b.mark();
+  const prof = barrel(n).filter((_, i) => lod === 0 || lod === 1 && i % 2 === 0 || i % 4 === 0 || i === 0).reverse();
+  b.surf('bronze', 'z').lathe(prof, 20, BRONZE, { caps: 'start' });
+  b.surf('plain').cyl(0.0142, 0.0142, 0.002, b.seg(16), '#0b0908', { p: [0, 0.2915, 0] }); // the bore
+  b.place(barrelAt, { r: [Math.PI / 2 - GUN.tilt, 0, 0], p: [0, 0.2465, 0] });
+  const lay = (y: number, z: number): V3 => [0, 0.2465 + y + z * GUN.tilt, z];
+  // Trunnions and the lifting dolphins over them.
+  b.surf('bronze').rod([-0.05, 0.243, 0.012], [0.05, 0.243, 0.012], 0.0125, BRONZE_DARK, b.seg(12));
+  if (lod < 2) {
+    for (const s of [-1, 1]) {
+      const pts: V3[] = [lay(0.0255, -0.012), lay(0.0395, 0.002), lay(0.0405, 0.022), lay(0.0265, 0.036)].map(p => [s * 0.0105, p[1], p[2]]);
+      for (let i = 0; i < 3; i++) b.rod(pts[i], pts[i + 1], 0.0036, BRONZE, 6);
+    }
+    b.surf('plain').cyl(0.0022, 0.0022, 0.002, 6, '#17120d', { p: lay(0.0312, -0.066) });
+    // The royal or imperial cipher in relief.
+    b.surf('bronze').ball(1, BRONZE_DARK, { p: lay(0.0298, -0.044), s: [0.0085, 0.0022, 0.0095] }, 1);
+  }
+  // Carriage.
+  b.surf('paint', 'z');
+  if (n === 'british') {
+    // Block trail: one stout beam from the axle to the ground, with short cheeks.
+    b.loft([
+      { c: [0, 0.182, 0.035], a: 0.024, b: 0.026, n: 6 }, { c: [0, 0.174, -0.03], a: 0.025, b: 0.03, n: 6 }, { c: [0, 0.135, -0.16], a: 0.0245, b: 0.026, n: 6 },
+      { c: [0, 0.078, -0.32], a: 0.022, b: 0.022, n: 6 }, { c: [0, 0.036, -0.43], a: 0.02, b: 0.0195, n: 6 }, { c: [0, 0.021, -0.47], a: 0.0165, b: 0.012, n: 6 },
+    ], 8, c, { ref: [0, 1, 0], caps: true });
+    for (const s of [-1, 1]) b.loft([
+      { c: [s * 0.0355, 0.212, 0.075], a: 0.0085, b: 0.016, n: 6 }, { c: [s * 0.0355, 0.214, 0.03], a: 0.0095, b: 0.03, n: 6 }, { c: [s * 0.0355, 0.206, -0.035], a: 0.0095, b: 0.032, n: 6 }, { c: [s * 0.0325, 0.18, -0.12], a: 0.0085, b: 0.022, n: 6 },
+    ], 8, c, { ref: [0, 1, 0], caps: true });
+  } else {
+    // Gribeauval bracket trail: two long cheeks joined by transoms.
+    for (const s of [-1, 1]) b.loft([
+      { c: [s * 0.0365, 0.212, 0.08], a: 0.0092, b: 0.017, n: 6 }, { c: [s * 0.037, 0.21, 0.03], a: 0.0095, b: 0.034, n: 6 }, { c: [s * 0.0375, 0.196, -0.05], a: 0.0095, b: 0.036, n: 6 },
+      { c: [s * 0.039, 0.15, -0.17], a: 0.0092, b: 0.028, n: 6 }, { c: [s * 0.041, 0.082, -0.33], a: 0.009, b: 0.023, n: 6 }, { c: [s * 0.042, 0.036, -0.44], a: 0.009, b: 0.0205, n: 6 }, { c: [s * 0.042, 0.022, -0.475], a: 0.008, b: 0.011, n: 6 },
+    ], 8, c, { ref: [0, 1, 0], caps: true });
+    b.surf('paint', 'x').box(0.072, 0.03, 0.024, c, { p: [0, 0.196, 0.066] }).box(0.075, 0.026, 0.028, c, { p: [0, 0.146, -0.16], r: [0.4, 0, 0] }).box(0.082, 0.026, 0.03, c, { p: [0, 0.04, -0.436], r: [0.42, 0, 0] });
+  }
+  // Ammunition chest riding between the cheeks.
+  if (n === 'french') {
+    b.surf('paint', 'x').box(0.066, 0.044, 0.085, c, { p: [0, 0.165, -0.245], r: [0.4, 0, 0] }).prism(0.074, 0.018, 0.094, c, { p: [0, 0.186, -0.254], r: [0.4, 0, 0] });
+  } else {
+    for (const s of [-1, 1]) b.surf('paint', 'x').box(0.05, 0.05, 0.07, c, { p: [s * 0.078, 0.193, 0.0] }).surf('leather').box(0.053, 0.006, 0.074, '#33302c', { p: [s * 0.078, 0.2205, 0] });
+  }
+  // Axle-tree, elevating screw, ironwork.
+  b.surf('paint', 'x').box(WHEEL_X * 2 - 0.03, 0.03, 0.03, c, { p: [0, WHEEL_R, 0.0] });
+  b.surf('iron').rod([-WHEEL_X - 0.026, WHEEL_R, 0], [WHEEL_X + 0.026, WHEEL_R, 0], 0.0085, IRON, b.seg(9));
+  b.rod([0, 0.128, -0.082], [0, 0.216, -0.084], 0.0062, '#8a8d93', b.seg(8));
+  if (lod < 2) {
+    for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI; b.limb([Math.cos(a) * 0.02, 0.198, -0.083 + Math.sin(a) * 0.02], [-Math.cos(a) * 0.02, 0.198, -0.083 - Math.sin(a) * 0.02], 0.0038, 0.0038, '#8a8d93'); }
+    for (const s of [-1, 1]) {
+      b.box(0.0215, 0.006, 0.046, strap, { p: [s * 0.0368, 0.2475, 0.012] }); // cap squares
+      b.box(0.0225, 0.07, 0.0075, strap, { p: [s * 0.0365, 0.208, 0.045] }).box(0.0225, 0.07, 0.0075, strap, { p: [s * 0.0368, 0.2, -0.028] });
+      b.ball(0.0042, strap, { p: [s * 0.0365, 0.2535, 0.012] }, 0);
+      // Trail handles for running the gun up.
+      b.add(new THREE.TorusGeometry(0.015, 0.0024, 4, 10, Math.PI), strap, { p: [s * (n === 'french' ? 0.0525 : 0.0225), 0.06, -0.375], r: [0, s * Math.PI / 2, -s * Math.PI / 2] });
+    }
+    b.add(new THREE.TorusGeometry(0.017, 0.0036, 5, 12), strap, { p: [0, 0.018, -0.485], r: [Math.PI / 2, 0, 0] }); // towing eye
+    // Sponge bucket slung under the axle, drag chain, spare rammer along the trail.
+    b.surf('iron').rod([0.052, 0.135, 0.036], [0.052, 0.112, 0.036], 0.0016, strap, 4);
+    b.surf('wood').lathe([[0.0165, 0.066], [0.0195, 0.112]], 12, '#6f4c2a', { p: [0.052, 0, 0.036], caps: true });
+    b.surf('iron').lathe([[0.0182, 0.078], [0.0185, 0.083]], 12, strap, { p: [0.052, 0, 0.036], caps: false }).lathe([[0.02, 0.102], [0.0202, 0.107]], 12, strap, { p: [0.052, 0, 0.036], caps: false });
+    b.surf('wood', 'z').rod([-0.053, 0.162, 0.02], [-0.056, 0.055, -0.39], 0.0048, '#94683a', 6);
+  }
+  b.stain('#7f6a48', (_x, y) => Math.max(0, 0.075 - y) * 5);
+  b.shade((_x, y, _z, _nx, ny) => (0.88 + 0.12 * ny) * (y < 0.05 ? 0.85 : 1));
+  return b.build();
+};
+
+/** A dished, fourteen-spoke field-gun wheel with an iron tyre; authored for the left (+X) side. */
+export const buildWheel = (n: Nation, lod: Lod = 0) => {
+  const c = CARRIAGE[n];
+  const b = new GeoBuilder(lod);
+  const seg = lod === 0 ? 28 : lod === 1 ? 18 : 12;
+  const rim = (r0: number, r1: number, w: number, color: string) => {
+    const P: [number, number][] = [[r0, -w], [r1, -w], [r1, w], [r0, w], [r0, -w]];
+    for (let i = 0; i < 4; i++) {
+      const [ra, xa] = P[i], [rb, xb] = P[i + 1];
+      b.add(new THREE.LatheGeometry([new THREE.Vector2(ra, xa), new THREE.Vector2(rb, xb)], seg), color, { r: [0, 0, -Math.PI / 2] });
+    }
+  };
+  b.surf('iron');
+  rim(WHEEL_R - 0.0045, WHEEL_R, 0.0098, '#7b7f86');
+  b.surf('paint');
+  rim(WHEEL_R - 0.0215, WHEEL_R - 0.0045, 0.0088, c);
+  const spokes = lod === 2 ? 8 : 14;
+  for (let i = 0; i < spokes; i++) {
+    const a = (i / spokes) * Math.PI * 2;
+    const p = (r: number, x: number): V3 => [x, Math.cos(a) * r, Math.sin(a) * r];
+    if (lod === 0) b.rod(p(0.02, 0.0085), p(WHEEL_R - 0.019, 0), 0.0058, c, 6, 0.0046);
+    else b.limb(p(0.02, 0.0085), p(WHEEL_R - 0.019, 0), 0.0085, 0.0095, c);
+  }
+  // Hub with iron bands and a linch pin.
+  const hub = b.mark();
+  b.lathe([[0.0205, -0.026], [0.0265, -0.01], [0.0275, 0.008], [0.0225, 0.026], [0.0165, 0.036]], 14, c, { caps: true });
+  if (lod < 2) b.surf('iron').lathe([[0.0225, -0.024], [0.0238, -0.018]], 14, '#4a4c52', { caps: false }).lathe([[0.0188, 0.032], [0.0205, 0.0265]].reverse() as [number, number][], 14, '#4a4c52', { caps: false });
+  b.place(hub, { r: [0, 0, -Math.PI / 2] });
+  if (lod === 0) {
+    b.surf('iron');
+    for (let i = 0; i < 14; i++) { const a = ((i + 0.5) / 14) * Math.PI * 2; b.box(0.0195, 0.0035, 0.0065, '#5d6067', { p: [0, Math.cos(a) * (WHEEL_R - 0.001), Math.sin(a) * (WHEEL_R - 0.001)], r: [a, 0, 0] }); }
+  }
+  b.stain('#7f6a48', (_x, y, z) => Math.max(0, Math.hypot(y, z) - WHEEL_R + 0.03) * 12);
+  return b.build();
+};
+
+/** What a crew sets down beside its gun when it comes into action: shot, chest and water. */
+export const buildBatteryKit = (n: Nation, lod: Lod = 0) => {
+  const b = new GeoBuilder(lod);
+  const c = CARRIAGE[n];
+  const r = 0.0165;
+  b.surf('iron');
+  const ball = (x: number, y: number, z: number) => b.ball(r, '#3b3c41', { p: [0.31 + x, y, -0.13 + z] }, lod === 0 ? 2 : 1);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) ball((i - 1) * r * 2, r, (j - 1) * r * 2);
+  for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) ball((i - 0.5) * r * 2, r * 2.42, (j - 0.5) * r * 2);
+  ball(0, r * 3.84, 0);
+  // An open ammunition chest behind, cartridges in their flannel bags.
+  b.surf('paint', 'x').box(0.13, 0.062, 0.078, c, { p: [-0.29, 0.036, -0.42], r: [0, 0.3, 0] });
+  b.box(0.134, 0.008, 0.08, c, { p: [-0.3, 0.094, -0.462], r: [-1.05, 0.3, 0] });
+  if (lod < 2) {
+    b.surf('iron').box(0.1345, 0.01, 0.0805, '#4a4c52', { p: [-0.29, 0.05, -0.42], r: [0, 0.3, 0] });
+    b.surf('linen');
+    for (let i = 0; i < 5; i++) b.ball(1, '#d8cfb8', { p: [-0.29 + (i - 2) * 0.022, 0.068, -0.418 + (i - 2) * -0.0065], s: [0.0095, 0.011, 0.0165] }, 1);
+    // Water bucket.
+    b.surf('wood').lathe([[0.021, 0], [0.0265, 0.052], [0.0232, 0.052]], 12, '#6f4c2a', { p: [-0.3, 0, 0.2], caps: false });
+    b.surf('glass').cyl(0.0234, 0.0234, 0.001, 12, '#3f5a62', { p: [-0.3, 0.0512, 0.2] });
+  }
+  b.shade((_x, y, _z, _nx, ny) => (0.86 + 0.14 * ny) * (y < 0.012 ? 0.78 : 1));
+  return b.build();
+};
+
+export { BRASS };

@@ -1,35 +1,18 @@
 import * as THREE from 'three';
 import { Tile } from '../../game/types';
-import { BORDER, BRIDGE_WIDTH, MAP_N, TEAM, TILE, WATER_LEVEL, WIND, inMap, tileCenter } from '../core/constants';
+import { BORDER, BRIDGE_WIDTH, MAP_N, NATION_CSS, TILE, WATER_LEVEL, WIND, inMap, tileCenter } from '../core/constants';
+import { Nation } from '../../game/types';
+import { ARMY_COAT } from '../models/uniforms';
 import { hash2, makeRng } from '../core/noise';
 import * as P from '../models/propModels';
-import { buildGun, buildHorseBody, buildHorseLeg, buildWheel, HORSE_LEGS, HORSE_LEG_TOP, WHEEL_R, WHEEL_X } from '../models/unitModels';
+import * as F from '../models/foliage';
+import { grassColor } from './terrainMesh';
+import { buildGun, buildWheel, WHEEL_R, WHEEL_X } from '../models/gunModels';
+import { buildTetheredHorse, HORSE_VARIANTS } from '../models/horseModels';
+import { makeSurfaceMaterial } from '../materials/surfaces';
 import { makeBannerTexture, makeFlagMesh } from '../models/flags';
 import { Obstacles } from './obstacles';
-import { TerrainModel } from './TerrainModel';
-
-export const swayUniforms = { uTime: { value: 0 } };
-
-const makeSwayMaterial = (strength: number, minY: number, key: string) => {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
-  m.onBeforeCompile = sh => {
-    sh.uniforms.uTime = swayUniforms.uTime;
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;')
-      .replace('#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
-        #ifdef USE_INSTANCING
-          vec2 ip = vec2(instanceMatrix[3][0], instanceMatrix[3][2]);
-        #else
-          vec2 ip = vec2(0.0);
-        #endif
-        float sw = max(position.y - ${minY.toFixed(3)}, 0.0);
-        sw *= sw;
-        transformed.x += (sin(uTime * 1.5 + ip.x * 0.8 + ip.y * 0.3) * 0.7 + 0.5) * ${strength.toFixed(4)} * sw;
-        transformed.z += cos(uTime * 1.13 + ip.y * 0.7 + ip.x * 0.2) * ${(strength * 0.6).toFixed(4)} * sw;`);
-  };
-  m.customProgramCacheKey = () => key;
-  return m;
-};
+import { TerrainModel, deckHeight, deckPoint } from './TerrainModel';
 
 interface InstanceSet {
   geo: THREE.BufferGeometry;
@@ -71,14 +54,16 @@ export class Scenery {
   private geos = new Map<string, THREE.BufferGeometry>();
   private disposables: { dispose(): void }[] = [];
   private bannerTex: Record<number, THREE.Texture> = {};
-  private propMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.02 });
-  private treeMat = makeSwayMaterial(0.035, 0.3, 'tree-sway');
-  private grassMat = makeSwayMaterial(2.2, 0.0, 'grass-sway');
+  private propMat = makeSurfaceMaterial();
+  private leafMat = F.makeLeafMaterial();
+  private grassMat = F.makeGrassMaterial();
+  /** Grass is planted in plots, so only what is near the camera is drawn. */
+  private plots: { mesh: THREE.InstancedMesh; c: THREE.Vector3; r: number }[] = [];
 
-  constructor(private model: TerrainModel, private obstacles: Obstacles) {
-    this.disposables.push(this.propMat, this.treeMat, this.grassMat);
+  constructor(private model: TerrainModel, private obstacles: Obstacles, private nations: { [player: number]: Nation }) {
+    this.disposables.push(this.propMat, this.leafMat, this.grassMat);
     for (const o of [0, 1, 2]) {
-      this.bannerTex[o] = makeBannerTexture(o);
+      this.bannerTex[o] = makeBannerTexture(o === 0 ? null : nations[o]);
       this.disposables.push(this.bannerTex[o]);
     }
     this.placeVegetation();
@@ -97,6 +82,18 @@ export class Scenery {
     let g = this.geos.get(key);
     if (!g) { g = make(); this.geos.set(key, g); this.disposables.push(g); }
     return g;
+  }
+
+  /** Plants something made of wood and leaves: two models standing in the same place. */
+  private plant(key: string, wood: () => THREE.BufferGeometry, leaves: () => THREE.BufferGeometry, x: number, z: number, rotY: number, scale: number, rng: () => number, cast: boolean, y: number, tilt = 0) {
+    this.put(key, wood, x, z, rotY, scale, { cast, y, tilt });
+    // No two trees quite the same green.
+    const tint = new THREE.Color().setHSL(0.2 + rng() * 0.07, 0.25 + rng() * 0.2, 0.5).multiplyScalar(1.55 + rng() * 0.5).lerp(new THREE.Color(1, 1, 1), 0.55);
+    this.put(`${key}-leaves`, leaves, x, z, rotY, scale, { mat: this.leafMat, cast, y, tilt, color: tint });
+  }
+
+  private bush(x: number, z: number, scale: number, rng: () => number, cast: boolean) {
+    this.plant(cast ? 'bush' : 'bush-far', F.bushWood, F.bushLeaves, x, z, rng() * 6, scale, rng, cast, this.model.ground(x, z) - 0.01);
   }
 
   private put(key: string, geo: () => THREE.BufferGeometry, x: number, z: number, rotY = 0, scale = 1, opts: { mat?: THREE.Material; cast?: boolean; y?: number; color?: THREE.Color; tilt?: number } = {}) {
@@ -124,6 +121,7 @@ export class Scenery {
       mesh.computeBoundingSphere();
       this.group.add(mesh);
       this.disposables.push(mesh);
+      if (key.startsWith('grass:')) this.plots.push({ mesh, c: mesh.boundingSphere!.center, r: mesh.boundingSphere!.radius });
     }
     this.sets.clear();
   }
@@ -150,8 +148,9 @@ export class Scenery {
     return arr[gz * m.vn + gx];
   }
 
+  /** Dry ground with nothing built on it: not in the river and not on a bridge or its approach. */
   private dry(x: number, z: number, margin = 0.05) {
-    return this.model.height(x, z) > WATER_LEVEL + margin;
+    return this.model.height(x, z) > WATER_LEVEL + margin && !this.model.deckAt(x, z, 0.25);
   }
 
   // -- vegetation ------------------------------------------------------------
@@ -159,9 +158,8 @@ export class Scenery {
   private placeVegetation() {
     const m = this.model;
     const tree = (kind: number, x: number, z: number, scale: number, rng: () => number, cast: boolean) => {
-      const geo = kind === 0 ? P.buildConifer : kind === 1 ? () => P.buildOak(cast ? 1 : 0) : P.buildPoplar;
-      const key = `tree${kind}${cast ? '' : '-far'}`;
-      this.put(key, geo, x, z, rng() * Math.PI * 2, scale, { mat: this.treeMat, cast, y: m.height(x, z) - 0.03, tilt: (rng() - 0.5) * 0.08 });
+      const [wood, leaves] = kind === 0 ? [F.firWood, F.firLeaves] : kind === 1 ? [F.oakWood, F.oakLeaves] : [F.poplarWood, F.poplarLeaves];
+      this.plant(`tree${kind}${cast ? '' : '-far'}`, () => wood(cast), () => leaves(cast), x, z, rng() * Math.PI * 2, scale, rng, cast, m.height(x, z) - 0.01, (rng() - 0.5) * 0.09);
     };
 
     for (let ty = -BORDER; ty < MAP_N + BORDER; ty++) {
@@ -187,13 +185,13 @@ export class Scenery {
           const nb = play ? 3 : 2;
           for (let i = 0; i < nb; i++) {
             const p = rnd(0.95);
-            if (this.dry(p.x, p.z)) this.put('bush', P.buildBush, p.x, p.z, rng() * 6, 0.8 + rng() * 0.8, { mat: this.treeMat, cast: near });
+            if (this.dry(p.x, p.z)) this.bush(p.x, p.z, 0.8 + rng() * 0.8, rng, near);
           }
         } else if (t === 'mountain') {
           const n = play ? 3 + Math.floor(rng() * 3) : 4 + Math.floor(rng() * 5);
           for (let i = 0; i < n; i++) {
             const p = rnd(0.9);
-            this.put('rock', P.buildRock, p.x, p.z, rng() * 6, 0.7 + rng() * (play ? 0.9 : 1.6), { cast: near, y: m.height(p.x, p.z) - 0.02 });
+            this.put(near ? 'rock' : 'rock-far', () => F.buildRock(near), p.x, p.z, rng() * 6, 0.7 + rng() * (play ? 0.9 : 1.6), { cast: near, y: m.height(p.x, p.z) - 0.02, tilt: (rng() - 0.5) * 0.5 });
           }
           if (!play && rng() < 0.6) {
             for (let i = 0; i < 3; i++) {
@@ -203,7 +201,7 @@ export class Scenery {
           }
           if (play && rng() < 0.5) {
             const p = rnd(0.8);
-            this.put('bush', P.buildBush, p.x, p.z, rng() * 6, 0.7 + rng() * 0.6, { mat: this.treeMat, cast: true });
+            this.bush(p.x, p.z, 0.7 + rng() * 0.6, rng, true);
           }
         } else if (t === 'grass' && !play) {
           if (rng() < 0.12) {
@@ -212,7 +210,7 @@ export class Scenery {
           }
           if (rng() < 0.3) {
             const p = rnd(0.9);
-            if (this.dry(p.x, p.z)) this.put('bush', P.buildBush, p.x, p.z, rng() * 6, 0.9 + rng() * 0.6, { mat: this.treeMat, cast: near });
+            if (this.dry(p.x, p.z)) this.bush(p.x, p.z, 0.9 + rng() * 0.6, rng, near);
           }
         } else if (t === 'field' && rng() < 0.25) {
           const p = rnd(0.7);
@@ -221,16 +219,18 @@ export class Scenery {
 
         // Grass tufts and wildflowers near and on the battlefield.
         if ((t === 'grass' || t === 'field' || t === 'mountain' || t === 'camp') && this.nearMap(tx, ty, 5)) {
-          const n = play ? (t === 'grass' ? 16 : 7) : t === 'field' ? 3 : 9;
+          const n = play ? (t === 'grass' ? 34 : 16) : t === 'field' ? 3 : 18;
+          const plot = `grass:${Math.floor(tx / 4)}:${Math.floor(ty / 4)}`;
           for (let i = 0; i < n; i++) {
             const p = rnd(1.0);
             if (!this.dry(p.x, p.z, 0.04)) continue;
             if (this.gridValue(m.road, p.x, p.z) > 0.25 || this.gridValue(m.plaza, p.x, p.z) > 0.6) continue;
-            const tint = new THREE.Color().setHSL(0.2 + rng() * 0.08, 0.35 + rng() * 0.2, 0.42 + rng() * 0.2).multiplyScalar(2.1);
-            this.put('grass', P.buildGrassTuft, p.x, p.z, rng() * 6, 0.45 + rng() * 0.45, { mat: this.grassMat, cast: false, color: tint, y: m.height(p.x, p.z) - 0.005 });
-            if (rng() < 0.08) {
+            // The clump is the colour of the turf it grows from, a little lighter or darker.
+            const tint = grassColor(m, p.x, p.z, new THREE.Color()).multiplyScalar(0.95 + rng() * 0.6);
+            this.put(plot, F.buildGrassClump, p.x, p.z, rng() * 6, 0.6 + rng() * 0.7, { mat: this.grassMat, cast: false, color: tint, y: m.height(p.x, p.z) - 0.004 });
+            if (rng() < 0.045) {
               const fc = [new THREE.Color('#f2efe2'), new THREE.Color('#f0d34c'), new THREE.Color('#c0392b'), new THREE.Color('#8e6bbf')][Math.floor(rng() * 4)];
-              this.put('flower', buildFlowers, p.x + 0.05, p.z, rng() * 6, 0.55 + rng() * 0.3, { cast: false, color: fc });
+              this.put('flower', F.buildFlowers, p.x + 0.05, p.z, rng() * 6, 0.55 + rng() * 0.3, { cast: false, color: fc });
             }
           }
         }
@@ -384,7 +384,8 @@ export class Scenery {
           const owner = tile.owner ?? (ty < MAP_N / 2 ? 2 : 1);
           const dir = ty < MAP_N / 2 ? -1 : 1;
           this.makeBanner(cx, cz + dir * 0.82, 2.0, owner, 0.55, tx, ty);
-          this.put('marquee', () => P.buildMarquee(owner === 1 ? '#2b4c8c' : '#a3271f'), cx - 0.66, cz + dir * 0.62, 0, 1);
+          const nation = this.nations[owner];
+          this.put(`marquee-${nation}`, () => P.buildMarquee(ARMY_COAT[nation]), cx - 0.66, cz + dir * 0.62, 0, 1);
           this.obstacles.add(cx - 0.66, cz + dir * 0.62, 0.28);
           this.put('tent', () => P.buildTent(), cx + 0.62, cz + dir * 0.68, dir > 0 ? Math.PI : 0, 1);
           this.obstacles.add(cx + 0.62, cz + dir * 0.68, 0.2);
@@ -402,7 +403,7 @@ export class Scenery {
       const dir = owner === 1 ? 1 : -1;
       const { x: cx, z: ccz } = tileCenter(10, ccY);
       const rng = makeRng(owner * 1337 + m.seed);
-      const T = TEAM[owner];
+      const nation = this.nations[owner];
       // Manor house used as headquarters, courtyard facing the battlefield.
       const mz = ccz + dir * TILE * 3.4;
       this.single(P.buildManor(), cx, m.ground(cx, mz) - 0.04, mz, dir > 0 ? Math.PI : 0);
@@ -412,8 +413,8 @@ export class Scenery {
           for (let col = 0; col < 5; col++) {
             const x = cx + side * (2.4 + col * 0.62);
             const z = ccz + dir * (1.7 + row * 0.75);
-            const stripe = col === 0 && row === 0 ? T.coat : undefined;
-            this.put(stripe ? `tent-${owner}` : 'tent', () => P.buildTent(stripe), x, z, dir > 0 ? Math.PI : 0, 1);
+            const stripe = col === 0 && row === 0 ? ARMY_COAT[nation] : undefined;
+            this.put(stripe ? `tent-${nation}` : 'tent', () => P.buildTent(stripe), x, z, dir > 0 ? Math.PI : 0, 1);
           }
         }
         // Campfires between the rows.
@@ -421,31 +422,26 @@ export class Scenery {
         for (let i = 0; i < 2; i++) this.campfires.push(new THREE.Vector3(cx + side * (2.7 + i * 1.3), m.ground(cx + side * (2.7 + i * 1.3), fz) + 0.03, fz));
       }
       // Artillery park
-      const gunGeo = this.geo(`gun-${owner}`, () => buildGun(owner));
-      const wheelGeo = this.geo(`wheel-${owner}`, () => buildWheel(owner));
+      const gunGeo = this.geo(`gun-${nation}`, () => buildGun(nation, 1));
+      const wheelGeo = this.geo(`wheel-${nation}`, () => buildWheel(nation, 1));
       for (let i = 0; i < 3; i++) {
         const x = cx - 6.4 - i * 0.55, z = ccz + dir * 3.2;
         const y = m.ground(x, z);
         const rot = dir > 0 ? Math.PI : 0;
-        this.put(`gun-${owner}`, () => gunGeo, x, z, rot, 1, { y });
+        this.put(`gun-${nation}`, () => gunGeo, x, z, rot, 1, { y });
         for (const s of [-1, 1]) {
           _m.makeRotationY(rot);
           _v.set(s * WHEEL_X, 0, 0).applyMatrix4(_m);
-          this.put(`wheel-${owner}`, () => wheelGeo, x + _v.x, z + _v.z, rot, 1, { y: y + WHEEL_R });
+          this.put(`wheel-${nation}`, () => wheelGeo, x + _v.x, z + _v.z, rot + (s < 0 ? Math.PI : 0), 1, { y: y + WHEEL_R });
         }
       }
       // Horse lines
       for (let i = 0; i < 5; i++) {
-        const v = Math.floor(rng() * 4);
-        const x = cx + 5.6 + i * 0.32, z = ccz + dir * 3.3;
+        const v = Math.floor(rng() * HORSE_VARIANTS);
+        const x = cx + 5.4 + i * 0.4, z = ccz + dir * 3.3;
         const y = m.ground(x, z);
         const rot = (dir > 0 ? Math.PI : 0) + (rng() - 0.5) * 0.4;
-        this.put(`horse-${owner}-${v}`, () => buildHorseBody(v, owner, 'hussar'), x, z, rot, 1, { y });
-        for (const leg of HORSE_LEGS) {
-          _m.makeRotationY(rot);
-          _v.set(leg.x, 0, leg.z).applyMatrix4(_m);
-          this.put(`hleg-${v}`, () => buildHorseLeg(v), x + _v.x, z + _v.z, rot, 1, { y: y + HORSE_LEG_TOP });
-        }
+        this.put(`horse-${nation}-${v}`, () => buildTetheredHorse(v, nation), x, z, rot, 1, { y });
       }
       this.put('fence', () => P.buildFence(0.8), cx + 6.2, ccz + dir * 3.62, 0, 1);
       this.put('fence', () => P.buildFence(0.8), cx + 7.0, ccz + dir * 3.62, 0, 1);
@@ -461,9 +457,14 @@ export class Scenery {
   private placeBridges() {
     const m = this.model;
     for (const b of m.bridges) {
-      const { x, z } = tileCenter(b.tx, b.ty);
-      const geo = P.buildStoneBridge(TILE, BRIDGE_WIDTH, b.deck);
-      this.single(geo, x, 0, z, b.axis === 'x' ? 0 : Math.PI / 2);
+      const mid = (b.a0 + b.a1) / 2;
+      const geo = P.buildStoneBridge({
+        x0: b.a0 - mid, x1: b.a1 - mid, w0: b.w0 - mid, w1: b.w1 - mid,
+        width: BRIDGE_WIDTH, skew: b.skew, deck: x => deckHeight(b, mid + x),
+      });
+      // Local +X runs along the deck and local +Z across it, matching deckFrame.
+      const c = deckPoint(b, mid, 0);
+      this.single(geo, c.x, 0, c.z, Math.atan2(-b.dz, b.dx));
     }
   }
 
@@ -487,9 +488,8 @@ export class Scenery {
           if (this.nearMap(tx, ty, 0)) continue;
           const t = m.terrainAt(tx, ty);
           if (t === 'river' || t === 'buildings' || t === 'camp' || !this.dry(x, z, 0.1)) continue;
-          this.put(this.nearMap(tx, ty, 4) ? 'tree2' : 'tree2-far', P.buildPoplar, x, z, rng() * 6, 1.25 + rng() * 0.3, {
-            mat: this.treeMat, cast: this.nearMap(tx, ty, 4), y: m.height(x, z) - 0.03,
-          });
+          const near = this.nearMap(tx, ty, 4);
+          this.plant(near ? 'tree2' : 'tree2-far', () => F.poplarWood(near), () => F.poplarLeaves(near), x, z, rng() * 6, 1.25 + rng() * 0.3, rng, near, m.height(x, z) - 0.02);
         }
       }
     }
@@ -527,12 +527,18 @@ export class Scenery {
 
   // -- dynamic state ---------------------------------------------------------
 
-  /** Syncs banner colours and the rings around objectives with ownership in the game state. */
+  /**
+   * Syncs banner colours and the rings around objectives with ownership in the
+   * game state, and reports which strategic sites just changed hands.
+   */
   updateOwners(map: Tile[][]) {
+    const changes: { terrain: Tile['terrain']; owner: number; pos: THREE.Vector3 }[] = [];
     for (const b of this.banners) {
       if (b.tx < 0) continue;
-      const owner = map[b.ty]?.[b.tx]?.owner ?? 0;
+      const tile = map[b.ty]?.[b.tx];
+      const owner = tile?.owner ?? 0;
       if (owner !== b.owner) {
+        if (tile) changes.push({ terrain: tile.terrain, owner, pos: b.pole.clone() });
         b.owner = owner;
         b.raise = 0;
         (b.mesh.material as THREE.MeshStandardMaterial).map = this.bannerTex[owner] ?? this.bannerTex[0];
@@ -541,12 +547,14 @@ export class Scenery {
     }
     for (const ring of this.captureRings) {
       ring.owner = map[ring.ty][ring.tx].owner ?? 0;
-      ring.mat.color.set(ring.owner === 1 ? TEAM[1].css : ring.owner === 2 ? TEAM[2].css : '#ffffff');
+      ring.mat.color.set(ring.owner ? NATION_CSS[this.nations[ring.owner]] : '#ffffff');
     }
+    return changes;
   }
 
-  update(dt: number, time: number) {
-    swayUniforms.uTime.value = time;
+  update(dt: number, time: number, eye: THREE.Vector3) {
+    F.swayUniforms.uTime.value = time;
+    for (const p of this.plots) p.mesh.visible = Math.hypot(p.c.x - eye.x, p.c.z - eye.z) + Math.max(0, eye.y - 4) * 0.4 < F.GRASS_REACH + p.r;
     for (const s of this.sails) s.rotation.z -= dt * 0.9;
     for (const b of this.banners) {
       if (b.raise < 1) b.raise = Math.min(1, b.raise + dt * 0.6);
@@ -561,30 +569,3 @@ export class Scenery {
     this.disposables = [];
   }
 }
-
-const buildFlowers = () => {
-  const g = new THREE.BufferGeometry();
-  const parts: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 4; i++) {
-    const s = new THREE.IcosahedronGeometry(0.014, 0);
-    s.translate(Math.cos(i * 2.1) * 0.03, 0.05 + (i % 2) * 0.02, Math.sin(i * 2.1) * 0.03);
-    parts.push(s);
-  }
-  const n = parts.reduce((a, p) => a + p.getAttribute('position').count, 0);
-  const pos = new Float32Array(n * 3);
-  const nor = new Float32Array(n * 3);
-  let o = 0;
-  for (const p of parts) {
-    pos.set(p.getAttribute('position').array as Float32Array, o * 3);
-    nor.set(p.getAttribute('normal').array as Float32Array, o * 3);
-    o += p.getAttribute('position').count;
-    p.dispose();
-  }
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  const col = new Float32Array(n * 3).fill(1);
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  g.computeBoundingSphere();
-  return g;
-};
-

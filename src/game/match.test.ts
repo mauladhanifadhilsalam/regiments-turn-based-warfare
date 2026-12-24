@@ -16,6 +16,14 @@ describe('match settings', () => {
     expect(withControllers(match, 'human', 'human')[2].ai.apiKey).toBe('k');
   });
 
+  it('look for the key of the service that plays', () => {
+    const match = withControllers(defaultMatch(), 'human', 'llm');
+    match[2].ai = { ...match[2].ai, apiKey: 'k', provider: 'claude' };
+    expect(sidesMissingKey(match)).toEqual([2]);
+    match[2].ai.claudeApiKey = 'k';
+    expect(sidesMissingKey(match)).toEqual([]);
+  });
+
   it('need no key for the bot', () => {
     expect(sidesMissingKey(withControllers(defaultMatch(), 'human', 'bot'))).toEqual([]);
     expect(sidesMissingKey(withControllers(defaultMatch(), 'bot', 'llm'))).toEqual([2]);

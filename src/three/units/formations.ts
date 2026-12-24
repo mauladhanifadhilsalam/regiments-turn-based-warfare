@@ -91,11 +91,12 @@ export const rankSlots = (mode: FormationMode, n: number, seed: number): Slot[] 
       break;
     }
     case 'battery': {
+      // Spongeman and loader at the muzzle, firer at the breech, gun captain by the trail.
       const crew: Slot[] = [
-        { x: -0.21, z: 0.2, h: 0.25 },
-        { x: 0.2, z: 0.12, h: -0.35 },
-        { x: -0.17, z: -0.34, h: 0.1 },
-        { x: 0.19, z: -0.38, h: -0.1 },
+        { x: -0.29, z: 0.36, h: 0.35 },
+        { x: 0.28, z: 0.3, h: -0.3 },
+        { x: 0.26, z: -0.14, h: -0.45 },
+        { x: -0.16, z: -0.5, h: 0.12 },
       ];
       for (let i = 0; i < n; i++) out.push(crew[i % crew.length]);
       break;
@@ -110,7 +111,7 @@ export const rankSlots = (mode: FormationMode, n: number, seed: number): Slot[] 
         const inRank = r < ranks - 1 ? perRank : n - perRank * (ranks - 1);
         const jx = loose ? (hash2(i, 5, seed) - 0.5) * 0.14 : 0;
         const jz = loose ? (hash2(i, 6, seed) - 0.5) * 0.2 : 0;
-        out.push({ x: (f - (inRank - 1) / 2) * (loose ? 0.32 : 0.25) + jx, z: 0.22 - r * 0.44 + jz, h: loose ? (hash2(i, 7, seed) - 0.5) * 0.3 : 0 });
+        out.push({ x: (f - (inRank - 1) / 2) * (loose ? 0.38 : 0.3) + jx, z: 0.34 - r * 0.68 + jz, h: loose ? (hash2(i, 7, seed) - 0.5) * 0.3 : 0 });
       }
       break;
     }
@@ -140,7 +141,18 @@ export const specialSlot = (mode: FormationMode, role: 'bearer' | 'officer' | 'd
     return { x: -half - 0.16, z: 0.0, h: 0.2 };
   }
   if (role === 'gun') return { x: 0, z: 0.12, h: 0 };
-  if (role === 'guidon') return { x: 0.04, z: mode === 'loose' ? -0.68 : -0.64, h: 0 };
+  // The guidon rides on the right of the front rank.
+  if (role === 'guidon') { const front = n > 4 ? Math.ceil(n / 2) : n; return { x: -((front + 1) / 2) * (mode === 'loose' ? 0.38 : 0.3), z: 0.34, h: 0 }; }
   if (role === 'officer') return { x: 0, z: -0.46, h: 0 };
   return { x: 0, z: -0.4, h: 0 };
 };
+
+/** Ranks a formed line stands in. */
+export const lineRanks = (n: number) => (n >= 9 ? 3 : n >= 4 ? 2 : 1);
+
+/** Whether a figure's place is in the front rank of a line, or on the outside of a square. */
+export const isFront = (mode: FormationMode, slot: number, n: number) =>
+  mode === 'line' ? lineRanks(n) > 1 && slot < Math.ceil(n / lineRanks(n)) : mode === 'square' ? (n >= 16 ? slot < Math.ceil(n / 2) : slot % 2 === 0) : false;
+
+/** Where the spongeman stands to work the rammer: in front of the muzzle, facing back down the bore. */
+export const RAMMING: Slot = { x: -0.07, z: 0.74, h: Math.PI - 0.22 };
