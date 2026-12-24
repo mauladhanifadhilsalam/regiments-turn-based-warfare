@@ -31,7 +31,7 @@ const OperationMenu = ({ onStart, onResume }: { onStart: (side: Side) => void; o
   const start = (side: Side) => (open ? setAsking(side) : onStart(side));
   return (
     <section aria-label="Operation" className="border-2 border-[#141414] p-5 md:p-6 bg-[#E4E3E0]">
-      <div className="flex justify-between items-baseline gap-3">
+      <div className="flex flex-wrap justify-between items-baseline gap-x-3">
         <h2 className="text-2xl font-bold font-serif italic">{HUNDRED_DAYS.title}</h2>
         <span className="text-xs whitespace-nowrap">Operation, {HUNDRED_DAYS.turns.length} turns</span>
       </div>
