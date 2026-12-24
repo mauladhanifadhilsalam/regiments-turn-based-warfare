@@ -13,11 +13,12 @@ On the start screen, choose the army Player 1 commands (British or French; Playe
 
 **Your own generals.** Tap a commander's portrait on the start screen to give them a picture of your choosing, a painting or a photo: pick or drop the file, drag it and zoom to frame the head and shoulders in the circle, and save. The portrait is kept in this browser under the general's name (up to 24 of them, as 256×256 JPEGs), and appears everywhere the general does: the turn banner, the dispatch bubble, AI settings and the battle report. It replaces the game's portrait for a historical commander until you remove it, and generals you made are offered again in the name list for their army. Pictures never leave the browser.
 
-**Armies.** Below each commander, choose the army they field. All four cost about the same at reinforcement prices (5,040 to 5,160 supply), so none is simply stronger; they play differently.
+**Armies.** Below each commander, choose the army they field. All five cost about the same at reinforcement prices (5,040 to 5,160 supply), so none is simply stronger; they play differently.
 
 | Army | Order of battle | Plays as |
 | :--- | :--- | :--- |
 | Combined arms | 6 line · 2 light · 2 guns · 2 hussars · 1 chasseur (13 regiments, 8,700 men) | The standard army, deployed as before |
+| Guard corps | 3 grenadiers · 5 line · 1 light · 1 gun · 1 hussar (11, 8,550) | Assault: grenadiers storm the center with grenade and bayonet, if they survive the approach |
 | Cavalry corps | 4 line · 1 light · 1 gun · 4 hussars · 2 chasseurs (12, 7,150) | Swift flanking: the horse rides round the flanks for guns, skirmishers and exposed lines |
 | Light division | 4 line · 5 light · 1 gun · 1 hussar · 2 chasseurs (13, 8,350) | A skirmishing battle from woods and villages, out of reach of line musketry |
 | Grand battery | 5 line · 2 light · 4 guns · 1 hussar (12, 7,200) | Attrition: guns break the enemy as it crosses the killing ground before an entrenched line |
@@ -87,6 +88,7 @@ The number of figures tracks each regiment's strength. Shakos, crossbelts, lapel
 - Hussars charge in with sabres raised and cut left and right. Their blades leave a gleam in the air and strike sparks. Then they wheel back.
 - Cavalry riding through a gap in an enemy line draw a volley from the regiments either side, which wheel to fire into the gap as the riders pass.
 - Line infantry engaging an adjacent enemy level their bayonets and charge to the drum behind their officer; the defenders brace to meet them, and both sides' losses fall at the clash.
+- Grenadiers, the British Foot Guards in bearskins and the French Old Guard, light and throw hand grenades before they charge. The grenades burst among the enemy with flying iron, smoke and scorched turf, and the men go in behind them.
 - Men fall when the shot lands and stay on the field. Regiments that are wiped out drop their colours with a "ROUTED" marker.
 - Entrenching throws up earthworks, cannon erect palisades, units wade through fords, and reinforcements march out of the command centre.
 - Flags, trees and grass move in the wind, and the water flows.

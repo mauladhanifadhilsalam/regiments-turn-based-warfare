@@ -6,9 +6,9 @@ const MAP_SIZE = 20;
 /**
  * Bump whenever combat, economy or AI rules change, so the leaderboard only compares
  * battles fought under the same rules. 1: reinforcement prices ×3, bayonet charges,
- * flank cones, and the Human vs AI roll call.
+ * flank cones, and the Human vs AI roll call. 2: grenadiers, and the Guard corps.
  */
-export const RULES_VERSION = 1;
+export const RULES_VERSION = 2;
 
 // -- Map codes -----------------------------------------------------------------
 
@@ -44,8 +44,8 @@ const getOrdinal = (n: number) => {
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 };
 
-/** Id prefixes per unit type, as in the starting regiments (p1-l1, p2-li2, p1-c1, p2-h1, p1-ch1). */
-const ID_PREFIX: Record<UnitType, string> = { line_infantry: 'l', light_infantry: 'li', cannon: 'c', hussars: 'h', chasseurs: 'ch' };
+/** Id prefixes per unit type, as in the starting regiments (p1-l1, p1-g1, p2-li2, p1-c1, p2-h1, p1-ch1). */
+const ID_PREFIX: Record<UnitType, string> = { line_infantry: 'l', grenadiers: 'g', light_infantry: 'li', cannon: 'c', hussars: 'h', chasseurs: 'ch' };
 
 /**
  * A short id for a new regiment in the same style as the starting ones (p1-l7),
@@ -65,6 +65,7 @@ export const parseUnitType = (input: string): UnitType | null => {
   const t = input.trim().toLowerCase().replace(/[\s-]+/g, '_');
   const aliases: Record<string, UnitType> = {
     line: 'line_infantry', line_infantry: 'line_infantry',
+    grenadier: 'grenadiers', grenadiers: 'grenadiers', guard: 'grenadiers', guards: 'grenadiers',
     light: 'light_infantry', light_infantry: 'light_infantry',
     cannon: 'cannon', cannons: 'cannon', artillery: 'cannon',
     hussar: 'hussars', hussars: 'hussars',
@@ -158,6 +159,17 @@ export const DOCTRINES: Record<ArmyDoctrine, { name: string; blurb: string; depl
       ['hussars', 2, 17],
     ],
   },
+  guard: {
+    name: 'Guard corps',
+    blurb: 'Three regiments of grenadiers to storm the center with grenade and bayonet; little horse and one gun',
+    deploy: [
+      ['grenadiers', 8, 17], ['grenadiers', 10, 17], ['grenadiers', 12, 17],
+      ['line_infantry', 4, 17], ['line_infantry', 6, 17], ['line_infantry', 14, 17], ['line_infantry', 16, 17], ['line_infantry', 11, 18],
+      ['light_infantry', 10, 16],
+      ['cannon', 9, 18],
+      ['hussars', 2, 17],
+    ],
+  },
 };
 
 export const isDoctrine = (v: unknown): v is ArmyDoctrine => typeof v === 'string' && Object.prototype.hasOwnProperty.call(DOCTRINES, v);
@@ -168,7 +180,7 @@ export const doctrineOf = (state: Pick<GameState, 'doctrines'>, player: number):
 export const doctrineSummary = (doctrine: ArmyDoctrine) => {
   const count = (t: UnitType) => DOCTRINES[doctrine].deploy.filter(([u]) => u === t).length;
   const parts: [UnitType, string, string][] = [
-    ['line_infantry', 'line', 'line'], ['light_infantry', 'light', 'light'], ['cannon', 'gun', 'guns'],
+    ['grenadiers', 'grenadier', 'grenadiers'], ['line_infantry', 'line', 'line'], ['light_infantry', 'light', 'light'], ['cannon', 'gun', 'guns'],
     ['hussars', 'hussar', 'hussars'], ['chasseurs', 'chasseur', 'chasseurs'],
   ];
   return parts.filter(([t]) => count(t)).map(([t, one, many]) => `${count(t)} ${count(t) === 1 ? one : many}`).join(' · ');
@@ -193,7 +205,8 @@ export const commanderOf = (state: Pick<GameState, 'nations' | 'commanders'>, pl
 const generateRegimentName = (type: UnitType, nation: Nation, index: number): string => {
   const british = nation === 'british';
   const names = {
-    line_infantry: british ? ["Line Infantry", "Grenadiers", "Foot Guards"] : ["Garde Nationale", "Line Infantry", "Chasseurs à Pied"],
+    line_infantry: british ? ["Line Infantry", "Fusiliers", "Regiment of Foot"] : ["Garde Nationale", "Line Infantry", "Chasseurs à Pied"],
+    grenadiers: british ? ["Foot Guards"] : ["Grenadiers de la Garde"],
     light_infantry: british ? ["Light Infantry", "Rifles"] : ["Voltigeurs", "Legion"],
     cannon: british ? ["Royal Artillery", "Horse Artillery"] : ["Artillerie à Pied", "Artillerie de Marine"],
     hussars: british ? ["Royal Hussars", "Light Dragoons"] : ["Hussards", "Chasseurs"],
@@ -216,11 +229,19 @@ const generateStandardColor = (rand: () => number = Math.random) => {
  */
 export const UNIT_COSTS: { [key in UnitType]: number } = {
   line_infantry: 300,
+  grenadiers: 750,
   light_infantry: 360,
   cannon: 600,
   hussars: 450,
   chasseurs: 540,
 };
+
+/** How many regiments of a kind an army may have in the field at once; any number if not listed. */
+export const UNIT_LIMITS: { [key in UnitType]?: number } = { grenadiers: 3 };
+
+/** Whether a player already has as many regiments of this kind in the field as an army may. */
+export const atUnitLimit = (regiments: Regiment[], owner: number, type: UnitType) =>
+  regiments.filter(r => r.owner === owner && r.type === type).length >= (UNIT_LIMITS[type] ?? Infinity);
 
 export const SUPPLY_PER_TURN = 50;
 export const SUPPLY_NODE_BONUS = 25;
@@ -237,6 +258,7 @@ export const createInitialRegiment = (
 ): Regiment => {
   const stats = {
     line_infantry: { maxMen: 1000, attack: 0.18, defense: 0.12, maxMp: 3, range: 2 },
+    grenadiers: { maxMen: 800, attack: 0.24, defense: 0.2, maxMp: 3, range: 2 },
     light_infantry: { maxMen: 600, attack: 0.14, defense: 0.06, maxMp: 4, range: 3 },
     cannon: { maxMen: 150, attack: 0.35, defense: 0.02, maxMp: 2, range: 8 },
     hussars: { maxMen: 400, attack: 0.35, defense: 0.05, maxMp: 6, range: 1 },
@@ -607,30 +629,39 @@ export const isFlankAttack = (defender: Pick<Regiment, 'x' | 'y' | 'facing'>, x:
   return !(ahead > 0 && Math.abs(aside) <= ahead);
 };
 
+/** Infantry of the line of battle: it fires only ahead, charges, forms squares and walls off the enemy. */
+export const isHeavyInfantry = (r: Pick<Regiment, 'type'>) => r.type === 'line_infantry' || r.type === 'grenadiers';
+
 /**
- * Line infantry that attacks an adjacent enemy closes with the bayonet instead of
- * firing a volley. A square holds its ground and fires.
+ * Line infantry or grenadiers attacking an adjacent enemy close with the bayonet instead
+ * of firing a volley. A square holds its ground and fires.
  */
 export const isBayonetCharge = (attacker: Pick<Regiment, 'type' | 'isBoxFormation' | 'x' | 'y'>, defender: Pick<Regiment, 'x' | 'y'>) =>
-  attacker.type === 'line_infantry' && !attacker.isBoxFormation &&
+  isHeavyInfantry(attacker) && !attacker.isBoxFormation &&
   Math.max(Math.abs(attacker.x - defender.x), Math.abs(attacker.y - defender.y)) === 1;
 
 /** Shock of a bayonet charge: the charging side hits harder and the side receiving it replies weaker. */
 export const BAYONET_CHARGE_BONUS = 1.2;
 export const BAYONET_REPLY_FACTOR = 0.9;
 
+/** Grenadiers throw hand grenades into the enemy as they charge; this takes the place of the bayonet's bonus. */
+export const GRENADE_BONUS = 2;
+
 /**
  * `melee` marks the two halves of a bayonet charge: 'charge' for the charging
- * regiment's blow and 'reply' for the defender fighting back. In a melee neither
- * side is protected by earthworks or palisades.
+ * regiment's blow ('grenades' if it is made by grenadiers) and 'reply' for the defender
+ * fighting back. In a melee neither side is protected by earthworks or palisades, and
+ * from grenades no cover protects at all.
  */
-export const calculateDamage = (attacker: Regiment, defender: Regiment, defenderTerrain: Tile['terrain'], melee?: 'charge' | 'reply'): number => {
+export const calculateDamage = (attacker: Regiment, defender: Regiment, defenderTerrain: Tile['terrain'], melee?: 'charge' | 'grenades' | 'reply'): number => {
   let terrainBonus = getTerrainDefenseBonus(defenderTerrain);
   
   // Buildings bonus only for infantry
-  if (defenderTerrain === 'buildings' && defender.type !== 'line_infantry' && defender.type !== 'light_infantry') {
+  if (defenderTerrain === 'buildings' && !isHeavyInfantry(defender) && defender.type !== 'light_infantry') {
     terrainBonus = 0;
   }
+  // Grenades reach men behind walls, trees and banks.
+  if (melee === 'grenades') terrainBonus = Math.min(0, terrainBonus);
 
   const baseDefense = defender.defense;
   const entrenchBonus = defender.isEntrenched && !melee ? 0.6 : 0;
@@ -639,8 +670,8 @@ export const calculateDamage = (attacker: Regiment, defender: Regiment, defender
   // Flanking damage: an attack from the side or the rear. A square has no flank.
   let flankingBonus = 1.0;
   if (!defender.isBoxFormation && isFlankAttack(defender, attacker.x, attacker.y)) {
-    if (attacker.type === 'hussars' && defender.type === 'line_infantry') {
-      flankingBonus = 2.0; // Hussars double damage vs Line Infantry flanks
+    if (attacker.type === 'hussars' && isHeavyInfantry(defender)) {
+      flankingBonus = 2.0; // Hussars double damage vs the flanks of a line
     } else {
       flankingBonus = 1.5;
     }
@@ -678,6 +709,7 @@ export const calculateDamage = (attacker: Regiment, defender: Regiment, defender
   }
 
   if (melee === 'charge') bonus *= BAYONET_CHARGE_BONUS;
+  if (melee === 'grenades') bonus *= GRENADE_BONUS;
   if (melee === 'reply') bonus *= BAYONET_REPLY_FACTOR;
 
   const effectiveDefense = Math.min(baseDefense + terrainBonus + entrenchBonus + palisadeBonus, 0.95);
@@ -697,12 +729,16 @@ export const resolveAttack = (attacker: Regiment, defender: Regiment, map: Tile[
     // Hand to hand: the defender always fights back, but a regiment caught in
     // the flank or rear (a square has none) fights back at half strength.
     const caughtInFlank = !defender.isBoxFormation && isFlankAttack(defender, attacker.x, attacker.y);
-    const damage = calculateDamage(attacker, defender, map[defender.y][defender.x].terrain, 'charge');
-    const reply = calculateDamage(defender, attacker, map[attacker.y][attacker.x].terrain, 'reply');
+    const grenades = attacker.type === 'grenadiers';
+    const damage = Math.min(defender.men, calculateDamage(attacker, defender, map[defender.y][defender.x].terrain, grenades ? 'grenades' : 'charge'));
+    // Grenades burst before the lines meet, so only the men still standing fight back.
+    const standing = grenades ? { ...defender, men: defender.men - damage } : defender;
+    const reply = calculateDamage(standing, attacker, map[attacker.y][attacker.x].terrain, 'reply');
     return {
-      damage: Math.floor(Math.min(defender.men, damage)),
+      damage,
       counterDamage: Math.floor(Math.min(attacker.men, caughtInFlank ? reply * 0.5 : reply)),
       bayonet: true,
+      grenades,
     };
   }
 
@@ -712,10 +748,10 @@ export const resolveAttack = (attacker: Regiment, defender: Regiment, map: Tile[
     ? calculateDamage(defender, attacker, map[attacker.y][attacker.x].terrain)
     : 0;
 
-  // Skirmishers (Light Infantry/Chasseurs) harass Line Infantry without taking return
-  // fire, except that a square always answers cavalry.
+  // Skirmishers (Light Infantry/Chasseurs) harass Line Infantry and Grenadiers without taking
+  // return fire, except that a square always answers cavalry.
   const squareVsCavalry = defender.isBoxFormation && attacker.type === 'chasseurs';
-  if ((attacker.type === 'light_infantry' || attacker.type === 'chasseurs') && defender.type === 'line_infantry' && !squareVsCavalry) {
+  if ((attacker.type === 'light_infantry' || attacker.type === 'chasseurs') && isHeavyInfantry(defender) && !squareVsCavalry) {
     counterDamage = 0;
   }
 
@@ -728,6 +764,7 @@ export const resolveAttack = (attacker: Regiment, defender: Regiment, map: Tile[
     damage: Math.floor(Math.min(defender.men, damage)),
     counterDamage: Math.floor(Math.min(attacker.men, counterDamage)),
     bayonet: false,
+    grenades: false,
   };
 };
 
@@ -744,7 +781,7 @@ export const isTargetInFiringLine = (attacker: Regiment, targetX: number, target
     }
   }
 
-  if (attacker.type !== 'line_infantry' || attacker.isBoxFormation) return true; // Other units and Box have 360 firing
+  if (!isHeavyInfantry(attacker) || attacker.isBoxFormation) return true; // Other units and Box have 360 firing
 
   const dx = targetX - attacker.x;
   const dy = targetY - attacker.y;
@@ -759,7 +796,7 @@ export const isTargetInFiringLine = (attacker: Regiment, targetX: number, target
 };
 
 export const getZoCStatus = (x: number, y: number, movingUnit: Regiment, regiments: Regiment[]) => {
-  const enemyRegiments = regiments.filter(r => r.owner !== movingUnit.owner && r.type === 'line_infantry');
+  const enemyRegiments = regiments.filter(r => r.owner !== movingUnit.owner && isHeavyInfantry(r));
   
   // Check horizontal gap
   const left = enemyRegiments.find(r => r.x === x - 1 && r.y === y);

@@ -129,6 +129,10 @@ export const FOOT = {
   // Charge bayonets, and the thrust.
   level: pose({ w: [-0.066, 0.262, 0.036], dir: [0.12, 0.16, 1], up: [0, 1, 0], r: -0.012, l: 0.092, re: [-0.8, -0.1, -0.9], le: [0.4, -1, 0.1], torso: [-0.55, 0.12, 0], head: [0.5, -0.06, 0] }),
   thrust: pose({ w: [-0.05, 0.292, 0.128], dir: [0.1, 0.12, 1], up: [0, 1, 0], r: -0.012, l: 0.075, re: [-0.8, 0.2, -0.7], le: [0.5, -1, 0], torso: [-0.35, 0.3, 0], head: [0.32, -0.16, 0] }),
+  // A grenade: the match blown on, the arm drawn back, and the throw; the musket waits in the left hand.
+  light: pose({ w: [0.08, 0.262, 0.05], dir: [0.12, 1, -0.02], up: [0.2, 0, 1], l: 0.01, r: [-0.034, 0.33, 0.112], le: [0.9, -0.3, -0.5], re: [-1, -0.6, 0], head: [-0.1, 0.24, 0] }),
+  windup: pose({ w: [0.074, 0.268, 0.082], dir: [0.2, 1, 0.12], up: [0.2, 0, 1], l: 0.01, r: [-0.15, 0.425, -0.105], le: [0.9, -0.4, -0.3], re: [-0.8, -0.2, -0.7], torso: [-0.62, -0.16, -0.08], head: [0.5, -0.06, 0] }),
+  hurl: pose({ w: [0.092, 0.262, 0.02], dir: [0.16, 1, -0.1], up: [0.2, 0, 1], l: 0.01, r: [-0.035, 0.425, 0.15], le: [0.9, -0.3, -0.6], re: [-0.9, 0.1, 0.2], torso: [0.42, 0.34, 0.06], head: [-0.3, -0.14, 0] }),
   // Prepare to receive cavalry: the front rank kneels with the butt braced on the ground.
   brace: pose({ w: [-0.052, 0.166, 0.062], dir: [0.06, 0.72, 0.78], up: [0, 0.78, -0.72], r: 0.0, l: 0.105, re: [-1, -0.2, -0.4], le: [0.6, -0.8, 0.2], torso: [-0.35, 0.08, 0], head: [0.32, -0.02, 0], kneel: 1 }),
   guard: pose({ w: [-0.052, 0.268, 0.072], dir: [0.2, 0.62, 0.9], up: [0, 0.9, -0.6], r: -0.01, l: 0.115, re: [-1, -0.2, -0.5], le: [0.5, -0.9, 0.1], torso: [-0.45, 0.04, 0], head: [0.42, 0, 0] }),
@@ -255,7 +259,8 @@ const pushArm = (root: THREE.Matrix4, shoulder: THREE.Vector3, hand: THREE.Vecto
   sink(kit.fore, _c.multiplyMatrices(root, limbMatrix(_E, _H, hinge, _a)));
 };
 
-const weaponPoint = (p: Pose, h: Hand, out: THREE.Vector3) => {
+/** Where a hand is, in the space the pose lives in. */
+export const weaponPoint = (p: Pose, h: Hand, out: THREE.Vector3) => {
   out.set(0, 0, h.z).applyQuaternion(p.q).add(p.w);
   return h.on > 0.999 ? out : out.lerp(h.at, 1 - h.on);
 };

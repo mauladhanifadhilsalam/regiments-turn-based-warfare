@@ -20,6 +20,12 @@ const PLAYBOOK: Record<Exclude<ArmyDoctrine, 'balanced'>, string> = {
 - Hold a line in front of the guns, two tiles apart and entrenched where you mean to stand, so the enemy has to cross the killing ground to reach you.
 - Your weakness is cavalry: you have a single hussar regiment. Keep the guns out of reach of enemy horse, and be ready to form squares.
 - Attrition is not passivity: the center still decides the battle. Move the guns up step by step to cover it, then take and hold it with your line.`,
+  guard: `You command three grenadier regiments with five line battalions, one light battalion, a single gun and one hussar regiment. Fight a battle of assault: the grenadiers are the finest infantry in the field, and they win it at close quarters.
+- Grenadiers that attack an adjacent enemy throw grenades and charge. It deals about 340 to a line regiment from the front and about 500 from the flank, no cover protects against it, and only the survivors fight back. Get them adjacent, facing the target, and charge every turn.
+- They are only ordinary shots at range 2, so do not leave them trading volleys. March them up behind your line or through cover, and send them in together against one part of his line.
+- Until they strike, keep them away from his guns, light infantry and chasseurs, which hurt them without reply, and from hussars on their flank. Your light infantry, gun and hussars are there to drive those off.
+- Use them on the regiments that hold the center or its approaches, above all entrenched ones and those in woods and villages. Then let line infantry take over the ground while the grenadiers move on to the next.
+- You cannot easily replace them (750 supply each, three at most), so do not spend them on a hopeless attack.`,
 };
 
 /** What to expect from each enemy army, and how to answer it. */
@@ -27,6 +33,7 @@ const COUNTER: Record<Exclude<ArmyDoctrine, 'balanced'>, string> = {
   cavalry: 'a cavalry corps: six regiments of horse and a thin line. Expect hussars round your flanks: keep your line infantry in pairs two tiles apart, cover your light infantry and guns, and form squares when horse comes close. His thin line is weak against steady musketry and your guns.',
   light: 'a light division: five skirmisher battalions and mounted rifles. Your line infantry cannot fire back at skirmishers, so answer them with your own light infantry, your guns and above all your hussars (×2.5 against light infantry), and drive them out of the woods and villages.',
   artillery: 'a grand battery: four guns behind a strong line. Do not stand in squares in front of it or trade fire at long range; close quickly, go for the guns from the flanks with cavalry, and charge the line that shields them with the bayonet.',
+  guard: 'a Guard corps: three grenadier regiments (IDs like p2-g1) with a solid line, but one gun and little horse. An adjacent grenadier regiment will throw grenades and charge for about 340 men, about 500 in the flank, and neither earthworks nor cover will save you. Wear them down before they arrive, with guns, light infantry and chasseurs, which they cannot answer, and hit their flanks with hussars. If one does come adjacent, several regiments should attack it at once rather than wait for its charge.',
 };
 
 /**

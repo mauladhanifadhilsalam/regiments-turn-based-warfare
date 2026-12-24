@@ -14,6 +14,7 @@ export type FormationMode = 'line' | 'column' | 'square' | 'skirmish' | 'battery
 /** Figures representing a full-strength regiment (rank and file only). */
 export const RANK_FIGURES: Record<UnitType, number> = {
   line_infantry: 24,
+  grenadiers: 21,
   light_infantry: 12,
   cannon: 4,
   hussars: 6,
@@ -22,7 +23,8 @@ export const RANK_FIGURES: Record<UnitType, number> = {
 
 export const modeFor = (type: UnitType, box: boolean): FormationMode => {
   switch (type) {
-    case 'line_infantry': return box ? 'square' : 'line';
+    case 'line_infantry':
+    case 'grenadiers': return box ? 'square' : 'line';
     case 'light_infantry': return 'skirmish';
     case 'cannon': return 'battery';
     case 'hussars': return 'squadron';

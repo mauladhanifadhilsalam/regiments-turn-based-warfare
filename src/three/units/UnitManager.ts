@@ -101,14 +101,15 @@ export class UnitManager {
       if (!attacker) continue;
       const tc = tileCenter(a.toX, a.toY);
       const tpos = target ? target.pos3() : new THREE.Vector3(tc.x, this.model.ground(tc.x, tc.z), tc.z);
-      const impact: number = attacker.attack(tpos, now, 0, { intoSquare: !!target?.data.isBoxFormation, bayonet: a.bayonet });
+      const impact: number = attacker.attack(tpos, now, 0, { intoSquare: !!target?.data.isBoxFormation, bayonet: a.bayonet, grenades: a.grenades, onBurst: p => target?.feelBurst(p) });
       if (target) target.impactAt = Math.max(target.impactAt, impact);
       const counter = damages.some(d => d.fromX === a.fromX && d.fromY === a.fromY);
       if (a.bayonet) {
         // Hand to hand: the defender meets the charge with its own bayonets, and both
         // sides' losses fall at the clash rather than in an exchange of volleys.
-        target?.brace(now, impact);
-        if (counter) attacker.impactAt = Math.max(attacker.impactAt, impact + 0.3);
+        // (Grenades do their work before that: the enemy is already falling when the lines meet.)
+        target?.brace(now, attacker.clashAt);
+        if (counter) attacker.impactAt = Math.max(attacker.impactAt, attacker.clashAt + 0.3);
       } else if (attacker.type === 'hussars' && !counter) {
         // Infantry with no volley left to give meet the sabres with levelled bayonets.
         target?.brace(now, impact);

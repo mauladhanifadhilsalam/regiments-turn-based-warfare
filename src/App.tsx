@@ -55,7 +55,7 @@ import { twMerge } from 'tailwind-merge';
 
 import { Client } from "langsmith";
 import { Regiment, Tile, GameState, GameMode, UnitType, Facing, GameAnimation, AiConfig, Nation, ThinkingLevelSetting, ArmyDoctrine } from './game/types';
-import { getInitialState, getTerrainMpCost, isTargetInFiringLine, getZoCStatus, getTerrainDefenseBonus, UNIT_COSTS, SUPPLY_PER_TURN, SUPPLY_NODE_BONUS, createInitialRegiment, findPath, resolveAttack, nextRegimentId, parseUnitType, NATIONS, nationOf, nationsFor, isAiPlayer, aiPlayerOf, humanPlayerOf, VERSUS_AI_PLAYER, idleRegiments, describeIdle, COMMANDERS, DEFAULT_COMMANDERS, normalizeCommander, commanderOf, DOCTRINES, doctrineOf, isDoctrine, bumpTally, snapshot, sideStats, victoryReason, randomSeed, normalizeSeed } from './game/engine';
+import { getInitialState, getTerrainMpCost, isTargetInFiringLine, getZoCStatus, getTerrainDefenseBonus, UNIT_COSTS, UNIT_LIMITS, atUnitLimit, isHeavyInfantry, SUPPLY_PER_TURN, SUPPLY_NODE_BONUS, createInitialRegiment, findPath, resolveAttack, nextRegimentId, parseUnitType, NATIONS, nationOf, nationsFor, isAiPlayer, aiPlayerOf, humanPlayerOf, VERSUS_AI_PLAYER, idleRegiments, describeIdle, COMMANDERS, DEFAULT_COMMANDERS, normalizeCommander, commanderOf, DOCTRINES, doctrineOf, isDoctrine, bumpTally, snapshot, sideStats, victoryReason, randomSeed, normalizeSeed } from './game/engine';
 import { AI_MODELS, AI_PROVIDERS, PROVIDERS, THINKING_LEVELS, describeModel, isOpenRouterId, keyPatch, modelPatch, resolveAiModel, thinkingLevelsFor } from './ai/models';
 import { AiSession, startAiSession } from './ai/session';
 import { Markdown, plainText } from './ui/Markdown';
@@ -97,8 +97,8 @@ const SIDE_UI: Record<Nation, {
 };
 
 const NATION_BLURB: Record<Nation, string> = {
-  british: 'Redcoats · Rifles · Royal Artillery · Hussars',
-  french: 'Imperial blue · Voltigeurs · Hussards · Chasseurs à cheval',
+  british: 'Redcoats · Foot Guards · Rifles · Royal Artillery · Hussars',
+  french: 'Imperial blue · Old Guard · Voltigeurs · Hussards · Chasseurs à cheval',
 };
 
 function cn(...inputs: ClassValue[]) {
@@ -132,12 +132,31 @@ const GameAnimations = ({ animations, mapRotation }: { animations: GameAnimation
 
           if (anim.type === 'attack' && anim.bayonet) {
             // Bayonet charge: crossed blades rush the enemy and clash on their tile.
+            // Grenadiers throw first, and go in once their grenades have burst.
             return (
               <div key={anim.id} className="absolute pointer-events-none">
+                {anim.grenades && [-14, 0, 14].flatMap((off, i) => [
+                  <motion.div
+                    key={`${anim.id}-g${i}`}
+                    initial={{ x: fromX, y: fromY, opacity: 1, scale: 1, rotate: -mapRotation }}
+                    animate={{ x: toX + off, y: toY + (i % 2 ? 8 : -6), opacity: [1, 1, 0], scale: [0.8, 1.4, 0.8], rotate: 180 - mapRotation }}
+                    transition={{ duration: 0.45, delay: i * 0.08, ease: 'easeOut' }}
+                    className="absolute -ml-2 -mt-2 text-[#141414]"
+                  >
+                    <Bomb size={16} />
+                  </motion.div>,
+                  <motion.div
+                    key={`${anim.id}-b${i}`}
+                    initial={{ x: toX + off, y: toY + (i % 2 ? 8 : -6), opacity: 0, scale: 0.3 }}
+                    animate={{ opacity: [0, 1, 0], scale: [0.3, 1.5, 2] }}
+                    transition={{ duration: 0.4, delay: 0.42 + i * 0.08 }}
+                    className="absolute w-7 h-7 -ml-3.5 -mt-3.5 rounded-full bg-orange-500 blur-[3px]"
+                  />,
+                ])}
                 <motion.div
                   initial={{ x: fromX, y: fromY, opacity: 1, scale: 0.8, rotate: -mapRotation }}
                   animate={{ x: toX, y: toY, opacity: [1, 1, 0], scale: [0.8, 1.1, 1.5], rotate: -mapRotation }}
-                  transition={{ duration: 0.7, ease: 'easeIn' }}
+                  transition={{ duration: 0.7, delay: anim.grenades ? 0.45 : 0, ease: 'easeIn' }}
                   className="absolute -ml-4 -mt-4 text-white drop-shadow-[0_0_4px_rgba(0,0,0,0.8)]"
                 >
                   <Swords size={32} />
@@ -145,7 +164,7 @@ const GameAnimations = ({ animations, mapRotation }: { animations: GameAnimation
                 <motion.div
                   initial={{ x: toX, y: toY, opacity: 0, scale: 0.4 }}
                   animate={{ opacity: [0, 0.9, 0], scale: [0.4, 1.6, 2] }}
-                  transition={{ duration: 0.5, delay: 0.55 }}
+                  transition={{ duration: 0.5, delay: anim.grenades ? 1 : 0.55 }}
                   className="absolute w-10 h-10 -ml-5 -mt-5 rounded-full bg-white/70 blur-sm"
                 />
               </div>
@@ -288,6 +307,7 @@ const GameAnimations = ({ animations, mapRotation }: { animations: GameAnimation
 const UnitIcon = ({ type }: { type: UnitType }) => {
   switch (type) {
     case 'line_infantry': return <Users size={24} strokeWidth={2.5} />;
+    case 'grenadiers': return <Bomb size={24} strokeWidth={2.5} />;
     case 'light_infantry': return <Footprints size={22} />;
     case 'cannon': return <Crosshair size={24} strokeWidth={2.5} />;
     case 'hussars': return <Sword size={24} />;
@@ -798,7 +818,7 @@ export default function App() {
     stateStr += `Armies: Player 1 = ${army(1)}, Player 2 = ${army(2)}\n`;
     stateStr += `Current Player: Player ${state.currentPlayer}\n`;
     stateStr += `Supply: P1: ${state.supply[1]}, P2: ${state.supply[2]}\n`;
-    stateStr += `Reinforcement costs: ${Object.entries(UNIT_COSTS).map(([t, c]) => `${t} ${c}`).join(', ')}\n`;
+    stateStr += `Reinforcement costs: ${(Object.keys(UNIT_COSTS) as UnitType[]).map(t => `${t} ${UNIT_COSTS[t]}${UNIT_LIMITS[t] ? ` (at most ${UNIT_LIMITS[t]} in the field at once)` : ''}`).join(', ')}\n`;
     stateStr += `Capture Point (10:10): ${state.capturePointOwner ? `Owned by P${state.capturePointOwner} (${state.capturePointTurns}/5 turns)` : 'Uncaptured'}\n`;
     stateStr += `Strength: ${[1, 2].map(p => {
       const s = sideStats(state, p);
@@ -1081,7 +1101,7 @@ export default function App() {
   };
 
   const performAttack = (attacker: Regiment, defender: Regiment) => {
-    const { damage: actualDamage, counterDamage: actualCounterDamage, bayonet } = resolveAttack(attacker, defender, gameState.map);
+    const { damage: actualDamage, counterDamage: actualCounterDamage, bayonet, grenades } = resolveAttack(attacker, defender, gameState.map);
 
     setGameState(prev => {
       const tally = bumpTally(prev.tally, attacker.owner, { attacks: 1, charges: bayonet ? 1 : 0 });
@@ -1106,14 +1126,14 @@ export default function App() {
       return { ...prev, regiments: newRegiments, winner, tally };
     });
 
-    addAnimation({ type: 'attack', fromX: attacker.x, fromY: attacker.y, toX: defender.x, toY: defender.y, unitType: attacker.type, bayonet });
+    addAnimation({ type: 'attack', fromX: attacker.x, fromY: attacker.y, toX: defender.x, toY: defender.y, unitType: attacker.type, bayonet, grenades });
     addAnimation({ type: 'damage', fromX: defender.x, fromY: defender.y, damage: actualDamage });
     if (actualCounterDamage > 0) {
       addAnimation({ type: 'damage', fromX: attacker.x, fromY: attacker.y, damage: actualCounterDamage });
     }
     
     addBattlefieldLog(bayonet
-      ? `[${attacker.id}] ${attacker.name} charged [${defender.id}] ${defender.name} with the bayonet!`
+      ? `[${attacker.id}] ${attacker.name} charged [${defender.id}] ${defender.name} with ${grenades ? 'grenades and ' : ''}the bayonet!`
       : `[${attacker.id}] ${attacker.name} engaged [${defender.id}] ${defender.name}.`);
     addBattlefieldLog(`Casualties - Enemy: ${actualDamage}, Own: ${actualCounterDamage}`);
     
@@ -1155,7 +1175,7 @@ export default function App() {
   };
 
   const handleToggleBox = () => {
-    if (!commandable(selectedUnit) || selectedUnit.mp < 1 || selectedUnit.type !== 'line_infantry') return;
+    if (!commandable(selectedUnit) || selectedUnit.mp < 1 || !isHeavyInfantry(selectedUnit)) return;
 
     setGameState(prev => ({
       ...prev,
@@ -1185,6 +1205,10 @@ export default function App() {
     const cost = UNIT_COSTS[type];
     if (gameState.supply[gameState.currentPlayer] < cost) {
       addBattlefieldLog(`Insufficient supply for ${type}. Need ${cost}.`);
+      return;
+    }
+    if (atUnitLimit(gameState.regiments, gameState.currentPlayer, type)) {
+      addBattlefieldLog(`No more ${type.replace('_', ' ')} to call on: an army may field ${UNIT_LIMITS[type]} at once.`);
       return;
     }
 
@@ -1411,7 +1435,7 @@ export default function App() {
           localAddCliOutput("--- All Regiments ---");
           currentState.regiments.forEach(r => localAddCliOutput(`[${r.id}] ${r.name} (P${r.owner}) at (${r.x},${r.y})`));
         } else if (sub === 'types') {
-          localAddCliOutput("Unit Types: line_infantry, light_infantry, cannon, hussars, chasseurs");
+          localAddCliOutput(`Unit Types: ${Object.keys(UNIT_COSTS).join(', ')}`);
         } else if (sub === 'map') {
           localAddCliOutput("--- Strategic Map ---");
           currentState.map.forEach(row => row.forEach(tile => {
@@ -1440,7 +1464,7 @@ export default function App() {
           if (tile.owner) localAddCliOutput(`Owner: P${tile.owner}`);
         } else if (sub === 'costs') {
           localAddCliOutput("--- Unit Costs ---");
-          Object.entries(UNIT_COSTS).forEach(([type, cost]) => localAddCliOutput(`${type.replace('_', ' ')}: ${cost} supply`));
+          (Object.keys(UNIT_COSTS) as UnitType[]).forEach(type => localAddCliOutput(`${type.replace('_', ' ')}: ${UNIT_COSTS[type]} supply${UNIT_LIMITS[type] ? ` (at most ${UNIT_LIMITS[type]} in the field at once)` : ''}`));
         } else {
           localAddCliOutput("--- Your Regiments ---");
           currentState.regiments.filter(r => r.owner === currentState.currentPlayer).forEach(r => localAddCliOutput(`[${r.id}] ${r.name} (${r.type.replace('_', ' ')}) at (${r.x},${r.y}) MP:${r.mp}`));
@@ -1451,9 +1475,10 @@ export default function App() {
       if (action === 'spawn') {
         const typeInput = parts.slice(1).join('_');
         const type = parseUnitType(typeInput);
-        if (!type) { error = `Invalid unit type: ${typeInput}. Use: line_infantry, light_infantry, cannon, hussars or chasseurs.`; break; }
+        if (!type) { error = `Invalid unit type: ${typeInput}. Use: line_infantry, grenadiers, light_infantry, cannon, hussars or chasseurs.`; break; }
         const cost = UNIT_COSTS[type];
         if (currentState.supply[currentState.currentPlayer] < cost) { error = `Insufficient supply. Need ${cost}.`; break; }
+        if (atUnitLimit(currentState.regiments, currentState.currentPlayer, type)) { error = `An army may field at most ${UNIT_LIMITS[type]} regiments of ${type.replace('_', ' ')} at once.`; break; }
         
         let cc: Tile | null = null;
         for (const row of currentState.map) for (const tile of row) if (tile.terrain === 'command_center' && tile.owner === currentState.currentPlayer) cc = tile;
@@ -1588,7 +1613,8 @@ export default function App() {
           if (dist > unit.range) { error = "Out of range."; break; }
           if (!isTargetInFiringLine(unit, target.x, target.y)) { error = "Not in firing line."; break; }
           
-          const { damage: actualDamage, counterDamage: actualCounterDamage, bayonet } = resolveAttack(unit, target, currentState.map);
+          const { damage: actualDamage, counterDamage: actualCounterDamage, bayonet, grenades } = resolveAttack(unit, target, currentState.map);
+          const steel = `with ${grenades ? 'grenades and ' : ''}the bayonet`;
           
           currentState.regiments = currentState.regiments.map(r => {
             if (r.id === target.id) return { ...r, men: Math.max(0, r.men - actualDamage) };
@@ -1601,7 +1627,7 @@ export default function App() {
           const timestamp = Date.now();
           currentState.animations = [
             ...currentState.animations,
-            { id: Math.random().toString(36).substr(2, 9), timestamp, type: 'attack', fromX: unit.x, fromY: unit.y, toX: target.x, toY: target.y, unitType: unit.type, bayonet },
+            { id: Math.random().toString(36).substr(2, 9), timestamp, type: 'attack', fromX: unit.x, fromY: unit.y, toX: target.x, toY: target.y, unitType: unit.type, bayonet, grenades },
             { id: Math.random().toString(36).substr(2, 9), timestamp, type: 'damage', fromX: target.x, fromY: target.y, damage: actualDamage }
           ];
           if (actualCounterDamage > 0) {
@@ -1612,11 +1638,11 @@ export default function App() {
           if (!currentState.regiments.some(r => r.owner === 1)) currentState.winner = 2;
           else if (!currentState.regiments.some(r => r.owner === 2)) currentState.winner = 1;
 
-          localAddBattlefieldLog(`[${unit.id}] ${bayonet ? 'charged' : 'engaged'} [${target.id}]${bayonet ? ' with the bayonet' : ''}. Casualties: Enemy ${actualDamage}, Own ${actualCounterDamage}`);
+          localAddBattlefieldLog(`[${unit.id}] ${bayonet ? 'charged' : 'engaged'} [${target.id}]${bayonet ? ` ${steel}` : ''}. Casualties: Enemy ${actualDamage}, Own ${actualCounterDamage}`);
           if (target.isBoxFormation && (unit.type === 'hussars' || unit.type === 'chasseurs')) {
             localAddBattlefieldLog(`[${target.id}]'s square holds firm against the cavalry!`);
           }
-          localAddCliOutput(bayonet ? `[${unit.id}] charged [${target.id}] with the bayonet.` : `Attacked [${target.id}] with [${unit.id}].`);
+          localAddCliOutput(bayonet ? `[${unit.id}] charged [${target.id}] ${steel}.` : `Attacked [${target.id}] with [${unit.id}].`);
           break;
         }
         case 'ent': {
@@ -1674,7 +1700,7 @@ export default function App() {
           break;
         }
         case 'box':
-          if (unit.type !== 'line_infantry' || unit.mp < 1) { error = "Cannot form Box."; break; }
+          if (!isHeavyInfantry(unit) || unit.mp < 1) { error = "Cannot form Box."; break; }
           currentState.regiments = currentState.regiments.map(r => r.id === unit.id ? { ...r, isBoxFormation: !r.isBoxFormation, mp: r.mp - 1 } : r);
           currentState.animations = [
             ...currentState.animations,
@@ -2612,6 +2638,11 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
 
                           {/* Buff Indicators */}
                           <div className="flex flex-wrap gap-2">
+                            {selectedUnit.type === 'grenadiers' && (
+                              <div className="px-2 py-1 border border-[#141414] text-[9px] uppercase font-bold tracking-tighter flex items-center gap-1" title="Grenadiers attacking an adjacent enemy throw grenades and charge. No cover protects against them, and only the survivors fight back.">
+                                <Bomb size={10} /> Grenades at close quarters
+                              </div>
+                            )}
                             {selectedUnit.isEntrenched && (
                               <div className="px-2 py-1 bg-[#141414] text-[#E4E3E0] text-[9px] uppercase font-bold tracking-tighter flex items-center gap-1">
                                 <Shield size={10} /> Entrenched +6
@@ -2674,7 +2705,7 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
                             </button>
                           </div>
 
-                          {selectedUnit.type === 'line_infantry' && (
+                          {isHeavyInfantry(selectedUnit) && (
                             <button 
                               onClick={handleToggleBox}
                               disabled={selectedUnit.mp < 1 || !commandable(selectedUnit)}
@@ -2721,10 +2752,11 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
                       <button
                         key={type}
                         onClick={() => handleReinforce(type)}
-                        disabled={!humanTurn || gameState.supply[gameState.currentPlayer] < UNIT_COSTS[type]}
+                        disabled={!humanTurn || gameState.supply[gameState.currentPlayer] < UNIT_COSTS[type] || atUnitLimit(gameState.regiments, gameState.currentPlayer, type)}
+                        title={UNIT_LIMITS[type] ? `At most ${UNIT_LIMITS[type]} in the field at once` : undefined}
                         className="p-2 border border-[#141414] text-[10px] uppercase font-bold flex justify-between items-center hover:bg-[#141414] hover:text-[#E4E3E0] disabled:opacity-30 transition-all"
                       >
-                        <span>{type.replace('_', ' ')}</span>
+                        <span>{type.replace('_', ' ')}{UNIT_LIMITS[type] ? <span className="font-mono font-normal opacity-60"> {gameState.regiments.filter(r => r.owner === gameState.currentPlayer && r.type === type).length}/{UNIT_LIMITS[type]}</span> : null}</span>
                         <span className="font-mono">{UNIT_COSTS[type]} S</span>
                       </button>
                     ))}
@@ -3188,7 +3220,7 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
                       { key: 'ccw', icon: <RotateCcw size={16} />, label: 'Turn left (1 MP)', on: false, run: () => handleRotate('ccw'), show: true },
                       { key: 'cw', icon: <RotateCw size={16} />, label: 'Turn right (1 MP)', on: false, run: () => handleRotate('cw'), show: true },
                       { key: 'ent', icon: <Shield size={16} />, label: selectedUnit.isEntrenched ? 'Leave earthworks (1 MP)' : 'Entrench (all MP)', on: selectedUnit.isEntrenched, run: handleEntrench, show: true },
-                      { key: 'box', icon: <Square size={16} />, label: selectedUnit.isBoxFormation ? 'Disband square (1 MP)' : 'Form square (1 MP)', on: selectedUnit.isBoxFormation, run: handleToggleBox, show: selectedUnit.type === 'line_infantry' },
+                      { key: 'box', icon: <Square size={16} />, label: selectedUnit.isBoxFormation ? 'Disband square (1 MP)' : 'Form square (1 MP)', on: selectedUnit.isBoxFormation, run: handleToggleBox, show: isHeavyInfantry(selectedUnit) },
                       { key: 'pal', icon: <Fence size={16} />, label: selectedUnit.isPalisaded ? 'Remove palisades' : 'Erect palisades', on: selectedUnit.isPalisaded, run: handleTogglePalisade, show: selectedUnit.type === 'cannon' },
                     ].filter(b => b.show).map(b => (
                       <button

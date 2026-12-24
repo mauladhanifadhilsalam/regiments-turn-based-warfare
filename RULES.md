@@ -30,10 +30,22 @@ Each unit has unique strengths and tactical roles:
 | Unit Type | Role | Men | MP | Range | Special Traits |
 | :--- | :--- | :---: | :---: | :---: | :--- |
 | **Line Infantry** | Main Battle Force | 1000 | 3 | 2 | Fires only ahead, in a lane 3 tiles wide. Charges with the **bayonet** at close quarters. Can form **Box Formation**. |
+| **Grenadiers** | Elite Assault Infantry | 800 | 3 | 2 | Fight as Line Infantry, but hit harder and are harder to hurt. Throw **hand grenades** as they charge. At most 3 per army in the field at once. |
 | **Light Infantry** | Skirmishers | 600 | 4 | 3 | 360° firing arc. Line Infantry cannot return their fire. |
 | **Cannon** | Artillery | 150 | 2 | 8 | Very long range, but only 30% damage at distance 1. Can build **Palisades**. |
 | **Hussars** | Light Cavalry | 400 | 6 | 1 | Sabre charges. ×2.5 damage vs Light Infantry; take only 40% of return fire. |
 | **Chasseurs** | Mounted Skirmishers | 400 | 6 | 3 | Carbines with a 360° firing arc. Line Infantry cannot return their fire. |
+
+Grenadiers follow every rule below that names Line Infantry: the firing lane, the bayonet, squares, the Zone of Control, and what hussars and skirmishers do to them.
+
+| Unit Type | Supply cost |
+| :--- | :---: |
+| Line Infantry | 300 |
+| Light Infantry | 360 |
+| Hussars | 450 |
+| Chasseurs | 540 |
+| Cannon | 600 |
+| Grenadiers | 750 |
 
 ---
 
@@ -65,6 +77,11 @@ Movement Points (MP) are consumed based on the terrain type:
     *   **No cover in a melee**: entrenchment and palisades protect neither side. Terrain still counts.
     *   **Shock**: the charge deals +20% damage, and flanking still applies on top.
     *   **The defender always fights back**, whatever its facing, at −10%; a regiment charged in the flank or rear (outside its front cone) fights back at half that.
+*   **Grenades**: Grenadiers that charge throw hand grenades into the enemy first.
+    *   **Devastating**: the charge deals double damage instead of +20%, and flanking still applies on top.
+    *   **No cover at all**: earthworks, woods, hills and village walls give the target no protection.
+    *   **Only survivors fight back**: the grenades burst before the lines meet, so the reply comes from the men still standing.
+    *   **Close quarters only**: grenadiers do not throw at range 2, from inside a square, or when they are the ones being attacked.
 *   **Zone of Control**: An empty tile between two enemy Line Infantry (left and right, or above and below) cannot be entered by infantry or cannon. Cavalry can pass but lose 15% of their men.
 
 ---
@@ -72,7 +89,7 @@ Movement Points (MP) are consumed based on the terrain type:
 ## 🛡️ Special Abilities
 *   **Entrench (all remaining MP, at least 1)**: Grants a +60% defense bonus, and cannon deal half damage to the unit. Not allowed on the Capture Point.
     *   **Holds the regiment in place**: an entrenched regiment cannot move. Leaving the earthworks (`ent` again) costs 1 MP, and the regiment can then march with the MP it has left.
-*   **Box Formation (1 MP to form or disband)**: (Line Infantry only)
+*   **Box Formation (1 MP to form or disband)**: (Line Infantry and Grenadiers only)
     *   Grants a 360° firing arc, and the square cannot be flanked.
     *   **Proof against cavalry**: Hussars and Chasseurs deal only **25% damage** to a square.
     *   **Deadly to cavalry**: a square returns full fire on any cavalry that attacks it. Charging Hussars lose their usual 60% protection from return fire, and Chasseurs no longer escape return fire as skirmishers.
@@ -89,6 +106,7 @@ Movement Points (MP) are consumed based on the terrain type:
 *   **Protect the Flanks**: Line Infantry are vulnerable if the enemy moves outside their narrow firing line.
 *   **Combined Arms**: Use Hussars to hunt down Light Infantry, and Cannons to soften up entrenched positions.
 *   **Storm the Earthworks**: Volleys barely scratch an entrenched line, but a bayonet charge ignores its earthworks. March Line Infantry up to it and charge.
+*   **Send in the Grenadiers**: Nothing clears a dug-in line or a village faster, but they have to get there. Screen them from guns, skirmishers and hussars on the way in, and charge from the flank if you can.
 *   **Squares Invite Shot**: A Box Formation that stops cavalry is a gift to enemy guns. Pin the enemy with Hussars, then let the Cannons fire into the square.
 *   **Supply is Key**: Don't ignore the Supply Nodes in the center; they provide the extra resources needed for a prolonged war.
 *   **The Center Holds**: The Capture Point is the fastest way to win if you can establish a strong defensive perimeter around it.

@@ -12,6 +12,8 @@ interface Projectile {
   phase: 0 | 1;
   onImpact?: (p: THREE.Vector3) => void;
   trail: number;
+  /** A hand grenade: a small ball trailing sparks that bursts where it falls. */
+  grenade?: boolean;
 }
 
 interface FlashLight { light: THREE.PointLight; t: number; peak: number; fade: number }
@@ -21,6 +23,9 @@ const puff = () => Math.floor(Math.random() * SMOKE_TILES);
 
 const CRATERS = 160;
 const SHOT_R = 0.03;
+const MAX_BALLS = 96;
+/** A hand grenade beside a round shot. */
+const GRENADE = 0.52;
 
 /** All transient battle effects. */
 export class Effects {
@@ -31,6 +36,8 @@ export class Effects {
   private trails: BladeTrails;
   private balls: THREE.InstancedMesh;
   private projectiles: Projectile[] = [];
+  /** Grenades still in the hand this frame. */
+  private held: THREE.Vector3[] = [];
   private craters: THREE.InstancedMesh;
   private craterIdx = 0;
   private craterCount = 0;
@@ -54,7 +61,7 @@ export class Effects {
     this.balls = new THREE.InstancedMesh(
       new THREE.IcosahedronGeometry(SHOT_R, 2),
       new THREE.MeshStandardMaterial({ color: '#2a2a2d', roughness: 0.45, metalness: 0.7 }),
-      48,
+      MAX_BALLS,
     );
     this.balls.count = 0;
     this.balls.frustumCulled = false;
@@ -342,6 +349,41 @@ export class Effects {
     return 0.18 + dist * 0.035;
   }
 
+  /** A hand grenade thrown to land and burst after `dur` seconds, its fuse spitting all the way. */
+  grenade(from: THREE.Vector3, to: THREE.Vector3, dur: number, onBurst?: (p: THREE.Vector3) => void) {
+    this.projectiles.push({ from: from.clone(), to: to.clone(), bounce: to.clone(), t: 0, dur, arc: 0.3 + from.distanceTo(to) * 0.13, phase: 0, onImpact: onBurst, trail: 0, grenade: true });
+  }
+
+  /** Shows a grenade in a man's hand for this frame, with its match lit. */
+  holdGrenade(pos: THREE.Vector3) {
+    this.held.push(pos.clone());
+    if (Math.random() < 0.35) this.fuse(pos);
+  }
+
+  private fuse(p: THREE.Vector3) {
+    this.fire_.spawn({ x: p.x, y: p.y + 0.02, z: p.z, vx: rand(-0.35, 0.35), vy: rand(0.1, 0.6), vz: rand(-0.35, 0.35), grav: 1.8, drag: 1.5, life: rand(0.12, 0.3), s0: 0.014, s1: 0.004, stretch: 2.5, tile: FIRE.spark, r: 2.6, g: 1.5, b: 0.5, a: 1 });
+  }
+
+  /** A grenade bursting: a flash low to the ground, hot iron flying out, a gout of smoke and turf. */
+  grenadeBurst(pos: THREE.Vector3) {
+    const f = this.fire_, y = pos.y + 0.07;
+    this.flashLight(pos, 5, 6);
+    this.impact(pos, false, false);
+    this.addCrater(pos.x, pos.z, rand(0.16, 0.24));
+    f.spawn({ x: pos.x, y: y + 0.1, z: pos.z, life: 0.14, s0: 0.7, s1: 0.45, tile: FIRE.star, r: 2.2, g: 1.35, b: 0.55, a: 1, fadeIn: 0.01 });
+    f.spawn({ x: pos.x, y: y + 0.3, z: pos.z, life: 0.3, s0: 1.15, s1: 0.8, tile: FIRE.glow, r: 1.0, g: 0.4, b: 0.1, a: 0.42, fadeIn: 0.01 });
+    for (let i = 0; i < 8; i++) f.spawn({ x: pos.x + rand(-0.05, 0.05), y: y + rand(0, 0.05), z: pos.z + rand(-0.05, 0.05), vx: rand(-0.9, 0.9), vy: rand(0.4, 1.6), vz: rand(-0.9, 0.9), drag: 3, life: rand(0.18, 0.38), s0: rand(0.2, 0.32), s1: 0.12, tile: FIRE.glow, r: 1.7, g: 0.62, b: 0.14, a: 0.7, fadeIn: 0.01 });
+    for (let i = 0; i < 20; i++) {
+      const a = Math.random() * Math.PI * 2, v = rand(1.6, 5);
+      f.spawn({ x: pos.x, y, z: pos.z, vx: Math.cos(a) * v, vy: rand(0.3, 2.6), vz: Math.sin(a) * v, drag: 2.2, grav: 4, life: rand(0.18, 0.5), s0: 0.022, s1: 0.006, stretch: 4, tile: FIRE.spark, r: 2.7, g: 1.3, b: 0.4, a: 1 });
+    }
+    const n = Math.round(8 * this.density) + 3;
+    for (let i = 0; i < n; i++) {
+      const w = rand(0.62, 0.86), a = Math.random() * Math.PI * 2, v = rand(0.2, 1.0);
+      this.smoke.spawn({ x: pos.x, y, z: pos.z, vx: Math.cos(a) * v, vy: rand(0.4, 1.3), vz: Math.sin(a) * v, drag: 2.7, wind: 0.12, life: rand(2.6, 5), s0: 0.14, s1: rand(0.6, 1.15), tile: puff(), r: w, g: w, b: w, a: rand(0.5, 0.7), fadeIn: 0.02, vrot: rand(-0.4, 0.4) });
+    }
+  }
+
   update(dt: number, eye: THREE.Vector3) {
     // Projectiles
     let n = 0;
@@ -354,6 +396,18 @@ export class Effects {
       this.tmpV.lerpVectors(a, b, t);
       this.tmpV.y += Math.sin(t * Math.PI) * arc;
       p.trail += dt;
+      if (p.grenade) {
+        if (p.trail > 0.022) { p.trail = 0; this.fuse(this.tmpV); }
+        if (p.t >= 1) {
+          this.grenadeBurst(p.to);
+          p.onImpact?.(p.to);
+          continue;
+        }
+        this.tmpM.makeScale(GRENADE, GRENADE, GRENADE).setPosition(this.tmpV.x, this.tmpV.y + SHOT_R * GRENADE, this.tmpV.z);
+        this.balls.setMatrixAt(n, this.tmpM);
+        this.projectiles[n++] = p;
+        continue;
+      }
       if (p.trail > 0.02 && p.phase === 0) {
         p.trail = 0;
         this.smoke.spawn({ x: this.tmpV.x, y: this.tmpV.y, z: this.tmpV.z, life: 0.7, s0: 0.05, s1: 0.18, tile: puff(), r: 0.95, g: 0.95, b: 0.97, a: 0.26, drag: 1 });
@@ -375,6 +429,11 @@ export class Effects {
       this.projectiles[n++] = p;
     }
     this.projectiles.length = n;
+    for (const h of this.held) {
+      if (n >= MAX_BALLS) break;
+      this.balls.setMatrixAt(n++, this.tmpM.makeScale(GRENADE, GRENADE, GRENADE).setPosition(h));
+    }
+    this.held.length = 0;
     this.balls.count = n;
     this.balls.visible = n > 0;
     this.balls.instanceMatrix.needsUpdate = true;

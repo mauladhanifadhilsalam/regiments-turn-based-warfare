@@ -1,13 +1,13 @@
 import { DOCTRINES, doctrineMen, doctrineSummary } from '../game/engine';
 import { ArmyDoctrine, Nation } from '../game/types';
 
-const ORDER: ArmyDoctrine[] = ['balanced', 'cavalry', 'light', 'artillery'];
+const ORDER: ArmyDoctrine[] = ['balanced', 'guard', 'cavalry', 'light', 'artillery'];
 const PICK: Record<Nation, string> = {
   british: 'border-red-700 bg-red-50 text-red-900',
   french: 'border-blue-700 bg-blue-50 text-blue-900',
 };
 
-/** The four starting armies for one side, with the chosen one's order of battle. */
+/** The five starting armies for one side, with the chosen one's order of battle. */
 export function ArmyPicker({ nation, player, value, onChange }: {
   nation: Nation;
   player: number;
@@ -24,7 +24,7 @@ export function ArmyPicker({ nation, player, value, onChange }: {
             aria-checked={value === d}
             onClick={() => onChange(d)}
             title={DOCTRINES[d].blurb}
-            className={'px-2 py-1.5 border text-left transition-colors ' + (value === d ? PICK[nation] : 'border-[#141414]/15 hover:border-[#141414]/60')}
+            className={'px-2 py-1.5 border text-left transition-colors first:col-span-2 ' + (value === d ? PICK[nation] : 'border-[#141414]/15 hover:border-[#141414]/60')}
           >
             <span className="block text-[11px] font-bold uppercase tracking-tight leading-tight">{DOCTRINES[d].name}</span>
             <span className="block text-[9px] font-mono opacity-60 leading-tight">
