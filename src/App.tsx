@@ -8,6 +8,12 @@ import { motion, AnimatePresence } from 'motion/react';
 import { 
   Shield, 
   Sword, 
+  Swords,
+  Shuffle,
+  Copy,
+  ClipboardList,
+  Trophy,
+  EllipsisVertical,
   Move, 
   Users, 
   ChevronRight, 
@@ -36,20 +42,64 @@ import {
   Terminal,
   Settings,
   Cpu,
+  Minus,
+  Pause,
+  Play,
   X,
   Box,
-  LayoutGrid
+  LayoutGrid,
+  Camera
 } from 'lucide-react';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
-import { GoogleGenAI } from "@google/genai";
 import { Client } from "langsmith";
-import { Regiment, Tile, GameState, UnitType, Facing, GameAnimation, AiConfig } from './game/types';
-import { getInitialState, calculateDamage, getTerrainMpCost, isTargetInFiringLine, getZoCStatus, getTerrainDefenseBonus, UNIT_COSTS, SUPPLY_PER_TURN, SUPPLY_NODE_BONUS, createInitialRegiment, findPath } from './game/engine';
+import { Regiment, Tile, GameState, GameMode, UnitType, Facing, GameAnimation, AiConfig, Nation, ThinkingLevelSetting, ArmyDoctrine } from './game/types';
+import { getInitialState, getTerrainMpCost, isTargetInFiringLine, getZoCStatus, getTerrainDefenseBonus, UNIT_COSTS, SUPPLY_PER_TURN, SUPPLY_NODE_BONUS, createInitialRegiment, findPath, resolveAttack, nextRegimentId, parseUnitType, NATIONS, nationOf, nationsFor, isAiPlayer, aiPlayerOf, humanPlayerOf, VERSUS_AI_PLAYER, idleRegiments, describeIdle, COMMANDERS, DEFAULT_COMMANDERS, normalizeCommander, commanderOf, DOCTRINES, doctrineOf, isDoctrine, bumpTally, snapshot, sideStats, victoryReason, randomSeed, normalizeSeed } from './game/engine';
+import { AI_MODELS, AI_PROVIDERS, PROVIDERS, THINKING_LEVELS, describeModel, isOpenRouterId, keyPatch, modelPatch, resolveAiModel, thinkingLevelsFor } from './ai/models';
+import { AiSession, startAiSession } from './ai/session';
+import { Markdown, plainText } from './ui/Markdown';
+import { BattleReport, CasualtyPanel, MapPreview } from './ui/BattleReport';
+import { BattleRecord, generalOf, loadBattles, recordBattle, saveBattle } from './game/history';
+import { startsCompact, useCompact } from './ui/useCompact';
+import { RecordsView } from './ui/RecordsView';
+import { inCharacter, personaBriefing, whoIsWho } from './ai/persona';
+import { doctrineBriefing } from './ai/doctrine';
+import { TurnBanner } from './ui/TurnBanner';
+import { DispatchBubble } from './ui/DispatchBubble';
+import { CommanderPortrait } from './ui/CommanderPortrait';
+import { ArmyPicker } from './ui/ArmyPicker';
+import { PortraitEditor } from './ui/PortraitEditor';
+import { useCustomPortraits } from './ui/customPortraits';
+import { ProviderIcon } from './ui/ProviderIcon';
 
 // The 3D battlefield (three.js) is code-split so the 2D view stays light.
 const BattlefieldView = lazy(() => import('./three/BattlefieldView'));
+
+/** Team colours follow the army: British red, French blue. Literal class names so Tailwind keeps them. */
+/** The model menu's entry for typing in any OpenRouter model ID. */
+const CUSTOM_MODEL = '__custom';
+
+const SIDE_UI: Record<Nation, {
+  text: string; textSoft: string; bubble: string; chip: string; unit: string;
+  ring40: string; ring60: string; ring80: string; archive: string; pick: string;
+}> = {
+  british: {
+    text: 'text-red-700', textSoft: 'text-red-600', bubble: 'text-red-900 border-red-900', chip: 'bg-red-100',
+    unit: 'bg-red-600 border-red-900 text-white', ring40: 'border-red-500/40', ring60: 'border-red-500/60',
+    ring80: 'border-red-500/80', archive: 'border-red-500 bg-red-50/50', pick: 'border-red-700 bg-red-50 text-red-900',
+  },
+  french: {
+    text: 'text-blue-700', textSoft: 'text-blue-600', bubble: 'text-blue-900 border-blue-900', chip: 'bg-blue-100',
+    unit: 'bg-blue-600 border-blue-900 text-white', ring40: 'border-blue-500/40', ring60: 'border-blue-500/60',
+    ring80: 'border-blue-500/80', archive: 'border-blue-500 bg-blue-50/50', pick: 'border-blue-700 bg-blue-50 text-blue-900',
+  },
+};
+
+const NATION_BLURB: Record<Nation, string> = {
+  british: 'Redcoats · Rifles · Royal Artillery · Hussars',
+  french: 'Imperial blue · Voltigeurs · Hussards · Chasseurs à cheval',
+};
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -77,6 +127,28 @@ const GameAnimations = ({ animations, mapRotation }: { animations: GameAnimation
                 transition={{ duration: 0.8 }}
                 className="absolute w-8 h-8 -ml-4 -mt-4 rounded-full bg-white/20 blur-md"
               />
+            );
+          }
+
+          if (anim.type === 'attack' && anim.bayonet) {
+            // Bayonet charge: crossed blades rush the enemy and clash on their tile.
+            return (
+              <div key={anim.id} className="absolute pointer-events-none">
+                <motion.div
+                  initial={{ x: fromX, y: fromY, opacity: 1, scale: 0.8, rotate: -mapRotation }}
+                  animate={{ x: toX, y: toY, opacity: [1, 1, 0], scale: [0.8, 1.1, 1.5], rotate: -mapRotation }}
+                  transition={{ duration: 0.7, ease: 'easeIn' }}
+                  className="absolute -ml-4 -mt-4 text-white drop-shadow-[0_0_4px_rgba(0,0,0,0.8)]"
+                >
+                  <Swords size={32} />
+                </motion.div>
+                <motion.div
+                  initial={{ x: toX, y: toY, opacity: 0, scale: 0.4 }}
+                  animate={{ opacity: [0, 0.9, 0], scale: [0.4, 1.6, 2] }}
+                  transition={{ duration: 0.5, delay: 0.55 }}
+                  className="absolute w-10 h-10 -ml-5 -mt-5 rounded-full bg-white/70 blur-sm"
+                />
+              </div>
             );
           }
 
@@ -135,6 +207,32 @@ const GameAnimations = ({ animations, mapRotation }: { animations: GameAnimation
               >
                 -{anim.damage}
               </motion.div>
+            );
+          }
+
+          if (anim.type === 'gauntlet') {
+            // Crossfire from the line either side of the gap, and the riders' losses in it.
+            return (
+              <div key={anim.id} className="absolute pointer-events-none">
+                {(anim.shooters ?? []).flatMap((s, i) => [...Array(4)].map((_, j) => (
+                  <motion.div
+                    key={`${anim.id}-${i}-${j}`}
+                    initial={{ x: s.x * TILE_SIZE + TILE_SIZE / 2, y: s.y * TILE_SIZE + TILE_SIZE / 2, opacity: 1, scale: 0.5 }}
+                    animate={{ x: toX + (Math.random() - 0.5) * 24, y: toY + (Math.random() - 0.5) * 24, opacity: 0, scale: 1 }}
+                    transition={{ duration: 0.4, delay: j * 0.05 }}
+                    className="absolute w-2 h-2 rounded-full bg-white/80 blur-[1px]"
+                  />
+                )))}
+                <motion.div
+                  initial={{ x: toX, y: toY, opacity: 0, scale: 0.5, rotate: -mapRotation }}
+                  animate={{ opacity: 1, scale: 1.2, y: toY - 40, rotate: -mapRotation }}
+                  exit={{ opacity: 0 }}
+                  transition={{ delay: 0.3 }}
+                  className="absolute -ml-4 -mt-8 text-red-600 font-bold text-lg z-[60] drop-shadow-sm"
+                >
+                  -{anim.damage}
+                </motion.div>
+              </div>
             );
           }
 
@@ -202,14 +300,29 @@ const AiConfigModal = ({
   isOpen, 
   onClose, 
   aiConfigs, 
-  onSave 
+  onSave,
+  nations,
+  players = [1, 2],
+  onAiPlayerChange,
+  commanders,
+  armies,
 }: { 
   isOpen: boolean; 
   onClose: () => void; 
   aiConfigs: { [key: number]: AiConfig };
   onSave: (configs: { [key: number]: AiConfig }) => void;
+  nations: { [player: number]: Nation };
+  /** The players commanded by an LLM general: both, or only your opponent in Human vs AI. */
+  players?: number[];
+  /** Human vs AI, before the battle: lets you choose which side you command. */
+  onAiPlayerChange?: (aiPlayer: number) => void;
+  /** Each player's commander, shown on their general's panel. */
+  commanders?: { [player: number]: string };
+  armies?: { [player: number]: ArmyDoctrine };
 }) => {
+  const versus = players.length === 1;
   const [localConfigs, setLocalConfigs] = useState(aiConfigs);
+  const [customOpen, setCustomOpen] = useState<{ [player: number]: boolean }>({});
 
   if (!isOpen) return null;
 
@@ -218,59 +331,112 @@ const AiConfigModal = ({
       <motion.div 
         initial={{ scale: 0.9, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
-        className="bg-[#E4E3E0] border-2 border-[#141414] p-8 max-w-2xl w-full shadow-2xl flex flex-col gap-6"
+        className={cn("bg-[#E4E3E0] border-2 border-[#141414] p-5 sm:p-8 w-full max-h-full overflow-y-auto shadow-2xl flex flex-col gap-5 sm:gap-6", versus ? "max-w-md" : "max-w-2xl")}
       >
         <div className="flex justify-between items-center border-b border-[#141414] pb-4">
-          <h2 className="text-2xl font-bold uppercase tracking-tight">AI General Configuration</h2>
+          <h2 className="text-xl sm:text-2xl font-bold uppercase tracking-tight">{versus ? 'Your Opponent' : 'AI General Configuration'}</h2>
           <button onClick={onClose} className="hover:rotate-90 transition-transform">
             <X size={24} />
           </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          {[1, 2].map(playerNum => (
+        {versus && onAiPlayerChange && (
+          <div className="space-y-1">
+            <label className="text-[10px] uppercase font-bold opacity-60">You command</label>
+            <div className="grid grid-cols-2 border border-[#141414]" role="radiogroup" aria-label="Your side">
+              {[1, 2].map(human => (
+                <button
+                  key={human}
+                  role="radio"
+                  aria-checked={players[0] !== human}
+                  onClick={() => onAiPlayerChange(3 - human)}
+                  className={cn("p-2 text-left transition-all", players[0] !== human ? "bg-[#141414] text-[#E4E3E0]" : "bg-white hover:bg-[#141414]/10")}
+                >
+                  <span className="block text-xs font-bold uppercase">Player {human} · {NATIONS[nations[human]].adjective}</span>
+                  <span className="block text-[9px] font-mono uppercase opacity-60">{human === 1 ? 'South, moves first' : 'North, moves second'}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className={cn("grid grid-cols-1 gap-8", !versus && "md:grid-cols-2")}>
+          {players.map(playerNum => {
+            const config = localConfigs[playerNum];
+            const ai = resolveAiModel(config);
+            const update = (patch: Partial<AiConfig>) => setLocalConfigs(prev => ({ ...prev, [playerNum]: { ...prev[playerNum], ...patch } }));
+            // An OpenRouter model typed in rather than picked from the list.
+            const customModel = ai.provider === 'openrouter' && (customOpen[playerNum] || (!!config.openrouterModel && !AI_MODELS.openrouter.some(m => m.id === config.openrouterModel)));
+            const levels = thinkingLevelsFor(ai.info);
+            return (
             <div key={playerNum} className="space-y-4 p-4 border border-[#141414]/20 bg-white/50">
-              <h3 className="font-bold uppercase text-sm border-b border-[#141414] pb-2">Player {playerNum}</h3>
+              <h3 className={cn("font-bold uppercase text-sm border-b border-[#141414] pb-2", SIDE_UI[nations[playerNum]].text)}>
+                Player {playerNum} · {NATIONS[nations[playerNum]].adjective}{versus && ' · AI general'}
+                {commanders?.[playerNum] && (
+                  <span className="flex items-center gap-2.5 mt-1.5 normal-case">
+                    <CommanderPortrait name={commanders[playerNum]} nation={nations[playerNum]} size={34} />
+                    <span className="min-w-0">
+                      <span className="block font-serif italic text-base text-[#141414] leading-tight">{commanders[playerNum]}</span>
+                      {armies?.[playerNum] && <span className="block text-[10px] font-mono uppercase text-[#141414]/60">{DOCTRINES[armies[playerNum]].name}</span>}
+                    </span>
+                  </span>
+                )}
+              </h3>
               
               <div className="space-y-1">
-                <label className="text-[10px] uppercase font-bold opacity-60">Gemini API Key</label>
+                <label className="text-[10px] uppercase font-bold opacity-60">AI Provider</label>
+                <div className="grid grid-cols-2 border border-[#141414]" role="radiogroup" aria-label={`Player ${playerNum}'s AI provider`}>
+                  {PROVIDERS.map(p => (
+                    <button
+                      key={p}
+                      role="radio"
+                      aria-checked={ai.provider === p}
+                      onClick={() => update({ provider: p })}
+                      className={cn(
+                        "p-2 text-left transition-all",
+                        ai.provider === p ? "bg-[#141414] text-[#E4E3E0]" : "bg-white hover:bg-[#141414]/10"
+                      )}
+                    >
+                      <span className="flex items-center gap-1.5 text-xs font-bold uppercase"><ProviderIcon provider={p} size={14} /> {AI_PROVIDERS[p].label}</span>
+                      <span className="block text-[9px] font-mono uppercase opacity-60 truncate">{AI_PROVIDERS[p].vendor}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] uppercase font-bold opacity-60">{AI_PROVIDERS[ai.provider].label} API Key</label>
                 <input 
                   type="password"
-                  value={localConfigs[playerNum].apiKey}
-                  onChange={(e) => setLocalConfigs(prev => ({
-                    ...prev,
-                    [playerNum]: { ...prev[playerNum], apiKey: e.target.value }
-                  }))}
-                  placeholder="Paste your key here..."
+                  value={ai.apiKey}
+                  onChange={(e) => update(keyPatch(ai.provider, e.target.value))}
+                  placeholder={AI_PROVIDERS[ai.provider].keyPlaceholder}
                   className="w-full p-2 bg-white border border-[#141414] font-mono text-xs focus:ring-1 focus:ring-[#141414] outline-none"
                 />
+                <p className="text-[9px] font-mono opacity-50">{AI_PROVIDERS[ai.provider].keyHint}</p>
               </div>
 
-              <div className="flex items-center gap-2 pt-1">
-                <input 
-                  type="checkbox"
-                  id={`vertex-${playerNum}`}
-                  checked={localConfigs[playerNum].useVertexAI || false}
-                  onChange={(e) => setLocalConfigs(prev => ({
-                    ...prev,
-                    [playerNum]: { ...prev[playerNum], useVertexAI: e.target.checked }
-                  }))}
-                  className="accent-[#141414]"
-                />
-                <label htmlFor={`vertex-${playerNum}`} className="text-[10px] uppercase font-bold opacity-60 cursor-pointer">Use Vertex AI (Google Cloud)</label>
-              </div>
+              {ai.provider === 'gemini' && (
+                <div className="flex items-center gap-2 pt-1">
+                  <input 
+                    type="checkbox"
+                    id={`vertex-${playerNum}`}
+                    checked={config.useVertexAI || false}
+                    onChange={(e) => update({ useVertexAI: e.target.checked })}
+                    className="accent-[#141414]"
+                  />
+                  <label htmlFor={`vertex-${playerNum}`} className="text-[10px] uppercase font-bold opacity-60 cursor-pointer">Use Vertex AI (Google Cloud)</label>
+                </div>
+              )}
 
-              {localConfigs[playerNum].useVertexAI && (
+              {ai.provider === 'gemini' && config.useVertexAI && (
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
                     <label className="text-[10px] uppercase font-bold opacity-60">Project ID</label>
                     <input 
                       type="text"
-                      value={localConfigs[playerNum].projectId || ''}
-                      onChange={(e) => setLocalConfigs(prev => ({
-                        ...prev,
-                        [playerNum]: { ...prev[playerNum], projectId: e.target.value }
-                      }))}
+                      value={config.projectId || ''}
+                      onChange={(e) => update({ projectId: e.target.value })}
                       placeholder="my-project-id"
                       className="w-full p-2 bg-white border border-[#141414] font-mono text-[10px] focus:ring-1 focus:ring-[#141414] outline-none"
                     />
@@ -279,11 +445,8 @@ const AiConfigModal = ({
                     <label className="text-[10px] uppercase font-bold opacity-60">Location</label>
                     <input 
                       type="text"
-                      value={localConfigs[playerNum].location || ''}
-                      onChange={(e) => setLocalConfigs(prev => ({
-                        ...prev,
-                        [playerNum]: { ...prev[playerNum], location: e.target.value }
-                      }))}
+                      value={config.location || ''}
+                      onChange={(e) => update({ location: e.target.value })}
                       placeholder="us-central1"
                       className="w-full p-2 bg-white border border-[#141414] font-mono text-[10px] focus:ring-1 focus:ring-[#141414] outline-none"
                     />
@@ -292,32 +455,78 @@ const AiConfigModal = ({
               )}
 
               <div className="space-y-1">
-                <label className="text-[10px] uppercase font-bold opacity-60">Model Selection</label>
-                <select 
-                  value={localConfigs[playerNum].model}
-                  onChange={(e) => setLocalConfigs(prev => ({
-                    ...prev,
-                    [playerNum]: { ...prev[playerNum], model: e.target.value }
-                  }))}
+                <label htmlFor={`model-${playerNum}`} className="text-[10px] uppercase font-bold opacity-60">Model Selection</label>
+                <select
+                  id={`model-${playerNum}`}
+                  value={customModel ? CUSTOM_MODEL : ai.model}
+                  onChange={(e) => {
+                    const custom = e.target.value === CUSTOM_MODEL;
+                    setCustomOpen(prev => ({ ...prev, [playerNum]: custom }));
+                    update(modelPatch(ai.provider, custom ? '' : e.target.value));
+                  }}
                   className="w-full p-2 bg-white border border-[#141414] font-mono text-xs focus:ring-1 focus:ring-[#141414] outline-none"
                 >
-                  <optgroup label="Gemini 3 Series">
-                    <option value="gemini-3-flash-preview">Gemini 3 Flash (Fast)</option>
-                    <option value="gemini-3.1-pro-preview">Gemini 3.1 Pro (Advanced)</option>
-                    <option value="gemini-3.1-flash-lite-preview">Gemini 3.1 Flash Lite (Lite)</option>
-                  </optgroup>
-                  <optgroup label="Gemini 2.5 Series">
-                    <option value="gemini-2.5-flash-latest">Gemini 2.5 Flash (Latest)</option>
-                  </optgroup>
-                  <optgroup label="Gemini 2.0 Series">
-                    <option value="gemini-2.0-flash-exp">Gemini 2.0 Flash (Exp)</option>
-                  </optgroup>
-                  <optgroup label="Gemini 1.5 Series">
-                    <option value="gemini-1.5-pro-latest">Gemini 1.5 Pro (Stable)</option>
-                    <option value="gemini-1.5-flash-latest">Gemini 1.5 Flash (Stable)</option>
-                  </optgroup>
+                  {AI_MODELS[ai.provider].map(m => (
+                    <option key={m.id} value={m.id}>{m.label}</option>
+                  ))}
+                  {ai.provider === 'openrouter' && <option value={CUSTOM_MODEL}>Another OpenRouter model…</option>}
                 </select>
+                {customModel && (
+                  <>
+                    <input
+                      type="text"
+                      value={config.openrouterModel ?? ''}
+                      onChange={(e) => update(modelPatch('openrouter', e.target.value.trim()))}
+                      placeholder="maker/model, e.g. qwen/qwen3.8-flash"
+                      spellCheck={false}
+                      aria-label="OpenRouter model ID"
+                      className="w-full p-2 bg-white border border-[#141414] font-mono text-xs focus:ring-1 focus:ring-[#141414] outline-none"
+                    />
+                    <p className="text-[9px] font-mono opacity-60 leading-snug">
+                      {config.openrouterModel && !isOpenRouterId(config.openrouterModel)
+                        ? `Not a model ID; the general will use ${AI_MODELS.openrouter[0].label.replace(/ \(.*\)$/, '')}.`
+                        : 'Any model ID from openrouter.ai/models. Smaller models may struggle to give valid orders.'}
+                    </p>
+                  </>
+                )}
               </div>
+
+              <div className="space-y-1">
+                <label htmlFor={`thinking-${playerNum}`} className="text-[10px] uppercase font-bold opacity-60">Thinking Level</label>
+                {levels.length > 1 ? (
+                  <select
+                    id={`thinking-${playerNum}`}
+                    value={ai.thinkingLevel}
+                    onChange={(e) => update({ thinkingLevel: e.target.value as ThinkingLevelSetting })}
+                    className="w-full p-2 bg-white border border-[#141414] font-mono text-xs focus:ring-1 focus:ring-[#141414] outline-none"
+                  >
+                    {THINKING_LEVELS.filter(l => levels.includes(l.id)).map(l => (
+                      <option key={l.id} value={l.id}>{l.label}: {l.hint}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <p id={`thinking-${playerNum}`} className="p-2 border border-[#141414]/30 font-mono text-xs text-[#141414]/70">
+                    {levels.length === 1 ? `${THINKING_LEVELS.find(l => l.id === levels[0])!.label}: the only level this model offers`
+                      : ai.info.reasoning === 'none' ? 'None: this model answers without reasoning'
+                      : 'Built in: this model reasons, with no levels to choose'}
+                  </p>
+                )}
+              </div>
+
+              <label className="flex items-start gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={config.inCharacter !== false}
+                  onChange={e => update({ inCharacter: e.target.checked })}
+                  className="accent-[#141414] mt-0.5"
+                />
+                <span>
+                  <span className="block text-[10px] uppercase font-bold opacity-60">In character</span>
+                  <span className="block text-[9px] font-mono opacity-50 leading-snug">
+                    Knows both commanders by name and writes like a {nations[playerNum] === 'french' ? 'French marshal (mon Dieu !)' : 'British general (steady, lads!)'}. Turn off for neutral prompts when comparing models.
+                  </span>
+                </span>
+              </label>
 
               <div className="space-y-1 pt-2 border-t border-[#141414]/10">
                 <label className="text-[10px] uppercase font-bold opacity-60">LangSmith API Key (Optional)</label>
@@ -346,12 +555,15 @@ const AiConfigModal = ({
                 />
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
 
         <div className="text-[10px] uppercase opacity-50 font-mono leading-relaxed">
-          * Your API keys are kept in memory only and never saved to any server. 
-          Configure different models for each player to see how they compete tactically.
+          * Your API keys are kept in memory only and never saved to any server; requests go straight from this browser to Google, Anthropic, OpenAI or OpenRouter.
+          {versus
+            ? ` You command Player ${3 - players[0]} (${NATIONS[nations[3 - players[0]]].adjective}); this general commands the enemy army.`
+            : ' Pit Gemini, Claude, GPT and open models such as Llama, GLM or Gemma against each other, or give each side a different model or thinking level, to see how they compete tactically.'}
         </div>
 
         <div className="flex gap-4 mt-4">
@@ -362,7 +574,7 @@ const AiConfigModal = ({
             }}
             className="flex-1 bg-[#141414] text-[#E4E3E0] p-3 uppercase font-bold hover:bg-opacity-90 transition-all"
           >
-            Deploy AI Generals
+            {versus ? 'Deploy AI General' : 'Deploy AI Generals'}
           </button>
           <button 
             onClick={onClose}
@@ -376,18 +588,68 @@ const AiConfigModal = ({
   );
 };
 
+/**
+ * Added to the field manual for an AI general facing a human (Human vs AI only, so AI vs AI
+ * games stay a clean comparison of the models).
+ */
+const VERSUS_BRIEFING = `
+
+## 8. Against a human commander
+
+In this battle your opponent is a human general, who will punish any regiment you leave idle. Every turn:
+- Give every regiment an order: march, attack, turn to face, entrench, form square or raise palisades. If you mean a regiment to stay where it is, order \`hold <id>\` (free; it can still fight) so the choice is deliberate.
+- Each of your replies shows a ROLL CALL of the regiments you have not used yet this turn, with the enemies each can engage now and the nearest enemy. \`ls idle\` shows the same list at any time.
+- Your \`end\` is refused while any regiment is unaccounted for, except on your fifth and last reply. Use your replies to work through the roll call.
+- Do not forget your cavalry. Hussars and chasseurs have 6 MP: every turn, send them round the flanks, after enemy light infantry and cannon, into the flank of line infantry, or toward the enemy Command Center.
+- Reinforcements count too: from the turn after they arrive, march them to the fight.`;
+
+/** Player 1's army first, then the other. */
+const nationsOrder = (p1: Nation): Nation[] => (p1 === 'british' ? ['british', 'french'] : ['french', 'british']);
+
+/** CLI commands that only show information, so they also work on an AI general's turn. */
+/** Human vs AI: the AI general's regiments not yet used this turn, shown with every reply. */
+const rollCall = (state: GameState, lastIteration: boolean) => {
+  const idle = idleRegiments(state, state.currentPlayer);
+  if (!idle.length) return '\nROLL CALL: every regiment has acted or been told to hold. Finish with `end` once you are done.';
+  return `\nROLL CALL (\`ls idle\`): ${idle.length} regiment${idle.length === 1 ? '' : 's'} not yet used this turn. Give each an order or \`hold\` it; ` +
+    (lastIteration ? 'this is your last reply, so the turn ends whatever you leave undone.' : '`end` is refused while any remain.') +
+    '\n' + idle.map(r => `- ${describeIdle(state, r)}`).join('\n');
+};
+
+const READ_ONLY_COMMANDS = new Set(['help', 'status', 'whoami', 'ls', 'idle', 'export', 'clear']);
+
 export default function App() {
   const [gameState, setGameState] = useState<GameState>(getInitialState());
   const [hoveredTile, setHoveredTile] = useState<Tile | null>(null);
   const [mapRotation, setMapRotation] = useState(0);
   const [commandInput, setCommandInput] = useState('');
   const [commandError, setCommandError] = useState<string | null>(null);
-  const [isLeftSidebarOpen, setIsLeftSidebarOpen] = useState(true);
-  const [isRightSidebarOpen, setIsRightSidebarOpen] = useState(true);
+  // On a phone the side panels float over the map, so they start closed there.
+  const compact = useCompact();
+  const [isLeftSidebarOpen, setIsLeftSidebarOpen] = useState(() => !startsCompact());
+  const [isRightSidebarOpen, setIsRightSidebarOpen] = useState(() => !startsCompact());
+  const [menuOpen, setMenuOpen] = useState(false);
   const [isAiThinking, setIsAiThinking] = useState(false);
-  const [aiMonologue, setAiMonologue] = useState<string | null>(null);
+  // Dispatches up to this time were closed by the player; a newer one shows again.
+  const [dispatchClosedAt, setDispatchClosedAt] = useState(0);
+  const [dispatchMinimized, setDispatchMinimized] = useState(() => {
+    try {
+      return localStorage.getItem('regiments.dispatch') === 'minimized';
+    } catch {
+      return false;
+    }
+  });
   const [aiInstructions, setAiInstructions] = useState<string>('');
   const [showAiConfig, setShowAiConfig] = useState(false);
+  // Which battle the start screen's AI settings will begin: AI vs AI, or you against one AI.
+  const [aiSetupMode, setAiSetupMode] = useState<'ai' | 'versus'>('ai');
+  // Human vs AI: the player the AI general commands (you take the other).
+  const [versusAiPlayer, setVersusAiPlayer] = useState(VERSUS_AI_PLAYER);
+  // The map code on the start screen; the same code always gives the same battlefield.
+  const [seedInput, setSeedInput] = useState(randomSeed);
+  const [reportHidden, setReportHidden] = useState(false);
+  const [battleHistory, setBattleHistory] = useState<BattleRecord[]>(loadBattles);
+  const [showRecords, setShowRecords] = useState(false);
   const [isArchiveOpen, setIsArchiveOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'3d' | '2d'>(() => {
     try {
@@ -396,7 +658,53 @@ export default function App() {
       return '3d';
     }
   });
+  const [p1Nation, setP1Nation] = useState<Nation>(() => {
+    try {
+      return localStorage.getItem('regiments.p1Nation') === 'french' ? 'french' : 'british';
+    } catch {
+      return 'british';
+    }
+  });
+  // The general commanding each army, kept per army in this browser (historical names by default).
+  const [commanderNames, setCommanderNames] = useState<Record<Nation, string>>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('regiments.commanders') ?? '{}');
+      return {
+        british: typeof saved.british === 'string' ? saved.british : DEFAULT_COMMANDERS.british,
+        french: typeof saved.french === 'string' ? saved.french : DEFAULT_COMMANDERS.french,
+      };
+    } catch {
+      return { ...DEFAULT_COMMANDERS };
+    }
+  });
+  // The army each nation fields, kept per army like the commanders (combined arms by default).
+  const [doctrineByNation, setDoctrineByNation] = useState<Record<Nation, ArmyDoctrine>>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('regiments.doctrines') ?? '{}');
+      return { british: isDoctrine(saved.british) ? saved.british : 'balanced', french: isDoctrine(saved.french) ? saved.french : 'balanced' };
+    } catch {
+      return { british: 'balanced', french: 'balanced' };
+    }
+  });
+  // Generals the player gave a portrait, offered again by name; and whose portrait is being edited.
+  const customPortraits = useCustomPortraits();
+  const [portraitFor, setPortraitFor] = useState<Nation | null>(null);
   const aiTurnRef = useRef<{ turn: number, player: number } | null>(null);
+  // Bumped when a battle is abandoned, so an AI turn still in flight stops touching the game.
+  const battleRef = useRef(0);
+  const [aiPaused, setAiPaused] = useState(false);
+  // An AI turn that failed (no key, an API error): it waits for a retry rather than looping.
+  const [aiStalled, setAiStalled] = useState(false);
+  const side = (player: number) => SIDE_UI[nationOf(gameState, player)];
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('regiments.dispatch', dispatchMinimized ? 'minimized' : 'open');
+    } catch {
+      /* storage unavailable */
+    }
+  }, [dispatchMinimized]);
+
 
   useEffect(() => {
     try {
@@ -405,6 +713,69 @@ export default function App() {
       /* storage unavailable */
     }
   }, [viewMode]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('regiments.commanders', JSON.stringify(commanderNames));
+    } catch {
+      /* storage unavailable */
+    }
+  }, [commanderNames]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('regiments.doctrines', JSON.stringify(doctrineByNation));
+    } catch {
+      /* storage unavailable */
+    }
+  }, [doctrineByNation]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('regiments.p1Nation', p1Nation);
+    } catch {
+      /* storage unavailable */
+    }
+  }, [p1Nation]);
+
+  /**
+   * Fresh battle on the map code from the start screen (or the one given), with the chosen
+   * armies. In Human vs AI the view starts from your side of the field.
+   */
+  const startGame = (mode: GameMode, aiConfigs: { [key: number]: AiConfig }, opts: { seed?: string; nations?: { [player: number]: Nation }; aiPlayer?: number; doctrines?: { [player: number]: ArmyDoctrine } } = {}) => {
+    battleRef.current++;
+    aiTurnRef.current = null;
+    setIsAiThinking(false);
+    setDispatchClosedAt(0);
+    setAiPaused(false);
+    setAiStalled(false);
+    setReportHidden(false);
+    const seed = opts.seed ?? (normalizeSeed(seedInput) || randomSeed());
+    const aiPlayer = mode === 'versus' ? opts.aiPlayer ?? versusAiPlayer : undefined;
+    const nations = opts.nations ?? nationsFor(p1Nation);
+    const commander = (p: number) => normalizeCommander(commanderNames[nations[p]]) || DEFAULT_COMMANDERS[nations[p]];
+    const doctrines = opts.doctrines ?? { 1: doctrineByNation[nations[1]], 2: doctrineByNation[nations[2]] };
+    setMapRotation(aiPlayer === 1 ? 180 : 0);
+    setGameState({ ...getInitialState(nations, seed, doctrines), gameMode: mode, aiConfigs, aiPlayer, commanders: { 1: commander(1), 2: commander(2) } });
+  };
+
+  /**
+   * The same map again. Swapping sides gives each general the other army's starting
+   * position and turn order; each keeps its own army and its composition (and, against an
+   * AI, you keep yours).
+   */
+  const rematch = (swapSides: boolean) => {
+    const s = gameState;
+    if (!s.gameMode) return;
+    function flip<T>(o: { [player: number]: T }): { [player: number]: T } {
+      return swapSides ? { 1: o[2], 2: o[1] } : o;
+    }
+    const nations = flip<Nation>(s.nations);
+    const aiPlayer = s.gameMode === 'versus' ? (swapSides ? humanPlayerOf(s) : aiPlayerOf(s)) : undefined;
+    setP1Nation(nations[1]);
+    if (aiPlayer) setVersusAiPlayer(aiPlayer);
+    startGame(s.gameMode, flip<AiConfig>(s.aiConfigs), { seed: s.seed, nations, aiPlayer, doctrines: flip<ArmyDoctrine>({ 1: doctrineOf(s, 1), 2: doctrineOf(s, 2) }) });
+  };
 
   useEffect(() => {
     fetch('/llm_instruction.md')
@@ -421,9 +792,33 @@ export default function App() {
 
   const getGameStateString = useCallback((state: GameState = gameState) => {
     let stateStr = `--- BATTLEFIELD STATUS (Turn ${state.turn}) ---\n`;
+    // Army compositions are named only when a side fields a special one, so standard games read as before.
+    const special = doctrineOf(state, 1) !== 'balanced' || doctrineOf(state, 2) !== 'balanced';
+    const army = (p: number) => NATIONS[nationOf(state, p)].adjective + (special ? ` (${DOCTRINES[doctrineOf(state, p)].name})` : '');
+    stateStr += `Armies: Player 1 = ${army(1)}, Player 2 = ${army(2)}\n`;
     stateStr += `Current Player: Player ${state.currentPlayer}\n`;
     stateStr += `Supply: P1: ${state.supply[1]}, P2: ${state.supply[2]}\n`;
-    stateStr += `Capture Point (10:10): ${state.capturePointOwner ? `Owned by P${state.capturePointOwner} (${state.capturePointTurns}/5 turns)` : 'Uncaptured'}\n\n`;
+    stateStr += `Reinforcement costs: ${Object.entries(UNIT_COSTS).map(([t, c]) => `${t} ${c}`).join(', ')}\n`;
+    stateStr += `Capture Point (10:10): ${state.capturePointOwner ? `Owned by P${state.capturePointOwner} (${state.capturePointTurns}/5 turns)` : 'Uncaptured'}\n`;
+    stateStr += `Strength: ${[1, 2].map(p => {
+      const s = sideStats(state, p);
+      return `P${p} ${s.regiments} regiments, ${s.men} men (lost ${s.lostRegiments} regiments, ${s.lostMen} men)`;
+    }).join(' | ')}\n\n`;
+
+    // Objectives and terrain, so a general never has to spend an iteration on reconnaissance.
+    const tiles = state.map.flat();
+    const at = (t: Tile) => `${t.x}:${t.y}`;
+    stateStr += `--- OBJECTIVES ---\n`;
+    stateStr += `Command Centers (move any regiment onto the enemy's to win at once): ${tiles.filter(t => t.terrain === 'command_center').map(t => `P${t.owner} at ${at(t)}`).join(', ')}\n`;
+    stateStr += `Supply Nodes (+${SUPPLY_NODE_BONUS} supply per turn each to the owner; move onto one to take it): ${tiles.filter(t => t.terrain === 'supply_node').map(t => `${at(t)} (${t.owner ? `P${t.owner}` : 'neutral'})`).join(', ') || 'none'}\n\n`;
+    const glyph: Partial<Record<Tile['terrain'], string>> = { grass: '.', road: '=', forest: 'F', mountain: 'H', river: '~', buildings: 'B', supply_node: 'S', capture_point: 'X' };
+    stateStr += `--- MAP (x = column 0-19 west to east, y = row 0-19 north to south) ---\n`;
+    stateStr += `Legend: . open field, = road (0.5 MP), F forest, H hills (2 MP), ~ river (3 MP), B village, S supply node, X capture point, 1/2 command centers\n`;
+    stateStr += `      ${'0'.repeat(10)}${'1'.repeat(10)}\n      ${'0123456789'.repeat(2)}\n`;
+    state.map.forEach((row, y) => {
+      stateStr += `y=${String(y).padStart(2)}  ${row.map(t => (t.terrain === 'command_center' ? String(t.owner ?? '?') : glyph[t.terrain] ?? '?')).join('')}\n`;
+    });
+    stateStr += `\n`;
     
     stateStr += `--- REGIMENTS ---\n`;
     state.regiments.forEach(r => {
@@ -480,13 +875,43 @@ export default function App() {
   };
 
   const selectedUnit = gameState.regiments.find(r => r.id === gameState.selectedUnitId);
+  const latestDispatch = gameState.monologueHistory[gameState.monologueHistory.length - 1];
+  // On an AI general's turn a person can look over the field, but not give orders.
+  const humanTurn = !isAiPlayer(gameState, gameState.currentPlayer);
+  const commandable = (r: Regiment | undefined): r is Regiment => !!r && humanTurn && r.owner === gameState.currentPlayer;
+
+  // Becoming compact (a phone rotated, a window narrowed) closes the panels, which would cover the map.
+  useEffect(() => {
+    if (!compact) return;
+    setIsLeftSidebarOpen(false);
+    setIsRightSidebarOpen(false);
+  }, [compact]);
+
+  // On a phone, the end of a battle clears the panels so the report and the field are in view.
+  useEffect(() => {
+    if (compact && gameState.winner) {
+      setIsLeftSidebarOpen(false);
+      setIsRightSidebarOpen(false);
+    }
+  }, [compact, gameState.winner]);
+
+  /** Opens or closes a side panel; on a phone only one is open at a time. */
+  const togglePanel = (which: 'left' | 'right') => {
+    const open = which === 'left' ? !isLeftSidebarOpen : !isRightSidebarOpen;
+    if (which === 'left') setIsLeftSidebarOpen(open); else setIsRightSidebarOpen(open);
+    if (compact && open) (which === 'left' ? setIsRightSidebarOpen : setIsLeftSidebarOpen)(false);
+  };
+  const closePanels = () => {
+    setIsLeftSidebarOpen(false);
+    setIsRightSidebarOpen(false);
+  };
 
   const handleTileClick = (x: number, y: number) => {
     if (gameState.winner) return;
 
     const unitAtTile = gameState.regiments.find(r => r.x === x && r.y === y);
 
-    if (selectedUnit && selectedUnit.owner === gameState.currentPlayer) {
+    if (commandable(selectedUnit)) {
       if (unitAtTile && unitAtTile.owner !== gameState.currentPlayer) {
         const dist = Math.max(Math.abs(selectedUnit.x - x), Math.abs(selectedUnit.y - y));
         const inFiringLine = isTargetInFiringLine(selectedUnit, x, y);
@@ -508,6 +933,10 @@ export default function App() {
       if (!unitAtTile) {
         if (selectedUnit.isBoxFormation) {
           addBattlefieldLog("Line Infantry cannot move while in Box Formation!");
+          return;
+        }
+        if (selectedUnit.isEntrenched) {
+          addBattlefieldLog("Entrenched troops must leave their earthworks before they can move!");
           return;
         }
         const dist = Math.max(Math.abs(selectedUnit.x - x), Math.abs(selectedUnit.y - y));
@@ -536,10 +965,10 @@ export default function App() {
   // In 3D, clicking a distant reachable tile marches there via the engine's `mv`
   // command (same pathfinding and MP rules the CLI and AI generals use).
   const handleTileClick3D = (x: number, y: number) => {
-    if (!gameState.winner && selectedUnit && selectedUnit.owner === gameState.currentPlayer) {
+    if (!gameState.winner && commandable(selectedUnit)) {
       const occupied = gameState.regiments.some(r => r.x === x && r.y === y);
       const dist = Math.max(Math.abs(selectedUnit.x - x), Math.abs(selectedUnit.y - y));
-      if (!occupied && dist > 1 && !selectedUnit.isBoxFormation && !selectedUnit.isPalisaded) {
+      if (!occupied && dist > 1 && !selectedUnit.isBoxFormation && !selectedUnit.isPalisaded && !selectedUnit.isEntrenched) {
         const route = findPath({ x: selectedUnit.x, y: selectedUnit.y }, { x, y }, selectedUnit, gameState.regiments, gameState.map);
         if (route && route.cost <= selectedUnit.mp) {
           executeCommand(`mv ${selectedUnit.id} ${x}:${y}`);
@@ -555,6 +984,10 @@ export default function App() {
       addBattlefieldLog(`[${unit.id}] ${unit.name} cannot move while palisaded!`);
       return;
     }
+    if (unit.isEntrenched) {
+      addBattlefieldLog(`[${unit.id}] ${unit.name} must leave its earthworks before it can move!`);
+      return;
+    }
     let newFacing = unit.facing;
     if (x > unit.x) newFacing = 'east';
     else if (x < unit.x) newFacing = 'west';
@@ -566,6 +999,7 @@ export default function App() {
     if (zocStatus.takesDamage) {
       damageTaken = Math.floor(unit.men * 0.15);
       addBattlefieldLog(`[${unit.id}] ${unit.name} took fire while bypassing enemy line! (-${damageTaken} men)`);
+      addAnimation({ type: 'gauntlet', fromX: unit.x, fromY: unit.y, toX: x, toY: y, damage: damageTaken, unitType: unit.type, shooters: zocStatus.shooters });
       if (damageTaken >= unit.men) {
         addBattlefieldLog(`[${unit.id}] ${unit.name} has been routed!`);
       }
@@ -626,7 +1060,7 @@ export default function App() {
   };
 
   const handleRotate = (direction: 'cw' | 'ccw' = 'cw') => {
-    if (!selectedUnit || selectedUnit.owner !== gameState.currentPlayer || selectedUnit.mp < 1) return;
+    if (!commandable(selectedUnit) || selectedUnit.mp < 1) return;
     if (selectedUnit.isPalisaded) {
       addBattlefieldLog(`[${selectedUnit.id}] ${selectedUnit.name} cannot rotate while palisaded!`);
       return;
@@ -647,29 +1081,10 @@ export default function App() {
   };
 
   const performAttack = (attacker: Regiment, defender: Regiment) => {
-    const defenderTile = gameState.map[defender.y][defender.x];
-    const attackerTile = gameState.map[attacker.y][attacker.x];
-    
-    const damage = calculateDamage(attacker, defender, defenderTile.terrain);
-    const dist = Math.max(Math.abs(attacker.x - defender.x), Math.abs(attacker.y - defender.y));
-    let counterDamage = (defender.range >= dist && isTargetInFiringLine(defender, attacker.x, attacker.y))
-      ? calculateDamage(defender, attacker, attackerTile.terrain) 
-      : 0;
-
-    // Skirmishers (Light Infantry/Chasseurs) harass Line Infantry without taking return fire
-    if ((attacker.type === 'light_infantry' || attacker.type === 'chasseurs') && defender.type === 'line_infantry') {
-      counterDamage = 0;
-    }
-
-    // Hussars are fast and hard to hit during a charge
-    if (attacker.type === 'hussars') {
-      counterDamage = Math.floor(counterDamage * 0.4); // Take 60% less return fire when attacking
-    }
-
-    const actualDamage = Math.floor(Math.min(defender.men, damage));
-    const actualCounterDamage = Math.floor(Math.min(attacker.men, counterDamage));
+    const { damage: actualDamage, counterDamage: actualCounterDamage, bayonet } = resolveAttack(attacker, defender, gameState.map);
 
     setGameState(prev => {
+      const tally = bumpTally(prev.tally, attacker.owner, { attacks: 1, charges: bayonet ? 1 : 0 });
       let newRegiments = prev.regiments.map(r => {
         if (r.id === defender.id) {
           return { ...r, men: Math.max(0, r.men - actualDamage) };
@@ -688,28 +1103,46 @@ export default function App() {
       if (p1Units.length === 0) winner = 2;
       else if (p2Units.length === 0) winner = 1;
 
-      return { ...prev, regiments: newRegiments, winner };
+      return { ...prev, regiments: newRegiments, winner, tally };
     });
 
-    addAnimation({ type: 'attack', fromX: attacker.x, fromY: attacker.y, toX: defender.x, toY: defender.y, unitType: attacker.type });
+    addAnimation({ type: 'attack', fromX: attacker.x, fromY: attacker.y, toX: defender.x, toY: defender.y, unitType: attacker.type, bayonet });
     addAnimation({ type: 'damage', fromX: defender.x, fromY: defender.y, damage: actualDamage });
     if (actualCounterDamage > 0) {
       addAnimation({ type: 'damage', fromX: attacker.x, fromY: attacker.y, damage: actualCounterDamage });
     }
     
-    addBattlefieldLog(`[${attacker.id}] ${attacker.name} engaged [${defender.id}] ${defender.name}.`);
+    addBattlefieldLog(bayonet
+      ? `[${attacker.id}] ${attacker.name} charged [${defender.id}] ${defender.name} with the bayonet!`
+      : `[${attacker.id}] ${attacker.name} engaged [${defender.id}] ${defender.name}.`);
     addBattlefieldLog(`Casualties - Enemy: ${actualDamage}, Own: ${actualCounterDamage}`);
     
-    if (defender.men <= damage) {
+    if (defender.isBoxFormation && (attacker.type === 'hussars' || attacker.type === 'chasseurs')) {
+      addBattlefieldLog(`[${defender.id}] ${defender.name}'s square holds firm against the cavalry!`);
+    }
+    if (defender.men <= actualDamage) {
       addBattlefieldLog(`[${defender.id}] ${defender.name} has been routed!`);
     }
-    if (attacker.men <= counterDamage) {
+    if (attacker.men <= actualCounterDamage) {
       addBattlefieldLog(`[${attacker.id}] ${attacker.name} has been routed!`);
     }
   };
 
   const handleEntrench = () => {
-    if (!selectedUnit || selectedUnit.owner !== gameState.currentPlayer || selectedUnit.mp < 1 || selectedUnit.isEntrenched) return;
+    if (!commandable(selectedUnit) || selectedUnit.mp < 1) return;
+    if (selectedUnit.isEntrenched) {
+      // Leaving the earthworks costs 1 MP; the regiment can march on with what is left.
+      setGameState(prev => ({
+        ...prev,
+        regiments: prev.regiments.map(r => r.id === selectedUnit.id ? { ...r, isEntrenched: false, mp: r.mp - 1 } : r)
+      }));
+      addBattlefieldLog(`[${selectedUnit.id}] ${selectedUnit.name} has left its earthworks.`);
+      return;
+    }
+    if (gameState.map[selectedUnit.y][selectedUnit.x].terrain === 'capture_point') {
+      addBattlefieldLog("Cannot entrench on the Strategic Point.");
+      return;
+    }
 
     setGameState(prev => ({
       ...prev,
@@ -722,7 +1155,7 @@ export default function App() {
   };
 
   const handleToggleBox = () => {
-    if (!selectedUnit || selectedUnit.owner !== gameState.currentPlayer || selectedUnit.mp < 1 || selectedUnit.type !== 'line_infantry') return;
+    if (!commandable(selectedUnit) || selectedUnit.mp < 1 || selectedUnit.type !== 'line_infantry') return;
 
     setGameState(prev => ({
       ...prev,
@@ -735,7 +1168,7 @@ export default function App() {
   };
 
   const handleTogglePalisade = () => {
-    if (!selectedUnit || selectedUnit.owner !== gameState.currentPlayer || selectedUnit.mp < 1 || selectedUnit.type !== 'cannon') return;
+    if (!commandable(selectedUnit) || selectedUnit.mp < 1 || selectedUnit.type !== 'cannon') return;
 
     setGameState(prev => ({
       ...prev,
@@ -748,6 +1181,7 @@ export default function App() {
   };
 
   const handleReinforce = (type: UnitType) => {
+    if (!humanTurn) return;
     const cost = UNIT_COSTS[type];
     if (gameState.supply[gameState.currentPlayer] < cost) {
       addBattlefieldLog(`Insufficient supply for ${type}. Need ${cost}.`);
@@ -792,9 +1226,9 @@ export default function App() {
       return;
     }
 
-    const newId = `${gameState.currentPlayer}-${type}-${Date.now()}`;
+    const { id: newId, idCounters } = nextRegimentId(gameState, gameState.currentPlayer, type);
     const index = gameState.regiments.filter(r => r.owner === gameState.currentPlayer && r.type === type).length;
-    const newUnit = createInitialRegiment(newId, type, gameState.currentPlayer, emptyNeighbor.x, emptyNeighbor.y, index);
+    const newUnit = createInitialRegiment(newId, type, gameState.currentPlayer, emptyNeighbor.x, emptyNeighbor.y, index, undefined, nationOf(gameState, gameState.currentPlayer));
     
     // Reinforcements cannot move or attack on the turn they arrive
     newUnit.mp = 0;
@@ -806,7 +1240,9 @@ export default function App() {
         ...prev.supply,
         [prev.currentPlayer]: prev.supply[prev.currentPlayer] - cost
       },
-      regiments: [...prev.regiments, newUnit]
+      regiments: [...prev.regiments, newUnit],
+      idCounters,
+      tally: bumpTally(prev.tally, prev.currentPlayer, { raised: 1, raisedMen: newUnit.men, supplySpent: cost }),
     }));
 
     addBattlefieldLog(`Reinforcements arrived: ${newUnit.name} at (${emptyNeighbor.x}, ${emptyNeighbor.y}).`);
@@ -842,9 +1278,13 @@ export default function App() {
     }
 
     const supplyGain = (hasCC ? SUPPLY_PER_TURN : 0) + (supplyNodesCount * SUPPLY_NODE_BONUS);
+    let tally = bumpTally(prev.tally, nextPlayer, { supplyEarned: supplyGain });
+    if (newCapturePointTurns > prev.capturePointTurns) tally = bumpTally(tally, prev.currentPlayer, { capturePointTurns: 1 });
 
     return {
       ...prev,
+      tally,
+      timeline: [...prev.timeline, snapshot(prev, prev.turn, prev.currentPlayer)],
       currentPlayer: nextPlayer,
       turn: isNewTurn ? prev.turn + 1 : prev.turn,
       selectedUnitId: null,
@@ -857,7 +1297,8 @@ export default function App() {
       regiments: prev.regiments.map(r => ({
         ...r,
         mp: r.maxMp,
-        hasAttacked: false
+        hasAttacked: false,
+        holding: false
       })),
       cliHistory: []
     };
@@ -873,8 +1314,13 @@ export default function App() {
     });
   };
 
-  const applyCommands = (state: GameState, cmd: string): { newState: GameState, logs: string[], cli: string[], error: string | null } => {
+  /**
+   * Runs CLI commands against a state. `finalIteration` tells it an AI general is on its
+   * last reply of the turn, when its `end` always goes through.
+   */
+  const applyCommands = (state: GameState, cmd: string, opts: { finalIteration?: boolean } = {}): { newState: GameState, logs: string[], cli: string[], error: string | null } => {
     let currentState = { ...state, animations: [] };
+    const commander = state.currentPlayer;
     let logsToAdd: string[] = [];
     let cliToAdd: string[] = [];
     let error: string | null = null;
@@ -900,6 +1346,16 @@ export default function App() {
       localAddCliOutput(`> ${cleanLine}`);
 
       if (action === 'end') {
+        // Against a human, the AI general may not end its turn with regiments forgotten:
+        // it gets the roll call back and uses its next reply to give them orders (or `hold`).
+        const idle = currentState.gameMode === 'versus' && isAiPlayer(currentState, currentState.currentPlayer) && !opts.finalIteration
+          ? idleRegiments(currentState, currentState.currentPlayer)
+          : [];
+        if (idle.length) {
+          localAddCliOutput(`TURN NOT ENDED: ${idle.length} regiment${idle.length === 1 ? ' has' : 's have'} neither moved nor fought this turn. Give each an order (march, attack, turn, entrench, square), or \`hold <id>\` to keep it in place on purpose, then \`end\` again:`);
+          idle.forEach(r => localAddCliOutput(`- ${describeIdle(currentState, r)}`));
+          break;
+        }
         currentState = processEndTurn(currentState);
         currentState.battlefieldLogs = [`Turn ${currentState.turn}: Player ${currentState.currentPlayer}'s turn.`, ...currentState.battlefieldLogs].slice(0, 20);
         localAddCliOutput("Turn ended by command.");
@@ -907,7 +1363,7 @@ export default function App() {
       }
 
       if (action === 'help') {
-        localAddCliOutput("Commands: ls [all|types|map|supply|info <id>|tile <x>:<y>|costs], whoami, status, mv <id> <x>:<y>, eg <id> <targetId>, ent <id>, rtr <id>, rtl <id>, rlt <id>, box <id>, pal <id>, sel <id>, spawn <type>, end, clear, help, export");
+        localAddCliOutput("Commands: ls [all|idle|types|map|supply|info <id>|tile <x>:<y>|costs], whoami, status, mv <id> <x>:<y>, eg <id> <targetId>, ent <id>, rtr <id>, rtl <id>, rlt <id>, box <id>, pal <id>, hold <id>, sel <id>, spawn <type>, end, clear, help, export");
         continue;
       }
 
@@ -918,7 +1374,7 @@ export default function App() {
       }
 
       if (action === 'whoami') {
-        localAddCliOutput(`You are Player ${currentState.currentPlayer}. Supply: ${currentState.supply[currentState.currentPlayer]}`);
+        localAddCliOutput(`You are Player ${currentState.currentPlayer} (${NATIONS[nationOf(currentState, currentState.currentPlayer)].adjective}). Supply: ${currentState.supply[currentState.currentPlayer]}`);
         continue;
       }
 
@@ -935,6 +1391,17 @@ export default function App() {
       if (action === 'clear') {
         currentState.cliHistory = [];
         currentState.battlefieldLogs = [];
+        continue;
+      }
+
+      if (action === 'idle' || (action === 'ls' && parts[1] === 'idle')) {
+        const idle = idleRegiments(currentState, currentState.currentPlayer);
+        if (!idle.length) {
+          localAddCliOutput("Every regiment has moved, fought, dug in, formed square or been told to hold.");
+        } else {
+          localAddCliOutput(`--- Regiments not yet used this turn (${idle.length}) ---`);
+          idle.forEach(r => localAddCliOutput(describeIdle(currentState, r)));
+        }
         continue;
       }
 
@@ -983,14 +1450,9 @@ export default function App() {
 
       if (action === 'spawn') {
         const typeInput = parts.slice(1).join('_');
-        let type = typeInput as UnitType;
-        
-        // Handle common variations
-        if (typeInput === 'line' || typeInput === 'line_infantry') type = 'line_infantry';
-        if (typeInput === 'light' || typeInput === 'light_infantry') type = 'light_infantry';
-        
+        const type = parseUnitType(typeInput);
+        if (!type) { error = `Invalid unit type: ${typeInput}. Use: line_infantry, light_infantry, cannon, hussars or chasseurs.`; break; }
         const cost = UNIT_COSTS[type];
-        if (!cost) { error = `Invalid unit type: ${typeInput}. Use: line infantry, light infantry, hussars, chasseurs, or cannon.`; break; }
         if (currentState.supply[currentState.currentPlayer] < cost) { error = `Insufficient supply. Need ${cost}.`; break; }
         
         let cc: Tile | null = null;
@@ -1001,12 +1463,14 @@ export default function App() {
         const emptyNeighbor = neighbors.find(n => n.x >= 0 && n.x < 20 && n.y >= 0 && n.y < 20 && !currentState.regiments.some(r => r.x === n.x && r.y === n.y) && currentState.map[n.y][n.x].terrain !== 'river' && currentState.map[n.y][n.x].terrain !== 'mountain');
         if (!emptyNeighbor) { error = "No space around CC."; break; }
 
-        const newId = `${currentState.currentPlayer}-${type}-${Date.now()}`;
+        const { id: newId, idCounters } = nextRegimentId(currentState, currentState.currentPlayer, type);
+        currentState.idCounters = idCounters;
         const index = currentState.regiments.filter(r => r.owner === currentState.currentPlayer && r.type === type).length;
-        const newUnit = createInitialRegiment(newId, type, currentState.currentPlayer, emptyNeighbor.x, emptyNeighbor.y, index);
+        const newUnit = createInitialRegiment(newId, type, currentState.currentPlayer, emptyNeighbor.x, emptyNeighbor.y, index, undefined, nationOf(currentState, currentState.currentPlayer));
         newUnit.mp = 0; newUnit.hasAttacked = true;
         currentState.regiments = [...currentState.regiments, newUnit];
         currentState.supply = { ...currentState.supply, [currentState.currentPlayer]: currentState.supply[currentState.currentPlayer] - cost };
+        currentState.tally = bumpTally(currentState.tally, currentState.currentPlayer, { raised: 1, raisedMen: newUnit.men, supplySpent: cost });
         localAddBattlefieldLog(`Reinforcements arrived: ${newUnit.name} at (${emptyNeighbor.x}, ${emptyNeighbor.y}).`);
         continue;
       }
@@ -1021,6 +1485,11 @@ export default function App() {
           currentState.selectedUnitId = unit.id;
           localAddCliOutput(`Selected [${unit.id}] ${unit.name}.`);
           break;
+        case 'hold':
+          // A deliberate choice to keep a regiment where it is; it still may fight this turn.
+          currentState.regiments = currentState.regiments.map(r => r.id === unit.id ? { ...r, holding: true } : r);
+          localAddCliOutput(`[${unit.id}] holds its ground this turn.`);
+          break;
         case 'mv': {
           const coords = parts[2]?.split(':');
           if (!coords || coords.length !== 2) { error = "Invalid coords."; break; }
@@ -1028,6 +1497,7 @@ export default function App() {
           
           if (unit.isPalisaded) { error = "Unit is palisaded."; break; }
           if (unit.isBoxFormation) { error = "Unit is in box formation."; break; }
+          if (unit.isEntrenched) { error = "Unit is entrenched. Leave the earthworks first with 'ent' (1 MP)."; break; }
 
           const pathResult = findPath({ x: unit.x, y: unit.y }, { x, y }, unit, currentState.regiments, currentState.map);
           if (!pathResult) { error = "No valid path found."; break; }
@@ -1039,6 +1509,7 @@ export default function App() {
           let currentMp = unit.mp;
           let currentMen = unit.men;
           let currentFacing = unit.facing;
+          const gauntlets: GameAnimation[] = [];
 
           for (const step of pathResult.path) {
             if (step.x > currentX) currentFacing = 'east';
@@ -1054,6 +1525,7 @@ export default function App() {
             if (zocStatus.takesDamage) {
               stepDamage = Math.floor(currentMen * 0.15);
               localAddBattlefieldLog(`[${unit.id}] took fire while bypassing enemy line at (${step.x}, ${step.y})! (-${stepDamage} men)`);
+              gauntlets.push({ id: Math.random().toString(36).substr(2, 9), timestamp: Date.now(), type: 'gauntlet', fromX: unit.x, fromY: unit.y, toX: step.x, toY: step.y, damage: stepDamage, unitType: unit.type, shooters: zocStatus.shooters });
             }
 
             currentX = step.x;
@@ -1070,6 +1542,7 @@ export default function App() {
           currentState.regiments = currentState.regiments.map(r => 
             r.id === unit.id ? { ...r, x: currentX, y: currentY, men: currentMen, mp: currentMp, isEntrenched: false, facing: currentFacing } : r
           ).filter(r => r.men > 0);
+          currentState.animations = [...currentState.animations, ...gauntlets];
 
           if (currentMen > 0) {
             const targetTile = currentState.map[currentY][currentX];
@@ -1115,47 +1588,48 @@ export default function App() {
           if (dist > unit.range) { error = "Out of range."; break; }
           if (!isTargetInFiringLine(unit, target.x, target.y)) { error = "Not in firing line."; break; }
           
-          // Perform attack logic manually
-          const damage = calculateDamage(unit, target, currentState.map[target.y][target.x].terrain);
-          let counterDamage = (target.range >= dist && isTargetInFiringLine(target, unit.x, unit.y)) ? calculateDamage(target, unit, currentState.map[unit.y][unit.x].terrain) : 0;
-          
-          // Skirmishers (Light Infantry/Chasseurs) harass Line Infantry without taking return fire
-          if ((unit.type === 'light_infantry' || unit.type === 'chasseurs') && target.type === 'line_infantry') {
-            counterDamage = 0;
-          }
-
-          // Hussars are fast and hard to hit during a charge
-          if (unit.type === 'hussars') {
-            counterDamage = Math.floor(counterDamage * 0.4); // Take 60% less return fire when attacking
-          }
-
-          const actualDamage = Math.floor(Math.min(target.men, damage));
-          const actualCounterDamage = Math.floor(Math.min(unit.men, counterDamage));
+          const { damage: actualDamage, counterDamage: actualCounterDamage, bayonet } = resolveAttack(unit, target, currentState.map);
           
           currentState.regiments = currentState.regiments.map(r => {
             if (r.id === target.id) return { ...r, men: Math.max(0, r.men - actualDamage) };
             if (r.id === unit.id) return { ...r, men: Math.max(0, r.men - actualCounterDamage), hasAttacked: true, mp: Math.max(0, r.mp - 1) };
             return r;
           }).filter(r => r.men > 0);
+          currentState.tally = bumpTally(currentState.tally, unit.owner, { attacks: 1, charges: bayonet ? 1 : 0 });
 
           // Add animations
           const timestamp = Date.now();
           currentState.animations = [
             ...currentState.animations,
-            { id: Math.random().toString(36).substr(2, 9), timestamp, type: 'attack', fromX: unit.x, fromY: unit.y, toX: target.x, toY: target.y, unitType: unit.type },
+            { id: Math.random().toString(36).substr(2, 9), timestamp, type: 'attack', fromX: unit.x, fromY: unit.y, toX: target.x, toY: target.y, unitType: unit.type, bayonet },
             { id: Math.random().toString(36).substr(2, 9), timestamp, type: 'damage', fromX: target.x, fromY: target.y, damage: actualDamage }
           ];
           if (actualCounterDamage > 0) {
             currentState.animations.push({ id: Math.random().toString(36).substr(2, 9), timestamp, type: 'damage', fromX: unit.x, fromY: unit.y, damage: actualCounterDamage });
           }
 
-          localAddBattlefieldLog(`[${unit.id}] engaged [${target.id}]. Casualties: Enemy ${actualDamage}, Own ${actualCounterDamage}`);
-          localAddCliOutput(`Attacked [${target.id}] with [${unit.id}].`);
+          // Wiping out an army wins, as it does for attacks made from the UI.
+          if (!currentState.regiments.some(r => r.owner === 1)) currentState.winner = 2;
+          else if (!currentState.regiments.some(r => r.owner === 2)) currentState.winner = 1;
+
+          localAddBattlefieldLog(`[${unit.id}] ${bayonet ? 'charged' : 'engaged'} [${target.id}]${bayonet ? ' with the bayonet' : ''}. Casualties: Enemy ${actualDamage}, Own ${actualCounterDamage}`);
+          if (target.isBoxFormation && (unit.type === 'hussars' || unit.type === 'chasseurs')) {
+            localAddBattlefieldLog(`[${target.id}]'s square holds firm against the cavalry!`);
+          }
+          localAddCliOutput(bayonet ? `[${unit.id}] charged [${target.id}] with the bayonet.` : `Attacked [${target.id}] with [${unit.id}].`);
           break;
         }
         case 'ent': {
           const tile = currentState.map[unit.y][unit.x];
-          if (unit.mp < 1 || unit.isEntrenched || tile.terrain === 'capture_point') { 
+          if (unit.isEntrenched) {
+            // Leaving the earthworks costs 1 MP; the regiment can march on with what is left.
+            if (unit.mp < 1) { error = "Leaving the earthworks costs 1 MP."; break; }
+            currentState.regiments = currentState.regiments.map(r => r.id === unit.id ? { ...r, isEntrenched: false, mp: r.mp - 1 } : r);
+            localAddBattlefieldLog(`[${unit.id}] left its earthworks.`);
+            localAddCliOutput(`[${unit.id}] left its earthworks.`);
+            break;
+          }
+          if (unit.mp < 1 || tile.terrain === 'capture_point') { 
             error = tile.terrain === 'capture_point' ? "Cannot entrench on Strategic Point." : "Cannot entrench."; 
             break; 
           }
@@ -1176,6 +1650,7 @@ export default function App() {
         case 'rts':
         case 'rtw': {
           if (unit.mp < 1) { error = "Insufficient MP."; break; }
+          if (unit.isPalisaded) { error = "Unit is palisaded and cannot rotate."; break; }
           const directions: Facing[] = ['north', 'east', 'south', 'west'];
           const currentIndex = directions.indexOf(unit.facing);
           let newFacing: Facing;
@@ -1221,6 +1696,8 @@ export default function App() {
       }
     }
 
+    if (error) currentState.tally = bumpTally(currentState.tally, commander, { ordersRejected: 1 });
+
     return {
       newState: {
         ...currentState,
@@ -1236,6 +1713,13 @@ export default function App() {
   const executeCommand = (cmd: string) => {
     setCommandError(null);
     setGameState(prev => {
+      if (isAiPlayer(prev, prev.currentPlayer)) {
+        const orders = cmd.split('\n').map(l => l.split('#')[0].trim().toLowerCase().split(/\s+/)[0]).filter(a => a && !READ_ONLY_COMMANDS.has(a));
+        if (orders.length) {
+          setCommandError(`The AI general commands Player ${prev.currentPlayer} this turn. Only information commands (${[...READ_ONLY_COMMANDS].join(', ')}) work until it ends.`);
+          return prev;
+        }
+      }
       const { newState, error } = applyCommands(prev, cmd);
       if (error) setCommandError(error);
       return newState;
@@ -1244,20 +1728,25 @@ export default function App() {
   };
 
   const runAiTurn = useCallback(async () => {
+    const battle = battleRef.current;
+    // False once the player abandons this battle: from then on this turn must not touch the game.
+    const live = () => battleRef.current === battle;
     const config = gameState.aiConfigs[gameState.currentPlayer];
-    const apiKey = config.apiKey;
+    const { provider, apiKey, model, thinkingLevel } = resolveAiModel(config);
     if (!apiKey) {
-      addBattlefieldLog(`ERROR: API Key for Player ${gameState.currentPlayer} not found. Please configure AI settings.`);
+      addBattlefieldLog(`ERROR: ${AI_PROVIDERS[provider].label} API Key for Player ${gameState.currentPlayer} not found. Please configure AI settings.`);
       setIsAiThinking(false);
+      setAiStalled(true);
       return;
     }
 
     setIsAiThinking(true);
-    setAiMonologue(null);
     
     // LangSmith tracing setup
     let parentRunId: string | undefined;
     let client: Client | undefined;
+    // Kept outside the try so the error handlers can ask it whether an error was a rate limit.
+    let session: AiSession | undefined;
 
     // Helper for exponential backoff
     const retryWithBackoff = async <T extends unknown>(fn: () => Promise<T>, maxRetries = 3): Promise<T> => {
@@ -1267,8 +1756,7 @@ export default function App() {
           return await fn();
         } catch (error: any) {
           lastError = error;
-          const isRateLimit = error?.message?.includes('429') || error?.status === 429 || JSON.stringify(error).includes('429');
-          if (isRateLimit && i < maxRetries - 1) {
+          if (session?.isRateLimit(error) && i < maxRetries - 1 && live()) {
             const delay = Math.pow(2, i) * 2000 + Math.random() * 1000;
             addBattlefieldLog(`AI Player ${gameState.currentPlayer} is hitting rate limits. Retrying in ${Math.round(delay/1000)}s...`);
             await new Promise(resolve => setTimeout(resolve, delay));
@@ -1281,22 +1769,24 @@ export default function App() {
     };
 
     try {
-      const ai = new GoogleGenAI({ 
-        apiKey,
-        vertexai: config.useVertexAI
-      });
       let currentGameState = gameState;
       let turnEnded = false;
       let iteration = 0;
       let turnOutput = "";
 
       // Start a chat session to maintain context across iterations
-      const chat = ai.chats.create({
-        model: config.model,
-        config: {
-          systemInstruction: aiInstructions,
-        },
+      const chat = await startAiSession({
+        provider,
+        apiKey,
+        model,
+        thinkingLevel,
+        systemInstruction: aiInstructions
+          + (gameState.gameMode === 'versus' ? VERSUS_BRIEFING : '')
+          + (inCharacter(gameState, gameState.currentPlayer) ? personaBriefing(gameState, gameState.currentPlayer) : '')
+          + doctrineBriefing(gameState, gameState.currentPlayer),
+        useVertexAI: config.useVertexAI,
       });
+      session = chat;
 
       if (config.langsmithApiKey) {
         client = new Client({
@@ -1310,29 +1800,39 @@ export default function App() {
           inputs: { 
             turn: currentGameState.turn, 
             player: currentGameState.currentPlayer,
-            model: config.model
+            provider,
+            model,
+            thinkingLevel
           },
           project_name: config.langsmithProject || 'regiments-simulation',
         });
       }
 
-      while (!turnEnded && iteration < 5) {
-        const lastMonologues = currentGameState.monologueHistory.slice(-2);
+      while (!turnEnded && iteration < 5 && live()) {
+        // Only this general's own earlier dispatches: the enemy's plans stay secret.
+        const lastMonologues = currentGameState.monologueHistory.filter(m => m.player === currentGameState.currentPlayer).slice(-2);
         const monologueContext = lastMonologues.length > 0 
           ? `\nPREVIOUS STRATEGIC CONTEXT:\n${lastMonologues.map(m => `Turn ${m.turn} (P${m.player}): ${m.text}`).join('\n')}\n`
           : '';
 
+        const lastIteration = iteration === 4;
+        // From the second iteration on, name the regiments that haven't been used yet this turn.
+        const unused = currentGameState.regiments.filter(r =>
+          r.owner === currentGameState.currentPlayer && r.mp === r.maxMp && !r.hasAttacked && !r.isEntrenched && !r.isPalisaded);
+        const unusedNote = iteration === 0 ? '' : unused.length
+          ? `\nRegiments that have not moved or fought yet this turn: ${unused.map(r => `${r.id} (${r.mp} MP)`).join(', ')}.`
+          : '\nEvery regiment has acted this turn.';
         const prompt = `
 ${monologueContext}
-
-${turnOutput ? `\nRESULTS OF YOUR PREVIOUS ACTIONS THIS TURN:\n${turnOutput}\n` : ''}
-
+${turnOutput ? `\nRESULTS OF YOUR COMMANDS SO FAR THIS TURN:\n${turnOutput}\n` : ''}
 CURRENT GAME STATE:
 ${getGameStateString(currentGameState)}
 
-You are Player ${currentGameState.currentPlayer}. This is iteration ${iteration + 1} of 5 for your turn.
-Analyze the situation and provide your commands.
-IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you have no more actions to take. If this is your 5th iteration, you MUST issue 'end'.
+${inCharacter(currentGameState, currentGameState.currentPlayer) ? whoIsWho(currentGameState, currentGameState.currentPlayer) : `You are Player ${currentGameState.currentPlayer} (${NATIONS[nationOf(currentGameState, currentGameState.currentPlayer)].adjective}).`} Turn ${currentGameState.turn}, iteration ${iteration + 1} of 5.
+Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE code block with your commands.
+- The commands run in order, and you will see their results in the next iteration.
+- Every regiment's MP refills each turn, and MP you leave unused is lost.
+- \`end\` ends your turn at once and any command after it is ignored. ${lastIteration ? 'This is your last iteration: finish with `end`.' : 'Add it as the last command only once every regiment has done what you want this turn.'}${currentGameState.gameMode === 'versus' ? rollCall(currentGameState, lastIteration) : unusedNote}
 `;
 
         let response;
@@ -1349,9 +1849,9 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
           });
 
           try {
-            response = await retryWithBackoff(() => chat.sendMessage({ message: prompt }));
+            response = await retryWithBackoff(() => chat.send(prompt));
             await client.updateRun(runId, {
-              outputs: { response: response.text },
+              outputs: { response: response.text, ...(response.refusal ? { refusal: response.refusal } : {}) },
               end_time: Date.now()
             });
           } catch (e) {
@@ -1362,7 +1862,19 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
             throw e;
           }
         } else {
-          response = await retryWithBackoff(() => chat.sendMessage({ message: prompt }));
+          response = await retryWithBackoff(() => chat.send(prompt));
+        }
+
+        if (!live()) break;
+
+        if (response.refusal) {
+          // The model declined to answer: end its turn rather than retrying the same request.
+          // The note goes into this turn's state, so the forced 'end' below keeps it.
+          const why = response.refusal.category ? ` (${response.refusal.category})` : '';
+          const note = `AI Player ${currentGameState.currentPlayer}'s model declined to answer${why}. Ending its turn.`;
+          currentGameState = { ...currentGameState, battlefieldLogs: [note, ...currentGameState.battlefieldLogs].slice(0, 20) };
+          setGameState(currentGameState);
+          break;
         }
 
         const responseText = response.text;
@@ -1373,7 +1885,6 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
         // Extract monologue (text before the first code block)
         const monologue = responseText.split('```')[0].trim();
         if (monologue) {
-          setAiMonologue(monologue);
           const newMonologueEntry = {
             turn: currentGameState.turn,
             player: currentGameState.currentPlayer,
@@ -1394,7 +1905,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
           // Fallback: try to find lines that look like commands in the whole text
           // This handles cases where the AI forgets triple backticks
           const lines = responseText.split('\n');
-          const commandKeywords = ['mv', 'eg', 'ent', 'rtr', 'rtl', 'rlt', 'rtn', 'rte', 'rts', 'rtw', 'box', 'pal', 'sel', 'spawn', 'end', 'ls', 'whoami', 'status', 'help', 'clear'];
+          const commandKeywords = ['mv', 'eg', 'ent', 'rtr', 'rtl', 'rlt', 'rtn', 'rte', 'rts', 'rtw', 'box', 'pal', 'hold', 'sel', 'spawn', 'end', 'ls', 'idle', 'whoami', 'status', 'help', 'clear'];
           commands = lines.filter(line => {
             const trimmed = line.trim();
             if (!trimmed || trimmed.startsWith('#')) return false;
@@ -1404,17 +1915,19 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
         }
 
         if (commands.length > 0) {
-          addBattlefieldLog(`AI Player ${currentGameState.currentPlayer} (${config.model}) is executing commands...`);
+          addBattlefieldLog(`AI Player ${currentGameState.currentPlayer} (${model}, ${thinkingLevel} thinking) is executing commands...`);
           
           let iterationLogs: string[] = [];
           let iterationCli: string[] = [];
 
           for (const cmd of commands) {
+            if (!live()) break;
             const trimmedCmd = cmd.trim();
             if (!trimmedCmd || trimmedCmd.startsWith('#')) continue;
 
             // Execute one command
-            const { newState, logs, cli, error } = applyCommands(currentGameState, trimmedCmd);
+            const before = currentGameState;
+            const { newState, logs, cli, error } = applyCommands(currentGameState, trimmedCmd, { finalIteration: lastIteration });
             
             currentGameState = newState;
             setGameState(newState); // Update UI immediately
@@ -1427,10 +1940,13 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
               // Continue to next command instead of breaking
             }
 
-            if (trimmedCmd.toLowerCase() === 'end') {
+            // The turn is over once play passes (or the battle is won). An `end` the game
+            // postponed (regiments left idle against a human) closes this reply instead.
+            if (newState.currentPlayer !== before.currentPlayer || newState.turn !== before.turn || newState.winner) {
               turnEnded = true;
               break;
             }
+            if (/^end\b/i.test(trimmedCmd)) break;
 
             await new Promise(resolve => setTimeout(resolve, 800));
           }
@@ -1444,7 +1960,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
         }
 
         iteration++;
-        if (!turnEnded && iteration < 5) {
+        if (!turnEnded && iteration < 5 && live()) {
           addBattlefieldLog(`AI Player ${currentGameState.currentPlayer} is analyzing results...`);
           // Increased delay to stay under RPM limits
           await new Promise(resolve => setTimeout(resolve, 3500));
@@ -1453,9 +1969,9 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
 
       // Final safety check: if the turn hasn't ended after all iterations, force an end
       // This prevents the game from getting stuck if the AI fails to issue 'end'
-      if (currentGameState.currentPlayer === gameState.currentPlayer && !gameState.winner) {
+      if (live() && currentGameState.currentPlayer === gameState.currentPlayer && !currentGameState.winner) {
         addBattlefieldLog(`AI Player ${currentGameState.currentPlayer} turn timed out. Forcing end.`);
-        const { newState } = applyCommands(currentGameState, 'end');
+        const { newState } = applyCommands(currentGameState, 'end', { finalIteration: true });
         setGameState(newState);
       }
 
@@ -1466,15 +1982,15 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
         });
       }
 
-      // Clear monologue after turn ends
-      setTimeout(() => setAiMonologue(null), 3000);
     } catch (error: any) {
       console.error("AI Turn Error:", error);
-      const isRateLimit = error?.message?.includes('429') || error?.status === 429 || JSON.stringify(error).includes('429');
-      if (isRateLimit) {
+      if (!live()) return;
+      setAiStalled(true);
+      if (session?.isRateLimit(error)) {
         addBattlefieldLog(`CRITICAL: AI Player ${gameState.currentPlayer} hit API rate limits. Please wait a minute before trying again or use a paid API key.`);
       } else {
-        addBattlefieldLog("AI encountered an error during its turn.");
+        const why = session?.explain?.(error);
+        addBattlefieldLog(why ? `AI encountered an error during its turn: ${why}` : "AI encountered an error during its turn.");
       }
       
       // Update LangSmith parent run with error
@@ -1485,12 +2001,12 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
         }).catch(err => console.error("Failed to update LangSmith run with error:", err));
       }
     } finally {
-      setIsAiThinking(false);
+      if (live()) setIsAiThinking(false);
     }
   }, [aiInstructions, getGameStateString, gameState, executeCommand]);
 
   useEffect(() => {
-    if (gameState.gameMode === 'ai' && !gameState.winner && !isAiThinking) {
+    if (isAiPlayer({ gameMode: gameState.gameMode, aiPlayer: gameState.aiPlayer }, gameState.currentPlayer) && !gameState.winner && !isAiThinking && !aiPaused && !aiStalled) {
       // Check if we've already started processing this turn/player
       if (aiTurnRef.current?.turn === gameState.turn && aiTurnRef.current?.player === gameState.currentPlayer) {
         return;
@@ -1503,15 +2019,65 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
       }, 1000);
       return () => clearTimeout(timer);
     }
-  }, [gameState.gameMode, gameState.currentPlayer, gameState.winner, gameState.turn, isAiThinking, runAiTurn]);
+  }, [gameState.gameMode, gameState.aiPlayer, gameState.currentPlayer, gameState.winner, gameState.turn, isAiThinking, aiPaused, aiStalled, runAiTurn]);
 
-  const resetGame = () => {
+  /** Runs the current AI general's turn again after it failed, from where it stopped. */
+  const retryAiTurn = () => {
     aiTurnRef.current = null;
-    setGameState(getInitialState());
+    setAiStalled(false);
+  };
+
+  // Abandons the battle and returns to the start screen. An AI turn still in flight stops
+  // there, and the AI settings (keys included) carry over to the next battle.
+  const resetGame = () => {
+    battleRef.current++;
+    aiTurnRef.current = null;
+    setIsAiThinking(false);
+    setDispatchClosedAt(0);
+    setAiPaused(false);
+    setAiStalled(false);
+    setReportHidden(false);
+    setSeedInput(randomSeed());
+    setGameState(prev => ({ ...getInitialState(), aiConfigs: prev.aiConfigs }));
+  };
+
+  const abandonBattle = () => {
+    if (window.confirm('Abandon this battle and return to the start screen?')) resetGame();
+  };
+
+  // Each finished battle is recorded once, so rematches on the same map can be compared.
+  useEffect(() => {
+    if (!gameState.winner || battleHistory.some(b => b.battleId === gameState.battleId)) return;
+    const record = recordBattle(gameState);
+    if (record) setBattleHistory(saveBattle(record));
+  }, [gameState.winner, gameState.battleId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** The battle report as JSON: result, each side's account, strength turn by turn, and the generals' dispatches. */
+  const exportReport = () => {
+    const s = gameState;
+    const report = {
+      game: 'Regiments',
+      seed: s.seed,
+      mode: s.gameMode,
+      turns: s.turn,
+      winner: s.winner,
+      victory: victoryReason(s),
+      sides: [1, 2].map(p => ({ player: p, nation: nationOf(s, p), army: DOCTRINES[doctrineOf(s, p)].name, general: generalOf(s, p), ...sideStats(s, p) })),
+      timeline: s.timeline,
+      dispatches: s.monologueHistory,
+      battlefieldLog: s.battlefieldLogs,
+    };
+    const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `regiments_report_${s.seed}_turn_${s.turn}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const exportLogs = () => {
-    const content = `--- BATTLEFIELD LOGS ---\n${gameState.battlefieldLogs.join('\n')}\n\n--- CLI HISTORY ---\n${gameState.cliHistory.join('\n')}`;
+    const content = `--- MAP ${gameState.seed} ---\n\n--- BATTLEFIELD LOGS ---\n${gameState.battlefieldLogs.join('\n')}\n\n--- CLI HISTORY ---\n${gameState.cliHistory.join('\n')}`;
     const blob = new Blob([content], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -1523,31 +2089,166 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
 
   if (gameState.gameMode === null) {
     return (
-      <div className="fixed inset-0 bg-[#E4E3E0] flex items-center justify-center z-50 p-8">
-        <div className="max-w-2xl w-full border border-[#141414] p-12 bg-white shadow-2xl flex flex-col gap-8">
+      <div className="fixed inset-0 bg-[#E4E3E0] flex overflow-y-auto z-50 p-3 sm:p-8">
+        {/* m-auto centres the card when it fits and lets it scroll from the top when it does not (a phone held sideways) */}
+        <div className="m-auto max-w-2xl w-full border border-[#141414] p-5 sm:p-12 [@media(max-height:560px)]:p-5 bg-white shadow-2xl flex flex-col gap-6 sm:gap-8 [@media(max-height:560px)]:gap-5">
           <div className="text-center space-y-2">
-            <h1 className="text-6xl font-serif italic tracking-tighter leading-none">REGIMENTS</h1>
+            <h1 className="text-4xl sm:text-6xl [@media(max-height:560px)]:text-4xl font-serif italic tracking-tighter leading-none">REGIMENTS</h1>
           </div>
           
-          <div className="grid grid-cols-2 gap-6">
+          <div className="space-y-3">
+            <p className="text-[10px] uppercase tracking-widest font-mono opacity-50 text-center">Player 1 commands</p>
+            <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="Player 1's army">
+              {(['british', 'french'] as const).map(n => (
+                <button
+                  key={n}
+                  role="radio"
+                  aria-checked={p1Nation === n}
+                  onClick={() => setP1Nation(n)}
+                  className={cn(
+                    "p-4 border-2 flex items-center gap-3 text-left transition-all",
+                    p1Nation === n ? SIDE_UI[n].pick : "border-[#141414]/15 hover:border-[#141414]/60"
+                  )}
+                >
+                  <span className={cn("w-8 h-6 shrink-0 border border-[#141414]/40", n === 'british' ? "bg-[#b02a20]" : "bg-[#23376e]")} />
+                  <span>
+                    <span className="block font-bold uppercase tracking-tight">{NATIONS[n].adjective}</span>
+                    <span className="block text-[9px] font-mono uppercase opacity-60 leading-snug">{NATION_BLURB[n]}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+            <p className="text-[10px] font-mono text-center opacity-50">
+              Player 2 commands the {NATIONS[p1Nation === 'british' ? 'french' : 'british'].adjective}.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-[10px] uppercase tracking-widest font-mono opacity-50 text-center">Commanders &amp; armies</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {nationsOrder(p1Nation).map(n => {
+                const player = n === p1Nation ? 1 : 2;
+                const roll = () => {
+                  const others = COMMANDERS[n].filter(c => c !== normalizeCommander(commanderNames[n]));
+                  setCommanderNames(c => ({ ...c, [n]: others[Math.floor(Math.random() * others.length)] }));
+                };
+                return (
+                  <div key={n} className="border border-[#141414]/15">
+                    <div className="flex items-center gap-2 pl-2 pr-1 py-1.5">
+                      <button
+                        onClick={() => setPortraitFor(n)}
+                        className="relative shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#141414] focus-visible:ring-offset-2"
+                        aria-label={`Change ${normalizeCommander(commanderNames[n]) || DEFAULT_COMMANDERS[n]}'s portrait`}
+                        title="Change the portrait"
+                      >
+                        <CommanderPortrait name={normalizeCommander(commanderNames[n]) || DEFAULT_COMMANDERS[n]} nation={n} size={36} />
+                        <span className="absolute -bottom-1 -right-1 w-[18px] h-[18px] rounded-full bg-[#141414] text-[#E4E3E0] border-2 border-white flex items-center justify-center" aria-hidden>
+                          <Camera size={9} />
+                        </span>
+                      </button>
+                      <span className="text-[9px] font-mono uppercase opacity-60 shrink-0">P{player}</span>
+                      <input
+                        list={`commanders-${n}`}
+                        value={commanderNames[n]}
+                        onChange={e => setCommanderNames(c => ({ ...c, [n]: e.target.value.slice(0, 40) }))}
+                        onBlur={() => setCommanderNames(c => ({ ...c, [n]: normalizeCommander(c[n]) || DEFAULT_COMMANDERS[n] }))}
+                        placeholder={DEFAULT_COMMANDERS[n]}
+                        aria-label={`${NATIONS[n].adjective} commander`}
+                        className="flex-1 min-w-0 bg-transparent font-serif italic text-lg py-1 outline-none focus:underline"
+                      />
+                      <datalist id={`commanders-${n}`}>
+                        {[...COMMANDERS[n], ...customPortraits.filter(c => c.nation === n && !COMMANDERS[n].includes(c.name)).map(c => c.name)].map(c => <option key={c} value={c} />)}
+                      </datalist>
+                      <button
+                        onClick={roll}
+                        className="h-9 w-9 shrink-0 flex items-center justify-center hover:bg-[#141414] hover:text-[#E4E3E0] transition-colors"
+                        title={`Another ${NATIONS[n].adjective} commander of the period`}
+                        aria-label={`Another ${NATIONS[n].adjective} commander`}
+                      >
+                        <Shuffle size={14} />
+                      </button>
+                    </div>
+                    <ArmyPicker nation={n} player={player} value={doctrineByNation[n]} onChange={d => setDoctrineByNation(c => ({ ...c, [n]: d }))} />
+                  </div>
+                );
+              })}
+            </div>
+            <p className="text-[10px] font-mono text-center opacity-50">
+              Pick a marshal or general of the period, or type any name and tap the portrait to give them your own. The armies cost about the same; an AI general fights to its army's strengths.
+            </p>
+            {portraitFor && (
+              <PortraitEditor
+                name={normalizeCommander(commanderNames[portraitFor]) || DEFAULT_COMMANDERS[portraitFor]}
+                nation={portraitFor}
+                onClose={() => setPortraitFor(null)}
+              />
+            )}
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-5 border border-[#141414]/15 p-4">
+            {(() => {
+              const code = normalizeSeed(seedInput);
+              const nations = nationsFor(p1Nation);
+              const preview = code ? getInitialState(nations, code, { 1: doctrineByNation[nations[1]], 2: doctrineByNation[nations[2]] }) : null;
+              return preview
+                ? <MapPreview map={preview.map} regiments={preview.regiments} nations={preview.nations} size={112} />
+                : <div className="w-[112px] h-[112px] shrink-0 border border-dashed border-[#141414]/30 flex items-center justify-center text-[9px] font-mono uppercase opacity-50 text-center p-2">Random map</div>;
+            })()}
+            <div className="flex-1 space-y-2">
+              <label htmlFor="map-code" className="block text-[10px] uppercase tracking-widest font-mono opacity-50">Map code</label>
+              <div className="flex gap-2">
+                <input
+                  id="map-code"
+                  value={seedInput}
+                  onChange={e => setSeedInput(normalizeSeed(e.target.value))}
+                  placeholder="Random"
+                  spellCheck={false}
+                  className="w-36 px-3 py-2 border border-[#141414] font-mono text-lg font-bold tracking-[0.2em] uppercase bg-white outline-none focus:ring-1 focus:ring-[#141414]"
+                />
+                <button
+                  onClick={() => setSeedInput(randomSeed())}
+                  className="px-3 border border-[#141414] text-[10px] font-bold uppercase tracking-widest flex items-center gap-2 hover:bg-[#141414] hover:text-[#E4E3E0] transition-colors"
+                  title="Roll a new map"
+                >
+                  <Shuffle size={14} /> New map
+                </button>
+              </div>
+              <p className="text-[10px] font-mono opacity-50 leading-snug">
+                The same code always gives the same battlefield. Note it to replay a map, or to pit two generals on it from both sides.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <button 
-              onClick={() => setGameState(prev => ({ ...prev, gameMode: 'manual' }))}
-              className="p-8 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] transition-all flex flex-col items-center gap-4 group"
+              onClick={() => startGame('manual', gameState.aiConfigs)}
+              className="p-4 sm:p-6 [@media(max-height:560px)]:p-3 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] transition-all flex flex-col items-center gap-3 sm:gap-4 group"
             >
-              <Users size={48} className="group-hover:scale-110 transition-transform" />
+              <Users size={44} className="group-hover:scale-110 transition-transform" />
               <div className="text-center">
-                <h2 className="text-xl font-bold uppercase">Manual Play</h2>
-                <p className="text-[10px] uppercase opacity-50 font-mono mt-1">Command your troops directly</p>
+                <h2 className="text-lg font-bold uppercase">Manual Play</h2>
+                <p className="text-[10px] uppercase opacity-50 font-mono mt-1">Command both armies yourself</p>
+              </div>
+            </button>
+
+            <button 
+              onClick={() => { setAiSetupMode('versus'); setShowAiConfig(true); }}
+              className="p-4 sm:p-6 [@media(max-height:560px)]:p-3 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] transition-all flex flex-col items-center gap-3 sm:gap-4 group"
+            >
+              <Swords size={44} className="group-hover:scale-110 transition-transform" />
+              <div className="text-center">
+                <h2 className="text-lg font-bold uppercase">Human vs AI</h2>
+                <p className="text-[10px] uppercase opacity-50 font-mono mt-1">You command one army against an AI General</p>
               </div>
             </button>
             
             <button 
-              onClick={() => setShowAiConfig(true)}
-              className="p-8 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] transition-all flex flex-col items-center gap-4 group"
+              onClick={() => { setAiSetupMode('ai'); setShowAiConfig(true); }}
+              className="p-4 sm:p-6 [@media(max-height:560px)]:p-3 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] transition-all flex flex-col items-center gap-3 sm:gap-4 group"
             >
-              <Terminal size={48} className="group-hover:scale-110 transition-transform" />
+              <Terminal size={44} className="group-hover:scale-110 transition-transform" />
               <div className="text-center">
-                <h2 className="text-xl font-bold uppercase">AI Gameplay</h2>
+                <h2 className="text-lg font-bold uppercase">AI Gameplay</h2>
                 <p className="text-[10px] uppercase opacity-50 font-mono mt-1">Watch AI Generals battle</p>
               </div>
             </button>
@@ -1557,23 +2258,119 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
             isOpen={showAiConfig}
             onClose={() => setShowAiConfig(false)}
             aiConfigs={gameState.aiConfigs}
+            nations={nationsFor(p1Nation)}
+            commanders={{ 1: normalizeCommander(commanderNames[p1Nation]) || DEFAULT_COMMANDERS[p1Nation], 2: normalizeCommander(commanderNames[nationsFor(p1Nation)[2]]) || DEFAULT_COMMANDERS[nationsFor(p1Nation)[2]] }}
+            armies={{ 1: doctrineByNation[p1Nation], 2: doctrineByNation[nationsFor(p1Nation)[2]] }}
+            players={aiSetupMode === 'versus' ? [versusAiPlayer] : [1, 2]}
+            onAiPlayerChange={setVersusAiPlayer}
             onSave={(configs) => {
-              setGameState(prev => ({ ...prev, gameMode: 'ai', aiConfigs: configs }));
+              startGame(aiSetupMode, configs);
               setShowAiConfig(false);
             }}
           />
+
+          <button
+            onClick={() => setShowRecords(true)}
+            className="w-full p-3 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] transition-all flex items-center justify-center gap-3 group"
+          >
+            <Trophy size={18} className="group-hover:scale-110 transition-transform" />
+            <span className="text-sm font-bold uppercase">Records &amp; leaderboard</span>
+            <span className="text-[10px] font-mono opacity-60">{battleHistory.length} battle{battleHistory.length === 1 ? '' : 's'}</span>
+          </button>
 
           <div className="border-t border-[#141414]/10 pt-6 text-center">
             <p className="text-[10px] uppercase font-mono opacity-40">Bring your own API keys!</p>
           </div>
         </div>
+        {showRecords && (
+          <RecordsView
+            records={battleHistory}
+            onChange={setBattleHistory}
+            onClose={() => setShowRecords(false)}
+            onPlayMap={seed => { setSeedInput(seed); setShowRecords(false); }}
+          />
+        )}
       </div>
     );
   }
 
   return (
-    <div className="h-screen flex flex-col bg-[#E4E3E0] text-[#141414] font-sans selection:bg-[#141414] selection:text-[#E4E3E0] overflow-hidden">
-      {/* Header */}
+    <div className="h-dvh flex flex-col bg-[#E4E3E0] text-[#141414] font-sans selection:bg-[#141414] selection:text-[#E4E3E0] overflow-hidden">
+      {/* Header: one slim row on a phone, with the less used controls in a menu */}
+      {compact ? (
+      <header className="border-b border-[#141414] px-2 py-1 flex items-center gap-2 relative z-[85] bg-[#E4E3E0]">
+        <h1 className="hidden sm:block text-lg font-bold tracking-tighter uppercase italic font-serif shrink-0">Regiments</h1>
+        <div className="flex-1 min-w-0 flex items-center gap-3 overflow-x-auto">
+          <div className="leading-tight shrink-0">
+            <p className={cn("text-sm font-bold font-serif italic whitespace-nowrap max-w-[11rem] truncate", side(gameState.currentPlayer).text)}>
+              {commanderOf(gameState, gameState.currentPlayer)}
+            </p>
+            <p className="text-[9px] font-mono uppercase opacity-70 whitespace-nowrap flex items-center gap-1">
+              {!humanTurn
+                ? <><ProviderIcon provider={resolveAiModel(gameState.aiConfigs[gameState.currentPlayer]).provider} model={resolveAiModel(gameState.aiConfigs[gameState.currentPlayer]).model} size={10} className={isAiThinking ? 'animate-pulse' : ''} /> {describeModel(gameState.aiConfigs[gameState.currentPlayer])}</>
+                : `P${gameState.currentPlayer} · ${NATIONS[nationOf(gameState, gameState.currentPlayer)].adjective}${gameState.gameMode === 'versus' ? ' · your command' : ''}`}
+            </p>
+          </div>
+          {[
+            { label: 'Supply', value: String(gameState.supply[gameState.currentPlayer]), cls: side(gameState.currentPlayer).textSoft },
+            { label: 'Center', value: gameState.capturePointOwner ? `${gameState.capturePointTurns}/5` : '---', cls: gameState.capturePointOwner ? side(gameState.capturePointOwner).text : 'opacity-30' },
+            { label: 'Turn', value: String(gameState.turn), cls: '' },
+          ].map(st => (
+            <div key={st.label} className="leading-tight shrink-0 text-center">
+              <p className="text-[8px] uppercase font-mono opacity-50">{st.label}</p>
+              <p className={cn("text-sm font-bold font-mono", st.cls)}>{st.value}</p>
+            </div>
+          ))}
+        </div>
+        {aiStalled && !humanTurn && !gameState.winner && (
+          <button onClick={retryAiTurn} className="h-9 px-2 border border-red-700 text-red-700 text-[9px] font-bold uppercase flex items-center gap-1 shrink-0" title="The AI general's turn failed. Run it again.">
+            <RotateCcw size={14} /> Retry
+          </button>
+        )}
+        {(gameState.gameMode === 'ai' || gameState.gameMode === 'versus') && (
+          <button
+            onClick={() => setAiPaused(p => !p)}
+            className={cn("h-9 w-9 border border-[#141414] flex items-center justify-center shrink-0", aiPaused && "bg-[#141414] text-[#E4E3E0]")}
+            title={aiPaused ? 'Resume the AI generals' : 'Pause the AI generals after the current turn'}
+            aria-label={aiPaused ? 'Resume AI' : 'Pause AI'}
+          >
+            {aiPaused ? <Play size={16} /> : <Pause size={16} />}
+          </button>
+        )}
+        <button
+          onClick={() => setMenuOpen(o => !o)}
+          className={cn("h-9 w-9 border border-[#141414] flex items-center justify-center shrink-0", menuOpen && "bg-[#141414] text-[#E4E3E0]")}
+          aria-label="Menu"
+          aria-expanded={menuOpen}
+        >
+          <EllipsisVertical size={16} />
+        </button>
+        {menuOpen && (
+          <>
+            <div className="fixed inset-0 z-[86]" onClick={() => setMenuOpen(false)} />
+            <div className="absolute right-2 top-full mt-1 z-[87] w-60 bg-[#E4E3E0] border border-[#141414] shadow-2xl p-2 space-y-2">
+              <div className="grid grid-cols-2 border border-[#141414]" role="group" aria-label="Battlefield view">
+                {(['3d', '2d'] as const).map(mode => (
+                  <button
+                    key={mode}
+                    onClick={() => { setViewMode(mode); setMenuOpen(false); }}
+                    className={cn("py-2.5 flex items-center justify-center gap-1.5 text-[10px] uppercase font-bold", viewMode === mode ? "bg-[#141414] text-[#E4E3E0]" : "bg-white")}
+                  >
+                    {mode === '3d' ? <Box size={14} /> : <LayoutGrid size={14} />} {mode === '3d' ? '3D field' : '2D map'}
+                  </button>
+                ))}
+              </div>
+              <button onClick={() => { setShowAiConfig(true); setMenuOpen(false); }} className="w-full py-2.5 px-3 border border-[#141414] bg-white text-[10px] uppercase font-bold flex items-center gap-2">
+                <Settings size={14} /> AI settings
+              </button>
+              <button onClick={() => { setMenuOpen(false); abandonBattle(); }} className="w-full py-2.5 px-3 border border-[#141414] bg-white text-[10px] uppercase font-bold flex items-center gap-2">
+                <RotateCcw size={14} /> Abandon battle
+              </button>
+            </div>
+          </>
+        )}
+      </header>
+      ) : (
       <header className="border-b border-[#141414] p-4 flex justify-between items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tighter uppercase italic font-serif">Regiments</h1>
@@ -1636,13 +2433,13 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
           </div>
           <div className="text-right">
             <p className="text-[10px] uppercase opacity-50 font-mono italic">Supply</p>
-            <p className="text-xl font-bold font-mono text-blue-600">{gameState.supply[gameState.currentPlayer]}</p>
+            <p className={cn("text-xl font-bold font-mono", side(gameState.currentPlayer).textSoft)}>{gameState.supply[gameState.currentPlayer]}</p>
           </div>
           <div className="text-right">
             <p className="text-[10px] uppercase opacity-50 font-mono italic">Capture Point</p>
             <p className={cn(
               "text-xl font-bold font-mono",
-              gameState.capturePointOwner === 1 ? "text-blue-700" : gameState.capturePointOwner === 2 ? "text-red-700" : "opacity-30"
+              gameState.capturePointOwner ? side(gameState.capturePointOwner).text : "opacity-30"
             )}>
               {gameState.capturePointOwner ? `${gameState.capturePointTurns}/5` : "---"}
             </p>
@@ -1652,57 +2449,99 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
             <p className="text-xl font-bold font-mono">{gameState.turn}</p>
           </div>
           <div className="text-right">
-            <p className="text-[10px] uppercase opacity-50 font-mono italic">Active Player</p>
+            <p className="text-[10px] uppercase opacity-50 font-mono italic">Player {gameState.currentPlayer} · {NATIONS[nationOf(gameState, gameState.currentPlayer)].adjective}</p>
             <p className={cn(
-              "text-xl font-bold uppercase",
-              gameState.currentPlayer === 1 ? "text-blue-700" : "text-red-700"
+              "text-xl font-bold font-serif italic whitespace-nowrap",
+              side(gameState.currentPlayer).text
             )}>
-              Player {gameState.currentPlayer}
+              {commanderOf(gameState, gameState.currentPlayer)}
             </p>
+            {gameState.gameMode === 'versus' && humanTurn && (
+              <p className="text-[9px] uppercase font-mono tracking-wider opacity-60 flex items-center justify-end gap-1 whitespace-nowrap">
+                <Users size={10} /> Your command
+              </p>
+            )}
+            {!humanTurn && (() => {
+              const ai = resolveAiModel(gameState.aiConfigs[gameState.currentPlayer]);
+              return (
+                <p className="text-[9px] uppercase font-mono tracking-wider opacity-70 flex items-center justify-end gap-1 whitespace-nowrap">
+                  <ProviderIcon provider={ai.provider} model={ai.model} size={12} /> {describeModel(gameState.aiConfigs[gameState.currentPlayer])}
+                </p>
+              );
+            })()}
           </div>
+          {aiStalled && !humanTurn && !gameState.winner && (
+            <button
+              onClick={retryAiTurn}
+              className="px-3 py-2 border border-red-700 text-red-700 text-[10px] font-bold uppercase tracking-widest flex items-center gap-2 hover:bg-red-700 hover:text-white transition-colors"
+              title="The AI general's turn failed (see the battlefield log). Run it again from where it stopped."
+            >
+              <RotateCcw size={14} /> Retry AI turn
+            </button>
+          )}
+          {(gameState.gameMode === 'ai' || gameState.gameMode === 'versus') && (
+            <button
+              onClick={() => setAiPaused(p => !p)}
+              className={cn(
+                "px-3 py-2 border border-[#141414] text-[10px] font-bold uppercase tracking-widest flex items-center gap-2 transition-colors",
+                aiPaused ? "bg-[#141414] text-[#E4E3E0]" : "hover:bg-[#141414] hover:text-[#E4E3E0]"
+              )}
+              title={aiPaused ? 'Resume the AI generals' : 'Pause the AI generals after the current turn'}
+            >
+              {aiPaused ? <Play size={14} /> : <Pause size={14} />}
+              {aiPaused ? (isAiThinking ? 'Pausing…' : 'Resume AI') : 'Pause AI'}
+            </button>
+          )}
           <button 
-            onClick={resetGame}
+            onClick={abandonBattle}
             className="p-2 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] transition-colors"
+            title="Abandon this battle and return to the start screen"
+            aria-label="Abandon this battle and return to the start screen"
           >
             <RotateCcw size={18} />
           </button>
         </div>
       </header>
+      )}
 
       <main className="flex-1 flex overflow-hidden relative">
-        {/* AI Monologue Bubble */}
-        <AnimatePresence>
-          {aiMonologue && (
-            <motion.div
-              initial={{ opacity: 0, x: 20, scale: 0.9 }}
-              animate={{ opacity: 1, x: 0, scale: 1 }}
-              exit={{ opacity: 0, x: 10, scale: 0.9 }}
-              className={cn(
-                "absolute z-[60] bottom-8 transition-all duration-300 max-w-[500px] w-full px-6 py-4 border-2 border-[#141414] shadow-2xl font-serif italic text-sm leading-relaxed bg-white",
-                isRightSidebarOpen ? "right-[280px]" : "right-8",
-                gameState.currentPlayer === 1 ? "text-blue-900 border-blue-900" : "text-red-900 border-red-900"
-              )}
-            >
-              <div className="absolute -top-2 right-8 w-4 h-4 bg-white border-l-2 border-t-2 border-inherit rotate-45" />
-              <p className="relative z-10">"{aiMonologue}"</p>
-              <div className="mt-3 flex items-center justify-end gap-2 not-italic font-sans font-bold uppercase text-[9px] opacity-40">
-                <Cpu size={10} /> AI General {gameState.currentPlayer} Strategic Insight
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {/* The latest AI dispatch, as a speech bubble from its general beside the HUD column:
+            minimisable to a tab, or closed until the next dispatch. */}
+        {latestDispatch && !gameState.winner && latestDispatch.timestamp > dispatchClosedAt && (
+          <DispatchBubble
+            state={gameState}
+            entry={latestDispatch}
+            minimized={dispatchMinimized}
+            onMinimize={setDispatchMinimized}
+            onClose={() => setDispatchClosedAt(latestDispatch.timestamp)}
+            className={compact ? 'top-14 right-2' : cn('top-14', isRightSidebarOpen ? 'right-[17rem]' : 'right-4')}
+          />
+        )}
+
+        {compact && (isLeftSidebarOpen || isRightSidebarOpen) && (
+          <div className="absolute inset-0 z-[70] bg-[#141414]/30" onClick={closePanels} aria-hidden />
+        )}
 
         {/* Sidebar Left: Unit Info */}
         <AnimatePresence>
           {isLeftSidebarOpen && (
             <motion.aside 
-              initial={{ width: 0, opacity: 0 }}
-              animate={{ width: 320, opacity: 1 }}
-              exit={{ width: 0, opacity: 0 }}
-              transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-              className="border-r border-[#141414] flex flex-col gap-6 overflow-hidden bg-[#E4E3E0] z-20"
+              initial={compact ? { x: '-100%' } : { width: 0, opacity: 0 }}
+              animate={compact ? { x: 0 } : { width: 320, opacity: 1 }}
+              exit={compact ? { x: '-100%' } : { width: 0, opacity: 0 }}
+              transition={compact ? { type: 'tween', duration: 0.2 } : { type: 'spring', stiffness: 300, damping: 30 }}
+              className={cn(
+                "border-r border-[#141414] flex flex-col gap-6 overflow-hidden bg-[#E4E3E0] z-20",
+                compact && "absolute inset-y-0 left-0 z-[75] shadow-2xl"
+              )}
             >
-              <div className="w-80 p-6 flex flex-col gap-6 overflow-y-auto h-full">
+              <div className={cn("flex flex-col gap-6 overflow-y-auto h-full", compact ? "w-[min(20rem,88vw)] p-4" : "w-80 p-6")}>
+                {compact && (
+                  <div className="flex items-center justify-between -mb-2">
+                    <p className="text-[10px] uppercase tracking-widest font-bold font-mono">Intel</p>
+                    <button onClick={closePanels} className="h-9 w-9 flex items-center justify-center border border-[#141414]" aria-label="Close Intel"><X size={16} /></button>
+                  </div>
+                )}
                 <section>
                   <h2 className="text-[11px] uppercase tracking-widest opacity-50 font-serif italic mb-4">Selected Regiment</h2>
                   <AnimatePresence mode="wait">
@@ -1731,7 +2570,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                             </div>
                             <span className={cn(
                               "px-2 py-0.5 text-[10px] font-bold uppercase border border-[#141414]",
-                              selectedUnit.owner === 1 ? "bg-blue-100" : "bg-red-100"
+                              side(selectedUnit.owner).chip
                             )}>
                               P{selectedUnit.owner}
                             </span>
@@ -1808,7 +2647,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                             <div className="grid grid-cols-2 gap-1">
                               <button 
                                 onClick={() => handleRotate('ccw')}
-                                disabled={selectedUnit.mp < 1 || selectedUnit.owner !== gameState.currentPlayer}
+                                disabled={selectedUnit.mp < 1 || !commandable(selectedUnit)}
                                 className="py-3 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] disabled:opacity-30 transition-all flex items-center justify-center"
                                 title="Rotate CCW (1 MP)"
                               >
@@ -1816,7 +2655,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                               </button>
                               <button 
                                 onClick={() => handleRotate('cw')}
-                                disabled={selectedUnit.mp < 1 || selectedUnit.owner !== gameState.currentPlayer}
+                                disabled={selectedUnit.mp < 1 || !commandable(selectedUnit)}
                                 className="py-3 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] disabled:opacity-30 transition-all flex items-center justify-center"
                                 title="Rotate CW (1 MP)"
                               >
@@ -1825,17 +2664,20 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                             </div>
                             <button 
                               onClick={handleEntrench}
-                              disabled={selectedUnit.mp < 1 || selectedUnit.isEntrenched || selectedUnit.owner !== gameState.currentPlayer}
-                              className="py-3 border border-[#141414] uppercase text-[10px] font-bold tracking-widest hover:bg-[#141414] hover:text-[#E4E3E0] disabled:opacity-30 transition-all flex items-center justify-center gap-2"
+                              disabled={selectedUnit.mp < 1 || !commandable(selectedUnit)}
+                              className={cn(
+                                "py-3 border border-[#141414] uppercase text-[10px] font-bold tracking-widest disabled:opacity-30 transition-all flex items-center justify-center gap-2",
+                                selectedUnit.isEntrenched ? "bg-[#141414] text-[#E4E3E0]" : "hover:bg-[#141414] hover:text-[#E4E3E0]"
+                              )}
                             >
-                              <Shield size={14} /> Entrench
+                              <Shield size={14} /> {selectedUnit.isEntrenched ? 'Leave Earthworks (1 MP)' : 'Entrench (All MP)'}
                             </button>
                           </div>
 
                           {selectedUnit.type === 'line_infantry' && (
                             <button 
                               onClick={handleToggleBox}
-                              disabled={selectedUnit.mp < 1 || selectedUnit.owner !== gameState.currentPlayer}
+                              disabled={selectedUnit.mp < 1 || !commandable(selectedUnit)}
                               className={cn(
                                 "w-full py-3 border border-[#141414] uppercase text-[10px] font-bold tracking-widest transition-all flex items-center justify-center gap-2",
                                 selectedUnit.isBoxFormation ? "bg-[#141414] text-[#E4E3E0]" : "hover:bg-[#141414] hover:text-[#E4E3E0]"
@@ -1848,7 +2690,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                           {selectedUnit.type === 'cannon' && (
                             <button 
                               onClick={handleTogglePalisade}
-                              disabled={selectedUnit.mp < 1 || selectedUnit.owner !== gameState.currentPlayer}
+                              disabled={selectedUnit.mp < 1 || !commandable(selectedUnit)}
                               className={cn(
                                 "w-full py-3 border border-[#141414] uppercase text-[10px] font-bold tracking-widest transition-all flex items-center justify-center gap-2",
                                 selectedUnit.isPalisaded ? "bg-[#141414] text-[#E4E3E0]" : "hover:bg-[#141414] hover:text-[#E4E3E0]"
@@ -1868,13 +2710,18 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                 </section>
 
                 <section>
+                  <h2 className="text-[11px] uppercase tracking-widest opacity-50 font-serif italic mb-3">Casualties</h2>
+                  <CasualtyPanel state={gameState} />
+                </section>
+
+                <section>
                   <h2 className="text-[11px] uppercase tracking-widest opacity-50 font-serif italic mb-4">Reinforcements</h2>
                   <div className="grid grid-cols-1 gap-2">
                     {(Object.keys(UNIT_COSTS) as UnitType[]).map(type => (
                       <button
                         key={type}
                         onClick={() => handleReinforce(type)}
-                        disabled={gameState.supply[gameState.currentPlayer] < UNIT_COSTS[type]}
+                        disabled={!humanTurn || gameState.supply[gameState.currentPlayer] < UNIT_COSTS[type]}
                         className="p-2 border border-[#141414] text-[10px] uppercase font-bold flex justify-between items-center hover:bg-[#141414] hover:text-[#E4E3E0] disabled:opacity-30 transition-all"
                       >
                         <span>{type.replace('_', ' ')}</span>
@@ -1913,7 +2760,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
         {/* Game Map */}
         <section className={cn(
           "flex-1 relative",
-          viewMode === '3d' ? "overflow-hidden bg-[#c9d2c6]" : "bg-[#D1D0CC] overflow-auto p-12 flex flex-col items-center"
+          viewMode === '3d' ? "overflow-hidden bg-[#c9d2c6]" : cn("bg-[#D1D0CC] overflow-auto flex flex-col items-start", compact ? "p-4" : "p-12")
         )}>
           {viewMode === '3d' ? (
             <Suspense fallback={
@@ -1924,7 +2771,8 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
               <BattlefieldView
                 gameState={gameState}
                 mapRotation={mapRotation}
-                aiMode={gameState.gameMode === 'ai'}
+                aiMode={!humanTurn}
+                compact={compact}
                 onTileClick={handleTileClick3D}
                 onTileHover={setHoveredTile}
               />
@@ -1933,7 +2781,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
           <motion.div 
             animate={{ rotate: mapRotation }}
             transition={{ type: 'spring', stiffness: 100, damping: 20 }}
-            className="grid gap-0 border border-[#141414] shadow-2xl relative shrink-0"
+            className="grid gap-0 border border-[#141414] shadow-2xl relative shrink-0 mx-auto"
             style={{ 
               gridTemplateColumns: `repeat(${gameState.map[0].length}, ${TILE_SIZE}px)`,
               gridTemplateRows: `repeat(${gameState.map.length}, ${TILE_SIZE}px)`
@@ -1950,8 +2798,8 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                 const dy = selectedUnit ? Math.abs(selectedUnit.y - y) : 0;
                 const dist = Math.max(dx, dy);
                 
-                const canMoveTo = selectedUnit && selectedUnit.owner === gameState.currentPlayer && !unit && (dist === 1) && selectedUnit.mp >= getTerrainMpCost(tile.terrain) && zocStatus.canPass;
-                const canAttack = selectedUnit && selectedUnit.owner === gameState.currentPlayer && unit && unit.owner !== gameState.currentPlayer && dist <= selectedUnit.range && !selectedUnit.hasAttacked && isTargetInFiringLine(selectedUnit, x, y);
+                const canMoveTo = commandable(selectedUnit) && !unit && (dist === 1) && selectedUnit.mp >= getTerrainMpCost(tile.terrain) && zocStatus.canPass;
+                const canAttack = commandable(selectedUnit) && unit && unit.owner !== gameState.currentPlayer && dist <= selectedUnit.range && !selectedUnit.hasAttacked && isTargetInFiringLine(selectedUnit, x, y);
 
                 const isDangerous = zocStatus.takesDamage;
 
@@ -1991,28 +2839,28 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                       {tile.terrain === 'supply_node' && (
                         <div className={cn(
                           "absolute inset-0 flex items-center justify-center border-2 border-dotted",
-                          tile.owner === 1 ? "border-blue-500/60" : tile.owner === 2 ? "border-red-500/60" : "border-[#141414]/20"
+                          tile.owner ? side(tile.owner).ring60 : "border-[#141414]/20"
                         )}>
-                          <CircleDot size={20} className={tile.owner === 1 ? "text-blue-600" : tile.owner === 2 ? "text-red-600" : "text-[#141414]/40"} />
+                          <CircleDot size={20} className={tile.owner ? side(tile.owner).textSoft : "text-[#141414]/40"} />
                         </div>
                       )}
                       {tile.terrain === 'capture_point' && (
                         <div className={cn(
                           "absolute inset-0 flex items-center justify-center border-4 border-double",
-                          tile.owner === 1 ? "border-blue-500/80" : tile.owner === 2 ? "border-red-500/80" : "border-[#141414]/40"
+                          tile.owner ? side(tile.owner).ring80 : "border-[#141414]/40"
                         )}>
                           <Target size={28} className={cn(
                             "animate-pulse",
-                            tile.owner === 1 ? "text-blue-600" : tile.owner === 2 ? "text-red-600" : "text-[#141414]/60"
+                            tile.owner ? side(tile.owner).textSoft : "text-[#141414]/60"
                           )} />
                         </div>
                       )}
                       {tile.terrain === 'command_center' && (
                         <div className={cn(
                           "absolute inset-0 flex items-center justify-center border-2 border-dashed",
-                          tile.owner === 1 ? "border-blue-500/40" : "border-red-500/40"
+                          side(tile.owner ?? 1).ring40
                         )}>
-                          <Flag size={24} className={tile.owner === 1 ? "text-blue-600" : "text-red-600"} />
+                          <Flag size={24} className={side(tile.owner ?? 1).textSoft} />
                         </div>
                       )}
                     </div>
@@ -2023,7 +2871,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                         layoutId={unit.id}
                         className={cn(
                           "absolute inset-2 flex flex-col items-center justify-center border-2 shadow-sm",
-                          unit.owner === 1 ? "bg-blue-600 border-blue-900 text-white" : "bg-red-600 border-red-900 text-white",
+                          side(unit.owner).unit,
                           isSelected && "ring-4 ring-yellow-400 ring-offset-2",
                           unit.mp === 0 && unit.hasAttacked && "grayscale opacity-80"
                         )}
@@ -2096,44 +2944,61 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
         isOpen={showAiConfig}
         onClose={() => setShowAiConfig(false)}
         aiConfigs={gameState.aiConfigs}
+        nations={gameState.nations}
+        commanders={{ 1: commanderOf(gameState, 1), 2: commanderOf(gameState, 2) }}
+        players={gameState.gameMode === 'versus' ? [aiPlayerOf(gameState)] : [1, 2]}
         onSave={(configs) => {
           setGameState(prev => ({ ...prev, aiConfigs: configs }));
           setShowAiConfig(false);
+          // A turn that failed (for instance for want of a key) goes again with the new settings.
+          if (aiStalled) retryAiTurn();
         }}
       />
 
-      {/* Winner Overlay */}
-          <AnimatePresence>
-            {gameState.winner && (
-              <motion.div 
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                className="absolute inset-0 bg-[#141414]/90 z-50 flex flex-col items-center justify-center text-[#E4E3E0] p-12 text-center"
-              >
-                <h2 className="text-6xl font-bold uppercase italic font-serif mb-4">Victory</h2>
-                <p className="text-2xl mb-8 uppercase tracking-widest">Player {gameState.winner} has conquered the field</p>
-                <button 
-                  onClick={resetGame}
-                  className="px-12 py-4 border border-[#E4E3E0] hover:bg-[#E4E3E0] hover:text-[#141414] transition-all uppercase font-bold tracking-widest"
-                >
-                  New Campaign
-                </button>
-              </motion.div>
-            )}
-          </AnimatePresence>
+      {/* End-of-battle report */}
+          {gameState.winner && !reportHidden && (
+            <BattleReport
+              state={gameState}
+              history={battleHistory}
+              onRematch={rematch}
+              onExport={exportReport}
+              onViewField={() => { setReportHidden(true); if (compact) closePanels(); }}
+              onNewCampaign={resetGame}
+              onOpenRecords={() => setShowRecords(true)}
+            />
+          )}
+          {showRecords && gameState.gameMode !== null && (
+            <RecordsView records={battleHistory} onChange={setBattleHistory} onClose={() => setShowRecords(false)} />
+          )}
+          {gameState.winner && reportHidden && (
+            <button
+              onClick={() => setReportHidden(false)}
+              className={cn("fixed z-[78] px-4 py-2.5 bg-[#141414] text-[#E4E3E0] text-[10px] font-bold uppercase tracking-widest flex items-center gap-2 shadow-xl hover:bg-[#2a2a2a]", compact ? "top-14 right-2" : cn("top-24", isRightSidebarOpen ? "right-[17rem]" : "right-4"))}
+            >
+              <ClipboardList size={14} /> Battle report
+            </button>
+          )}
         </section>
 
         {/* Sidebar Right: Controls */}
         <AnimatePresence>
           {isRightSidebarOpen && (
             <motion.aside 
-              initial={{ width: 0, opacity: 0 }}
-              animate={{ width: 256, opacity: 1 }}
-              exit={{ width: 0, opacity: 0 }}
-              transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-              className="border-l border-[#141414] flex flex-col gap-8 overflow-hidden bg-[#E4E3E0] z-20"
+              initial={compact ? { x: '100%' } : { width: 0, opacity: 0 }}
+              animate={compact ? { x: 0 } : { width: 256, opacity: 1 }}
+              exit={compact ? { x: '100%' } : { width: 0, opacity: 0 }}
+              transition={compact ? { type: 'tween', duration: 0.2 } : { type: 'spring', stiffness: 300, damping: 30 }}
+              className={cn(
+                "border-l border-[#141414] flex flex-col gap-8 overflow-hidden bg-[#E4E3E0] z-20",
+                compact && "absolute inset-y-0 right-0 z-[75] shadow-2xl"
+              )}
             >
-              <div className="w-64 p-6 flex flex-col gap-8 h-full overflow-y-auto">
+              <div className={cn("flex flex-col h-full overflow-y-auto", compact ? "w-[min(18rem,88vw)] p-4 gap-6" : "w-64 p-6 gap-8")}>
+                {compact && (
+                  <div className="flex justify-end -mb-10 relative z-10">
+                    <button onClick={closePanels} className="h-9 w-9 flex items-center justify-center border border-[#141414]" aria-label="Close HUD"><X size={16} /></button>
+                  </div>
+                )}
                 <section>
                   <h2 className="text-[11px] uppercase tracking-widest opacity-50 font-serif italic mb-4">Tactical HUD</h2>
                   <div className="space-y-4">
@@ -2143,6 +3008,25 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                     >
                       <Compass size={14} /> Rotate View
                     </button>
+                    <div className="px-4 py-2 border border-[#141414] bg-white/50 flex items-center justify-between">
+                      <div>
+                        <p className="text-[10px] uppercase opacity-50 font-mono italic">Map code</p>
+                        <p className="font-mono font-bold tracking-[0.2em]">{gameState.seed}</p>
+                      </div>
+                      <button
+                        onClick={() => {
+                          navigator.clipboard?.writeText(gameState.seed).then(
+                            () => addBattlefieldLog(`Map code ${gameState.seed} copied.`),
+                            () => addBattlefieldLog(`Map code: ${gameState.seed}`),
+                          );
+                        }}
+                        className="p-2 hover:bg-[#141414] hover:text-[#E4E3E0] transition-colors"
+                        title="Copy the map code"
+                        aria-label="Copy the map code"
+                      >
+                        <Copy size={14} />
+                      </button>
+                    </div>
                     <div className="p-4 border border-[#141414] bg-white/50">
                       <p className="text-[10px] uppercase opacity-50 font-mono italic">Terrain Info</p>
                       {hoveredTile ? (
@@ -2164,6 +3048,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                     </div>
                   </div>
                 </section>
+
 
                 <section>
                   <button 
@@ -2189,13 +3074,13 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                             [...gameState.monologueHistory].reverse().map((m, i) => (
                               <div key={i} className={cn(
                                 "p-3 border-l-2 text-[10px] leading-relaxed",
-                                m.player === 1 ? "border-blue-500 bg-blue-50/50" : "border-red-500 bg-red-50/50"
+                                side(m.player).archive
                               )}>
                                 <div className="flex justify-between items-center mb-1 opacity-60 font-bold uppercase text-[8px]">
-                                  <span>Turn {m.turn} - Player {m.player}</span>
+                                  <span>Turn {m.turn} · {commanderOf(gameState, m.player)}</span>
                                   <span>{new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                                 </div>
-                                <p className="font-serif italic text-[#141414]/80">"{m.text}"</p>
+                                <Markdown text={m.text} className="space-y-1 font-serif italic text-[#141414]/80" />
                               </div>
                             ))
                           )}
@@ -2233,7 +3118,7 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                         </div>
                       )}
                       <textarea 
-                        autoFocus
+                        autoFocus={!compact}
                         rows={3}
                         value={commandInput}
                         disabled={isAiThinking}
@@ -2258,13 +3143,19 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
                   </div>
                   <button 
                     onClick={() => {
+                      if (!humanTurn) return;
                       endTurn();
                       setCommandInput('');
                       setCommandError(null);
                     }}
-                    className="w-full py-6 bg-[#141414] text-[#E4E3E0] uppercase font-bold tracking-[0.2em] hover:bg-[#2a2a2a] transition-all flex items-center justify-center gap-3 group"
+                    disabled={!humanTurn}
+                    className="w-full py-6 bg-[#141414] text-[#E4E3E0] uppercase font-bold tracking-[0.2em] hover:bg-[#2a2a2a] disabled:opacity-40 disabled:hover:bg-[#141414] transition-all flex items-center justify-center gap-3 group"
                   >
-                    End Turn <ChevronRight size={20} className="group-hover:translate-x-1 transition-transform" />
+                    {humanTurn ? (
+                      <>End Turn <ChevronRight size={20} className="group-hover:translate-x-1 transition-transform" /></>
+                    ) : (
+                      <><Cpu size={18} /> AI's Turn</>
+                    )}
                   </button>
                 </section>
               </div>
@@ -2272,6 +3163,83 @@ IMPORTANT: You MUST end your turn with 'end' when you are satisfied or if you ha
           )}
         </AnimatePresence>
       </main>
+
+      <TurnBanner state={gameState} compact={compact} />
+
+      {/* Phone command bar: the panels, the selected regiment's orders and End Turn, within thumb's reach */}
+      {compact && (
+        <nav className="border-t border-[#141414] bg-[#E4E3E0] flex flex-wrap sm:flex-nowrap items-center gap-1.5 px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] z-[80]" aria-label="Commands">
+          <div className={cn(
+            "min-w-0 items-center gap-1.5 order-first basis-full sm:order-none sm:basis-auto sm:flex-1",
+            selectedUnit ? "flex" : "hidden sm:flex"
+          )}>
+            {selectedUnit ? (
+              <>
+                <div className="min-w-0 flex-1 leading-tight px-1">
+                  <p className={cn("text-[11px] font-bold uppercase truncate", side(selectedUnit.owner).text)}>{selectedUnit.name}</p>
+                  <p className="text-[9px] font-mono opacity-60 truncate">
+                    {selectedUnit.id} · {selectedUnit.men} men · {selectedUnit.mp}/{selectedUnit.maxMp} MP
+                    {selectedUnit.isEntrenched ? ' · dug in' : selectedUnit.isBoxFormation ? ' · square' : selectedUnit.isPalisaded ? ' · palisaded' : ''}
+                  </p>
+                </div>
+                {commandable(selectedUnit) && (
+                  <div className="flex items-center gap-1 shrink-0">
+                    {[
+                      { key: 'ccw', icon: <RotateCcw size={16} />, label: 'Turn left (1 MP)', on: false, run: () => handleRotate('ccw'), show: true },
+                      { key: 'cw', icon: <RotateCw size={16} />, label: 'Turn right (1 MP)', on: false, run: () => handleRotate('cw'), show: true },
+                      { key: 'ent', icon: <Shield size={16} />, label: selectedUnit.isEntrenched ? 'Leave earthworks (1 MP)' : 'Entrench (all MP)', on: selectedUnit.isEntrenched, run: handleEntrench, show: true },
+                      { key: 'box', icon: <Square size={16} />, label: selectedUnit.isBoxFormation ? 'Disband square (1 MP)' : 'Form square (1 MP)', on: selectedUnit.isBoxFormation, run: handleToggleBox, show: selectedUnit.type === 'line_infantry' },
+                      { key: 'pal', icon: <Fence size={16} />, label: selectedUnit.isPalisaded ? 'Remove palisades' : 'Erect palisades', on: selectedUnit.isPalisaded, run: handleTogglePalisade, show: selectedUnit.type === 'cannon' },
+                    ].filter(b => b.show).map(b => (
+                      <button
+                        key={b.key}
+                        onClick={b.run}
+                        disabled={selectedUnit.mp < 1}
+                        title={b.label}
+                        aria-label={b.label}
+                        aria-pressed={b.on}
+                        className={cn("h-10 w-10 border border-[#141414] flex items-center justify-center disabled:opacity-30", b.on ? "bg-[#141414] text-[#E4E3E0]" : "bg-white")}
+                      >
+                        {b.icon}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : (
+              <p className="text-[10px] font-mono uppercase opacity-50 px-1 truncate">
+                {humanTurn ? 'Tap a regiment to give it orders' : "The AI general is moving"}
+              </p>
+            )}
+          </div>
+          <button
+            onClick={() => togglePanel('left')}
+            className={cn("h-10 px-3 border border-[#141414] flex items-center gap-1.5 text-[10px] uppercase font-bold", isLeftSidebarOpen ? "bg-[#141414] text-[#E4E3E0]" : "bg-white")}
+            aria-expanded={isLeftSidebarOpen}
+          >
+            <Users size={14} /> Intel
+          </button>
+          <button
+            onClick={() => togglePanel('right')}
+            className={cn("h-10 px-3 border border-[#141414] flex items-center gap-1.5 text-[10px] uppercase font-bold", isRightSidebarOpen ? "bg-[#141414] text-[#E4E3E0]" : "bg-white")}
+            aria-expanded={isRightSidebarOpen}
+          >
+            <Terminal size={14} /> HUD
+          </button>
+          <button
+            onClick={() => {
+              if (!humanTurn || gameState.winner) return;
+              endTurn();
+              setCommandInput('');
+              setCommandError(null);
+            }}
+            disabled={!humanTurn || !!gameState.winner}
+            className="h-10 px-4 ml-auto sm:ml-0 bg-[#141414] text-[#E4E3E0] text-[10px] uppercase font-bold tracking-widest flex items-center gap-1.5 disabled:opacity-40"
+          >
+            {humanTurn ? <>End turn <ChevronRight size={14} /></> : <><Cpu size={14} /> AI's turn</>}
+          </button>
+        </nav>
+      )}
     </div>
   );
 }
