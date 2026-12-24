@@ -7,7 +7,7 @@ import { ProviderIcon } from './ProviderIcon';
 import { CommanderPortrait } from './CommanderPortrait';
 import { BattleRecord, armyOf, generalInfo, sameGround } from '../game/history';
 import { Ending, GameState, Nation, Regiment, Side, Tile } from '../game/types';
-import { ARMY_COLOR, StrengthChart } from './StrengthChart';
+import { armyLabel, ARMY_COLOR, StrengthChart } from './StrengthChart';
 
 const fmt = (n: number) => n.toLocaleString('en-US');
 
@@ -44,11 +44,10 @@ export function CasualtyPanel({ state }: { state: GameState }) {
       <tbody>
         {[1, 2].map(p => {
           const s = sideStats(state, p);
-          const nation = nationOf(state, p);
           return (
             <tr key={p} className="border-t border-[#141414]/10 align-top">
               <td className="py-1.5">
-                <span className="flex items-center gap-1.5 uppercase font-bold"><Key nation={nation} />{NATIONS[nation].adjective}</span>
+                <span className="flex items-center gap-1.5 uppercase font-bold"><Key nation={nationOf(state, p)} />{armyLabel(state, p)}</span>
               </td>
               <td className="py-1.5 text-right">
                 <span className="font-bold">{s.regiments}</span>

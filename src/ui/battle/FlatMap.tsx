@@ -90,6 +90,17 @@ export const FlatMap = ({ state, selected, canCommand, reach, hovered, onHover, 
     const { scrollWidth, clientWidth, scrollHeight } = frame.current!;
     frame.current!.scrollTo((scrollWidth - clientWidth) / 2, scrollHeight);
   }, [battleId]);
+  // The panels at the side slide in and out. What is in the middle of the map stays there.
+  useEffect(() => {
+    const field = frame.current!;
+    let width = field.clientWidth;
+    const watch = new ResizeObserver(() => {
+      field.scrollLeft += (width - field.clientWidth) / 2;
+      width = field.clientWidth;
+    });
+    watch.observe(field);
+    return () => watch.disconnect();
+  }, []);
   const canMarch = selected && canCommand && !selected.isBoxFormation && !selected.isPalisaded && !selected.isEntrenched;
   return (
     <div ref={frame} className={cn('absolute inset-0 overflow-auto flex', compact ? 'p-4' : 'p-12')}>

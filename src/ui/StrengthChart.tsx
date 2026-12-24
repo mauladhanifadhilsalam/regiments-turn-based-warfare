@@ -1,7 +1,10 @@
 import { KeyboardEvent, PointerEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { snapshot } from '../game/battle';
-import { NATIONS, nationOf } from '../game/engine';
-import { GameState, Nation, TurnSnapshot } from '../game/types';
+import { nationOf } from '../game/engine';
+import { GameState, Nation, Side, TurnSnapshot } from '../game/types';
+
+/** What a side is called in this battle: British, or Coalition in the operation. */
+export const armyLabel = ({ terms }: Pick<GameState, 'terms'>, player: number) => terms.armies[player as Side].name.replace(/^The /, '');
 
 /** Army colours (the same red and blue as the map), checked for colour-blind separation on white. */
 export const ARMY_COLOR: Record<Nation, string> = { british: '#dc2626', french: '#2563eb' };
@@ -18,8 +21,7 @@ interface Point extends TurnSnapshot {
 /** Each army's men after every turn of the battle, with a crosshair readout and a table view. */
 export function StrengthChart({ state }: { state: GameState }) {
   const points = useMemo<Point[]>(() => {
-    const name = (p: number) => NATIONS[nationOf(state, p)].adjective;
-    const pts: Point[] = state.timeline.map(s => ({ ...s, label: s.player === 0 ? 'Start of battle' : `Turn ${s.turn} · after the ${name(s.player)}` }));
+    const pts: Point[] = state.timeline.map(s => ({ ...s, label: s.player === 0 ? 'Start of battle' : `Turn ${s.turn} · after the ${armyLabel(state, s.player)}` }));
     // A battle won mid-turn (an army destroyed, a Command Center taken) ends between snapshots.
     const now = snapshot(state, state.turn, state.currentPlayer);
     const last = pts[pts.length - 1];
@@ -55,7 +57,7 @@ export function StrengthChart({ state }: { state: GameState }) {
   const every = Math.max(1, Math.ceil(turnEnds.length / 10));
   const xTicks = turnEnds.filter((_, k) => k % every === 0);
 
-  const sides = [1, 2].map(p => ({ player: p, nation: nationOf(state, p), color: ARMY_COLOR[nationOf(state, p)] }));
+  const sides = [1, 2].map(p => ({ player: p, name: armyLabel(state, p), color: ARMY_COLOR[nationOf(state, p)] }));
   const path = (p: number) => points.map((pt, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(pt.men[p]).toFixed(1)}`).join('');
 
   // End labels only when they will not collide; the legend and readout carry the values otherwise.
@@ -87,7 +89,7 @@ export function StrengthChart({ state }: { state: GameState }) {
         {sides.map(s => (
           <span key={s.player} className="flex items-center gap-1.5">
             <svg width="16" height="4" aria-hidden><line x1="0" y1="2" x2="16" y2="2" stroke={s.color} strokeWidth="2" strokeLinecap="round" /></svg>
-            {NATIONS[s.nation].adjective} (P{s.player})
+            {s.name} (P{s.player})
           </span>
         ))}
       </div>
@@ -97,7 +99,7 @@ export function StrengthChart({ state }: { state: GameState }) {
           viewBox={`0 0 ${W} ${H}`}
           className="w-full h-auto block outline-none focus-visible:ring-1 focus-visible:ring-[#141414]"
           role="img"
-          aria-label={`Men in each army after every turn. ${sides.map(s => `${NATIONS[s.nation].adjective}: ${fmt(points[0].men[s.player])} to ${fmt(points[n - 1].men[s.player])}`).join('; ')}.`}
+          aria-label={`Men in each army after every turn. ${sides.map(s => `${s.name}: ${fmt(points[0].men[s.player])} to ${fmt(points[n - 1].men[s.player])}`).join('; ')}.`}
           tabIndex={0}
           onKeyDown={onKey}
           onBlur={() => setActive(null)}
@@ -144,7 +146,7 @@ export function StrengthChart({ state }: { state: GameState }) {
               <div key={s.player} className="flex items-center gap-1.5 whitespace-nowrap">
                 <svg width="10" height="4" aria-hidden><line x1="0" y1="2" x2="10" y2="2" stroke={s.color} strokeWidth="2" strokeLinecap="round" /></svg>
                 <span className="font-bold text-[#141414] tabular-nums">{fmt(cur.men[s.player])}</span>
-                <span className="text-[#141414]/60">men · {cur.regiments[s.player]} regts · {NATIONS[s.nation].adjective}</span>
+                <span className="text-[#141414]/60">men · {cur.regiments[s.player]} regts · {s.name}</span>
               </div>
             ))}
           </div>
@@ -157,7 +159,7 @@ export function StrengthChart({ state }: { state: GameState }) {
             <thead className="sticky top-0 bg-[#f5f5f4] text-[#141414]/60 uppercase">
               <tr>
                 <th className="text-left font-normal px-2 py-1">When</th>
-                {sides.map(s => <th key={s.player} className="text-right font-normal px-2 py-1">{NATIONS[s.nation].adjective} men (regts)</th>)}
+                {sides.map(s => <th key={s.player} className="text-right font-normal px-2 py-1">{s.name} men (regts)</th>)}
               </tr>
             </thead>
             <tbody>
