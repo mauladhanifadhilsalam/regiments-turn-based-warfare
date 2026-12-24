@@ -41,7 +41,7 @@ export const temperOf = (seed: number, side: Side): Temper => {
  * defender who gives ground to save men loses it too. Found by letting bots with
  * different values play each other.
  */
-const CARE = { attacks: 0.6, defends: 0.7, meets: 1.6 };
+const CARE = { attacks: 0.6, defends: 0.95, meets: 1.6, endless: 0.6 };
 
 /** Men count for more as an army comes closer to this share of losses. Used where no break point is set. */
 const USUAL_BREAK = 0.4;
@@ -100,7 +100,7 @@ const outlookFor = (state: GameState, side: Side, temper: Temper): Outlook => {
   return {
     side,
     temper,
-    caution: temper.caution * (attacker === null ? CARE.meets : attacker === side ? CARE.attacks : CARE.defends),
+    caution: temper.caution * (turnLimit === null ? CARE.endless : attacker === null ? CARE.meets : attacker === side ? CARE.attacks : CARE.defends),
     defends: attacker !== null && attacker !== side,
     timeLeft: turnLimit === null ? 0.5 : (turnLimit - state.turn) / turnLimit,
     answered: !(state.turn === turnLimit && side !== firstPlayer),
@@ -120,41 +120,34 @@ const worthOfMan = (state: GameState, side: Side) => {
   return 100 / limit / Math.max(0.5, Math.min(1, spare + 0.25));
 };
 
-/** A way an enemy regiment could hurt whoever stands on a tile on its next turn, from where it would probably do so. */
-interface Threat { foe: string; from: Regiment; chance: number; melee?: 'charge' }
+/** An enemy regiment that could hurt whoever stands on a tile on its next turn, from where it would probably do so. */
+interface Threat { from: Regiment; chance: number }
 
-const threatsTo = (tile: Point, foes: Regiment[]): Threat[] => {
+/**
+ * Counts on enemy fire only. A bot that also expects bayonet charges digs in less,
+ * and loses slightly more battles for it, even though the enemy does charge.
+ */
+const threatsTo = (tile: Point, foes: Regiment[], defends: boolean): Threat[] => {
   const threats: Threat[] = [];
   for (const foe of foes) {
     const d = distance(foe, tile);
-    /** The foe on the near side of the tile, at most this far from it. */
-    const cameTo = (reach: number): Regiment => {
-      const step = (gap: number) => Math.sign(gap) * Math.min(reach, Math.abs(gap));
-      return { ...foe, x: tile.x + step(foe.x - tile.x), y: tile.y + step(foe.y - tile.y), isEntrenched: false, isBoxFormation: false };
-    };
-    // Every attack costs 1 MP, and so does leaving earthworks or breaking up a square. Hills and corners cost some more.
-    const march = foe.isPalisaded ? 0 : (foe.maxMp - (foe.isEntrenched || foe.isBoxFormation ? 2 : 1)) * 0.8;
+    // Every attack costs 1 MP, and hills and corners cost some more. A regiment behind earthworks
+    // tends to stay there, unless it is on its way to a defender.
+    const march = foe.isPalisaded || foe.isBoxFormation ? 0 : (foe.maxMp - (foe.isEntrenched && !defends ? 2 : 1)) * 0.8;
     if (d <= foe.range) {
-      threats.push({ foe: foe.id, from: foe, chance: isTargetInFiringLine(foe, tile.x, tile.y) ? 0.8 : foe.isPalisaded ? 0 : 0.5 });
+      threats.push({ from: foe, chance: isTargetInFiringLine(foe, tile.x, tile.y) ? 0.8 : foe.isPalisaded ? 0 : 0.5 });
     } else if (d <= foe.range + march) {
-      // Guess that it stops at its full range.
-      threats.push({ foe: foe.id, from: cameTo(foe.range), chance: 0.4 });
+      // Guess that it comes straight on and stops at its full range.
+      const step = (gap: number) => Math.sign(gap) * Math.min(foe.range, Math.abs(gap));
+      threats.push({ from: { ...foe, x: tile.x + step(foe.x - tile.x), y: tile.y + step(foe.y - tile.y), isEntrenched: false, isBoxFormation: false }, chance: 0.4 });
     }
-    if (foe.type === 'line_infantry' && d <= 1 + march) threats.push({ foe: foe.id, from: cameTo(1), chance: d === 1 ? 0.8 : 0.5, melee: 'charge' });
   }
   return threats;
 };
 
-/** Men a regiment will probably lose before it can act again. A foe that can fire or charge does whichever hurts more. */
-const expectedLoss = (unit: Regiment, terrain: Tile['terrain'], threats: Threat[]) => {
-  let sum = 0, worst = 0, foe = '';
-  for (const t of threats) {
-    const loss = t.chance * calculateDamage(t.from, unit, terrain, average, t.melee);
-    if (t.foe !== foe) { sum += worst; worst = 0; foe = t.foe; }
-    worst = Math.max(worst, loss);
-  }
-  return Math.min(unit.men, sum + worst);
-};
+/** Men a regiment will probably lose before it can act again. */
+const expectedLoss = (unit: Regiment, terrain: Tile['terrain'], threats: Threat[]) =>
+  Math.min(unit.men, threats.reduce((sum, { from, chance }) => sum + chance * calculateDamage(from, unit, terrain, average), 0));
 
 /** The best thing a regiment can do now, as its first order, or null to leave it as it is. */
 const nextOrder = (state: GameState, unit: Regiment, look: Outlook, mayMove: boolean): string | null => {
@@ -191,7 +184,8 @@ const nextOrder = (state: GameState, unit: Regiment, look: Outlook, mayMove: boo
     } else if (goal) {
       worth -= temper.drive * urgency * (isGun ? 0.5 * Math.max(0, goal[k] - 5) : goal[k]);
     }
-    return worth + 0.35 * Math.min(4, mates.filter(m => distance(m, tile) <= 2).length);
+    // A defender has to keep its line closed. An attacker that huddles together gets nowhere.
+    return worth + (defends ? 0.35 * Math.min(4, mates.filter(m => distance(m, tile) <= 2).length) : 0);
   };
 
   let best: { order: string | null; score: number } = { order: null, score: -Infinity };
@@ -214,7 +208,7 @@ const nextOrder = (state: GameState, unit: Regiment, look: Outlook, mayMove: boo
     }
     const there: Regiment = moved ? { ...marcher, x: tile.x, y: tile.y, facing, mp: marcher.mp - cost } : unit;
     const ground = worthOfGround(tile, k);
-    const threats = answered ? threatsTo(tile, foes) : [];
+    const threats = answered ? threatsTo(tile, foes, defends) : [];
     const mayDigIn = tile.terrain !== 'capture_point' && !there.isEntrenched;
 
     /** Scores standing here as `after`, digging in or forming a square if that helps. The first order decides what is done now. */
