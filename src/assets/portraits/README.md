@@ -1,6 +1,6 @@
 # Commander portraits
 
-Head-and-shoulders crops (256×256 JPEG) of portraits on Wikimedia Commons, one for each commander the game offers by name. Every source painting or engraving is in the public domain: the artists died more than 70 years ago, and Commons treats faithful photographs of two-dimensional public-domain works as public domain too (PD-Art; Creative Commons Public Domain Mark). Each was found as the lead image of the person's English Wikipedia article, checked on its Commons file page, downloaded, and cropped around the detected face.
+Head-and-shoulders crops (256×256 JPEG) of portraits on Wikimedia Commons, one for each commander the game offers by name. Every source painting or engraving is in the public domain: the artists died more than 70 years ago (where none is recorded, Commons marks the work as public domain), and Commons treats faithful photographs of two-dimensional public-domain works as public domain too (PD-Art; Creative Commons Public Domain Mark). Each was found as the lead image of the person's English Wikipedia article, checked on its Commons file page, downloaded, and cropped around the face.
 
 | Commander | File | Artist | Date | Source |
 | :--- | :--- | :--- | :--- | :--- |
@@ -24,10 +24,12 @@ Head-and-shoulders crops (256×256 JPEG) of portraits on Wikimedia Commons, one 
 | General Gneisenau | `general-gneisenau.jpg` | George Dawe (1781–1829) | 1818 | [George Dawe, Field Marshal August Neidhardt, Count of Gneisenau (1760–1831), 1818.jpg](https://commons.wikimedia.org/wiki/File:George_Dawe,_Field_Marshal_August_Neidhardt,_Count_of_Gneisenau_(1760%E2%80%931831),_1818.jpg) |
 | General Scharnhorst | `general-scharnhorst.jpg` | Circle of Friedrich Bury (1763–1823) | Probably 1810s | [Friedrich Bury - Bildnis des Generals von Scharnhorst.jpg](https://commons.wikimedia.org/wiki/File:Friedrich_Bury_-_Bildnis_des_Generals_von_Scharnhorst.jpg) |
 | General Yorck | `general-yorck.jpg` | Ernst Gebauer (1782–1865) | 1835 | [Ludwig Yorck von Wartenburg.jpg](https://commons.wikimedia.org/wiki/File:Ludwig_Yorck_von_Wartenburg.jpg) |
+| General Bülow | `general-bulow.jpg` | Unknown artist | Published 1906 | [Friedrich Wilhelm Freiherr von Bulow.jpg](https://commons.wikimedia.org/wiki/File:Friedrich_Wilhelm_Freiherr_von_Bulow.jpg) |
 | General Kleist | `general-kleist.jpg` | Hermann Scherenberg (1826–1897) | 1863 | [Hermann Scherenberg-Friedrich Graf Kleist von Nollendorf.jpg](https://commons.wikimedia.org/wiki/File:Hermann_Scherenberg-Friedrich_Graf_Kleist_von_Nollendorf.jpg) |
 | General Zieten | `general-zieten.jpg` | Franz Krüger (1797–1857) | 1848 | [GrafVonZieten.png](https://commons.wikimedia.org/wiki/File:GrafVonZieten.png) |
 | General Clausewitz | `general-clausewitz.jpg` | Karl Wilhelm Wach (1787–1845) | 19th century | [Clausewitz.jpg](https://commons.wikimedia.org/wiki/File:Clausewitz.jpg) |
 | Marshal Kutuzov | `marshal-kutuzov.jpg` | R. M. Volkov (1776–1831) | between 1812 and 1830 | [Kutuzov by Volkov.jpg](https://commons.wikimedia.org/wiki/File:Kutuzov_by_Volkov.jpg) |
+| General Barclay | `general-barclay.jpg` | George Dawe (1781–1829) | 1829 | [Barclay de Tolly (Dawe) (cropped).jpg](https://commons.wikimedia.org/wiki/File:Barclay_de_Tolly_(Dawe)_(cropped).jpg) |
 | General Bagration | `general-bagration.jpg` | George Dawe (1781–1829) | no later than 1825 | [George Dawe - Portrait of General Pyotr Bagration (1765-1812) - Google Art Project.jpg](https://commons.wikimedia.org/wiki/File:George_Dawe_-_Portrait_of_General_Pyotr_Bagration_(1765-1812)_-_Google_Art_Project.jpg) |
 | General Yermolov | `general-yermolov.jpg` | George Dawe (1781–1829) | 1824 | [Alexei-jermolov.jpg](https://commons.wikimedia.org/wiki/File:Alexei-jermolov.jpg) |
 | General Raevsky | `general-raevsky.jpg` | George Dawe (1781–1829) | before 1825 | [Rajevskij N N.jpg](https://commons.wikimedia.org/wiki/File:Rajevskij_N_N.jpg) |

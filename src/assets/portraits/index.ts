@@ -18,10 +18,12 @@ import marshalBlucher from './marshal-blucher.jpg';
 import generalGneisenau from './general-gneisenau.jpg';
 import generalScharnhorst from './general-scharnhorst.jpg';
 import generalYorck from './general-yorck.jpg';
+import generalBulow from './general-bulow.jpg';
 import generalKleist from './general-kleist.jpg';
 import generalZieten from './general-zieten.jpg';
 import generalClausewitz from './general-clausewitz.jpg';
 import marshalKutuzov from './marshal-kutuzov.jpg';
+import generalBarclay from './general-barclay.jpg';
 import generalBagration from './general-bagration.jpg';
 import generalYermolov from './general-yermolov.jpg';
 import generalRaevsky from './general-raevsky.jpg';
@@ -56,10 +58,12 @@ export const PORTRAITS: Record<string, string> = {
   'General Gneisenau': generalGneisenau,
   'General Scharnhorst': generalScharnhorst,
   'General Yorck': generalYorck,
+  'General Bülow': generalBulow,
   'General Kleist': generalKleist,
   'General Zieten': generalZieten,
   'General Clausewitz': generalClausewitz,
   'Marshal Kutuzov': marshalKutuzov,
+  'General Barclay': generalBarclay,
   'General Bagration': generalBagration,
   'General Yermolov': generalYermolov,
   'General Raevsky': generalRaevsky,
