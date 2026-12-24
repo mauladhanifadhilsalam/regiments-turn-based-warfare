@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Lod, V3 } from '../core/GeoBuilder';
-import { Nation } from '../../game/types';
+import { Faction } from '../../game/types';
 import { clamp } from '../core/constants';
 import { Batch, BatchSet } from './batches';
 import {
@@ -183,7 +183,7 @@ export interface RiderKit extends HumanKit {
   legs: { frontUpper: Batch; frontLower: Batch; hindUpper: Batch; hindLower: Batch };
 }
 
-export const footKit = (B: BatchSet, kind: FootKind, weapon: FootWeapon | null, n: Nation, lod: Lod): FootKit => {
+export const footKit = (B: BatchSet, kind: FootKind, weapon: FootWeapon | null, n: Faction, lod: Lod): FootKit => {
   const many = kind === 'line' ? 192 : 48;
   const k = `${kind}:${n}:${lod}`;
   return {
@@ -197,7 +197,7 @@ export const footKit = (B: BatchSet, kind: FootKind, weapon: FootWeapon | null, 
   };
 };
 
-export const riderKit = (B: BatchSet, body: RiderBody, weapon: RiderWeapon, coat: number, n: Nation, lod: Lod): RiderKit => {
+export const riderKit = (B: BatchSet, body: RiderBody, weapon: RiderWeapon, coat: number, n: Faction, lod: Lod): RiderKit => {
   const k = `${body}:${n}:${lod}`, h = `${coat}:${lod}`;
   return {
     body: B.get(`r-body:${k}`, () => buildRiderBody(body, n, lod), 32),

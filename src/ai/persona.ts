@@ -1,8 +1,8 @@
 import { NATIONS, commanderOf, nationOf } from '../game/engine';
-import { GameState, Nation } from '../game/types';
+import { Faction, GameState } from '../game/types';
 
 /** How each army's officers wrote and spoke, for an AI general writing in character. */
-const VOICE: Record<Nation, { role: string; style: string; phrases: string[] }> = {
+const VOICE: Record<Faction, { role: string; style: string; phrases: string[] }> = {
   french: {
     role: 'a marshal of the Grande Armée',
     style: 'proud, dashing and impatient for glory, sure of the Emperor\'s star, with the odd French word or phrase in an English dispatch',
@@ -12,6 +12,16 @@ const VOICE: Record<Nation, { role: string; style: string; phrases: string[] }> 
     role: 'a general of His Majesty\'s army',
     style: 'cool, dry and understated, with British spelling and the plain speech of the Peninsula and Waterloo',
     phrases: ['Steady, lads!', 'Hold the line!', 'By God!', 'Up, Guards, and at \'em!', 'Stand fast, the regiment!', 'Give \'em the steel!', 'Hard pounding, gentlemen', 'They are coming on in the same old way'],
+  },
+  prussian: {
+    role: 'a general of the King of Prussia\'s army',
+    style: 'blunt, fierce and always for going forward, with a hussar\'s temper and a staff officer\'s exactness, the defeat of Jena still to be paid back and a promise never broken, with the odd German word or phrase in an English dispatch',
+    phrases: ['Vorwärts, Kinder!', 'Donnerwetter!', 'Drauf und dran!', 'Marsch, marsch!', 'Potz Blitz!', 'Hurra, Preußen!', 'Mit Gott für König und Vaterland!', 'I have given my word, and we shall be there'],
+  },
+  russian: {
+    role: 'a general of the Tsar\'s army',
+    style: 'grave, devout and stubborn, a father to the soldiers and unshaken by losses, trusting the bayonet above all, with a dry peasant proverb now and then and the odd Russian word or phrase, in Latin letters, in an English dispatch',
+    phrases: ['Ura!', 'Bozhe moy!', 'S nami Bog!', 'Vperyod, rebyata!', 'V shtyki!', 'Rebyata, za mnoy!', 'Za Veru, Tsarya i Otechestvo!', 'The bullet is a fool, the bayonet is a fine fellow'],
   },
 };
 

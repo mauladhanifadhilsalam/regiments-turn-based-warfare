@@ -2,6 +2,11 @@ export type UnitType = 'line_infantry' | 'light_infantry' | 'cannon' | 'hussars'
 
 /** The army a player commands; decides regiment names, uniforms, colours and flags. */
 export type Nation = 'british' | 'french';
+/**
+ * Every army with its own models, commanders and voice. The Prussians and Russians cannot be
+ * chosen in a battle yet: move them into Nation and the type checker lists what is left to wire up.
+ */
+export type Faction = Nation | 'prussian' | 'russian';
 export type Facing = 'north' | 'south' | 'east' | 'west';
 
 export interface Regiment {

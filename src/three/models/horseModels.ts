@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { GeoBuilder, Lod, Ring, V3 } from '../core/GeoBuilder';
-import { Nation } from '../../game/types';
+import { Faction } from '../../game/types';
 import {
   BLACK, BRASS, GOLD, IRON, LEATHER, STEEL, TORSO_SEG, WHITE, buildForearm, buildMusket, buildShin, buildThigh, buildUpperArm,
-  crossbelt, drawHead, drawTorso, frenchShako, torsoRings,
+  closedCoat, collarPiping, crossbelt, drawHead, drawTorso, frenchShako, kiwer, oilskinShako, shoulderStraps, skullShako, torsoRings,
 } from './soldierModels';
 import { RIDER_UNIFORMS, RiderBody, RiderUniform } from './uniforms';
 
@@ -65,7 +65,7 @@ const horseShade = (b: GeoBuilder) => b.shade((_x, y, z, _nx, ny) => {
   return belly * flank;
 });
 
-export const buildHorseTrunk = (variant: number, n: Nation, body: RiderBody, lod: Lod = 0, saddled = true) => {
+export const buildHorseTrunk = (variant: number, n: Faction, body: RiderBody, lod: Lod = 0, saddled = true) => {
   const H = coatOf(variant), u = RIDER_UNIFORMS[n][body];
   const b = new GeoBuilder(lod);
   const rings = trunkRings();
@@ -107,6 +107,12 @@ export const buildHorseTrunk = (variant: number, n: Nation, body: RiderBody, lod
   } else {
     b.surf('leather', 'z').patch(skin, -0.14, 0.14, -0.07, 0.05, 0.0105, 8, 5, '#5d4027');
   }
+  if (u.lance) {
+    // A Cossack's lance, its butt in the right stirrup's bucket and slung by a thong at the arm.
+    b.surf('wood').rod([-0.121, 0.25, 0.042], [-0.137, 1.0, -0.128], 0.0056, u.lance, b.seg(8), 0.0048);
+    b.surf('leather').limb([-0.121, 0.238, 0.045], [-0.1212, 0.268, 0.038], 0.0175, 0.0175, LEATHER);
+    b.surf('steel').loft([{ c: [-0.137, 0.995, -0.127], a: 0.0062, b: 0.0062 }, { c: [-0.1375, 1.018, -0.132], a: 0.0085, b: 0.0045 }, { c: [-0.1385, 1.066, -0.143], a: 0.0006, b: 0.0006 }], 6, STEEL, { caps: true });
+  }
   b.surf(u.sheepskin ? 'fur' : 'leather');
   for (const s of [-1, 1]) b.ball(1, u.sheepskin ? (u.sheepskin === WHITE ? WHITE : '#3a342d') : '#5d4027', { p: [s * 0.036, 0.388, 0.067], s: [0.0185, 0.021, 0.026], r: [0.5, 0, s * 0.5] }, 1);
   // Valise strapped behind, with a laced end in the facing colour.
@@ -146,7 +152,7 @@ export const buildHorseHead = (variant: number, lod: Lod = 0, bridled = true) =>
     { c: rel(0.403, 0.361), a: 0.0162, b: 0.0176, n: 2.4, color: H.dark }, { c: rel(0.39, 0.369), a: 0.0135, b: 0.0135, n: 2.4 }, { c: rel(0.383, 0.372), a: 0.0055, b: 0.0055 },
   ];
   b.loft(face, 11, H.coat, { ref: [0, 0.65, 0.76], caps: true });
-  if (H.blaze && lod < 2) b.ball(1, '#e9e2d6', { p: rel(0.481, 0.3215), s: [0.0068, 0.042, 0.0062], r: [0.76, 0, 0] }, 1);
+  if (H.blaze && lod < 2) b.ball(1, '#e9e2d6', { p: rel(0.486, 0.3268), s: [0.0068, 0.036, 0.0038], r: [-0.565, 0, 0] }, 1); // lying down the slope of the face
   for (const s of [-1, 1]) {
     // Ears, eyes, nostrils.
     b.surf('hide').loft([
@@ -240,14 +246,18 @@ export const buildHorseLowerLeg = (variant: number, front: boolean, lod: Lod = 0
 
 const RIDER_LEG = { hip: [0.036, 0.424, 0.006] as V3, knee: [0.0905, 0.374, 0.078] as V3, ankle: [0.0965, 0.27, 0.04] as V3 };
 
-const riderHat = (b: GeoBuilder, u: RiderUniform, n: Nation) => {
+const riderHat = (b: GeoBuilder, u: RiderUniform, n: Faction) => {
   if (u.headgear === 'shako') {
     frenchShako(b, u.plume, true, { cords: WHITE, body: n === 'british' ? '#2b3a63' : BLACK });
     return;
   }
-  // Busby or colpack: a fur cap with its cloth bag falling to the right, cords and a tall plume.
-  const fur = u.headgear === 'colpack' ? '#4a3524' : n === 'british' ? '#4d3a2a' : '#352b24';
-  const h = u.headgear === 'colpack' ? 0.066 : 0.078, y = 0.0535;
+  if (u.headgear === 'oilskin') return oilskinShako(b);
+  if (u.headgear === 'skull') return skullShako(b, u.plume, u.braid ?? WHITE);
+  if (u.headgear === 'kiwer') return kiwer(b, { plume: u.plume, tall: true, cords: u.braid ?? WHITE });
+  // Busby, colpack or Cossack papakha: a fur cap with its cloth bag falling to the right, cords and (but for the Cossacks) a tall plume.
+  const papakha = u.headgear === 'papakha';
+  const fur = papakha ? '#2d2824' : u.headgear === 'colpack' ? '#4a3524' : n === 'british' ? '#4d3a2a' : '#352b24';
+  const h = u.headgear === 'colpack' ? 0.066 : papakha ? 0.071 : 0.078, y = 0.0535;
   b.surf('fur').lathe([[0.0355, y - 0.003], [0.0405, y + 0.004], [0.042, y + h * 0.5], [0.0435, y + h * 0.86], [0.039, y + h], [0.001, y + h + 0.002]], 16, fur, { caps: false, p: [0, 0, -0.001] });
   b.surf('wool').loft([
     { c: [-0.004, y + h - 0.003, -0.002], a: 0.026, b: 0.026 }, { c: [-0.03, y + h + 0.0065, -0.002], a: 0.0165, b: 0.021 },
@@ -262,25 +272,27 @@ const riderHat = (b: GeoBuilder, u: RiderUniform, n: Nation) => {
       b.rod(pt(i), pt(i + 1), 0.0019, u.braid ?? WHITE, 4);
     }
   }
+  if (papakha) return;
   b.surf('fur').loft([
     { c: [0.016, y + h - 0.006, 0.036], a: 0.0036, b: 0.0036, color: n === 'british' ? '#b3261e' : u.plume }, { c: [0.0165, y + h + 0.018, 0.0355], a: 0.0068, b: 0.0068 },
     { c: [0.017, y + h + 0.034, 0.035], a: 0.0078, b: 0.0078, color: u.plume }, { c: [0.018, y + h + 0.068, 0.0335], a: 0.0068, b: 0.0068 }, { c: [0.0185, y + h + 0.084, 0.0325], a: 0.0018, b: 0.0018 },
   ], 7, u.plume, { caps: true });
 };
 
-export const buildRiderBody = (body: RiderBody, n: Nation, lod: Lod = 0) => {
+export const buildRiderBody = (body: RiderBody, n: Faction, lod: Lod = 0) => {
   const u = RIDER_UNIFORMS[n][body], dy = RIDER_LIFT;
   const b = new GeoBuilder(lod);
   const rings = torsoRings(u.coat, u.breeches, dy);
   const skin = drawTorso(b, rings);
-  // Thighs gripping the saddle, boots in the stirrups.
+  // Thighs gripping the saddle, boots in the stirrups (under a hussar's overalls, if he wears them).
+  const boots = body === 'hussar' && !u.overalls, stripe = u.overalls ?? (body === 'chasseur' ? u.facing : null);
   for (const s of [-1, 1]) {
     const h = RIDER_LEG.hip, k = RIDER_LEG.knee, a = RIDER_LEG.ankle;
     const p = (v: V3, x = 0, y = 0, z = 0): V3 => [s * (v[0] + x), v[1] + y, v[2] + z];
     b.surf('wool').loft([
       { c: p(h, -0.012, 0.002, -0.014), a: 0.018, b: 0.018 }, { c: p(h), a: 0.0262, b: 0.0278 }, { c: [s * 0.066, 0.405, 0.044], a: 0.0238, b: 0.0252 },
       { c: p(k, -0.004, 0.003, -0.008), a: 0.0195, b: 0.0205 }, { c: p(k, 0.001, -0.012, 0.004), a: 0.0186, b: 0.0195 },
-      { c: [s * 0.0935, 0.34, 0.068], a: 0.0182, b: 0.0205, color: body === 'hussar' ? '#2b2723' : u.breeches, surf: body === 'hussar' ? 'leather' : 'wool' },
+      { c: [s * 0.0935, 0.34, 0.068], a: 0.0182, b: 0.0205, color: boots ? '#2b2723' : u.breeches, surf: boots ? 'leather' : 'wool' },
       { c: [s * 0.0955, 0.306, 0.053], a: 0.0165, b: 0.0188 }, { c: p(a, 0, 0.004, 0), a: 0.0138, b: 0.0155, color: '#2b2723', surf: 'leather' }, { c: p(a, 0, -0.016, 0.002), a: 0.013, b: 0.0155 },
     ], 10, u.breeches, { caps: true });
     b.surf('leather').loft([
@@ -293,11 +305,13 @@ export const buildRiderBody = (body: RiderBody, n: Nation, lod: Lod = 0) => {
         .box(0.036, 0.0032, 0.0095, STEEL, { p: p(a, 0.001, -0.0275, 0.016) });
       b.limb(p(a, 0, -0.01, -0.018), p(a, 0, -0.008, -0.036), 0.0022, 0.0022, STEEL);
       b.surf('leather').limb(p(a, 0.001, 0.014, 0.014), [s * 0.079, 0.392, 0.024], 0.0022, 0.0066, LEATHER);
-      if (body === 'chasseur') b.surf('wool').limb([s * 0.082, 0.42, 0.02], [s * 0.1085, 0.376, 0.07], 0.0028, 0.0062, u.facing).limb([s * 0.111, 0.366, 0.074], [s * 0.1115, 0.285, 0.044], 0.0028, 0.0062, u.facing);
+      if (stripe) b.surf('wool').limb([s * 0.082, 0.42, 0.02], [s * 0.1085, 0.376, 0.07], 0.0028, 0.0062, stripe).limb([s * 0.111, 0.366, 0.074], [s * 0.1115, 0.285, 0.044], 0.0028, 0.0062, stripe);
     }
   }
   // Collar.
   b.surf('wool').sheet((x, v) => { const t = (0.06 + x * 0.88) * Math.PI * 2, r = 0.0238 - v * 0.0012; return [Math.sin(t) * r, 0.3585 + dy + v * 0.0225, Math.cos(t) * r]; }, 14, 1, u.facing, '#3a332c');
+  if (u.piping) collarPiping(b, u.piping, dy);
+  if (u.straps) shoulderStraps(b, u.straps, dy);
   if (u.braid) {
     // Rows of braid with three lines of buttons across the dolman.
     const rows = lod === 0 ? 11 : lod === 1 ? 7 : 4;
@@ -313,6 +327,11 @@ export const buildRiderBody = (body: RiderBody, n: Nation, lod: Lod = 0) => {
     // Barrelled sash.
     b.surf('wool').strap(skin, [[0, 0.2375 + dy], [0.25, 0.2375 + dy], [0.5, 0.2375 + dy], [0.75, 0.2375 + dy], [1, 0.2375 + dy]], 0.0195, 0.0036, u.sash, 20);
     if (lod === 0) for (let i = 0; i < 14; i++) { const s = skin(i / 14, 0.2375 + dy); b.surf('linen').box(0.0052, 0.0205, 0.0025, u.braid, { p: [s.p.x + s.n.x * 0.004, s.p.y, s.p.z + s.n.z * 0.004], r: [0, Math.atan2(s.n.x, s.n.z), 0] }); }
+  } else if (u.buttons !== undefined) {
+    // A closed coat, double-breasted or fastened with hidden hooks, and a sash or girdle.
+    if (u.buttons) closedCoat(b, skin, u.coat, u.buttons, dy);
+    else if (lod < 2) b.surf('wool').strap(skin, [[0.03, 0.25 + dy], [0.03, 0.357 + dy]], 0.0034, 0.0026, u.piping ?? u.facing, 7);
+    b.surf('wool').strap(skin, [[0, 0.239 + dy], [0.25, 0.239 + dy], [0.5, 0.239 + dy], [0.75, 0.239 + dy], [1, 0.239 + dy]], 0.0185, 0.0036, u.sash, 18);
   } else {
     // Light dragoon plastron or the chasseur's pointed lapels, over a striped girdle.
     b.surf('wool').patch(skin, -0.105, 0.105, 0.25 + dy, 0.348 + dy, 0.0022, 8, 7, n === 'british' ? u.facing : u.coat, (x, v) => [0.5 + (x - 0.5) * (0.6 + 0.4 * v), v]);
@@ -322,7 +341,7 @@ export const buildRiderBody = (body: RiderBody, n: Nation, lod: Lod = 0) => {
       b.strap(skin, [[0, 0.239 + dy], [0.25, 0.239 + dy], [0.5, 0.239 + dy], [0.75, 0.239 + dy], [1, 0.239 + dy]], 0.0165, 0.0034, u.sash, 18);
     }
   }
-  crossbelt(b, skin, 1, WHITE, 0.0115, dy, 0.0045);
+  crossbelt(b, skin, 1, u.belts ?? WHITE, 0.0115, dy, 0.0045);
   if (lod < 2) b.surf('leather').box(0.032, 0.021, 0.012, BLACK, { p: [-0.016, 0.272 + dy, -0.0475], r: [0, 0, -0.35] }).surf('brass').ball(0.0045, BRASS, { p: [-0.016, 0.272 + dy, -0.054], s: [1, 1, 0.3] }, 1);
   if (u.pelisse) {
     // The pelisse slung from the left shoulder, fur at every edge, its empty sleeve swinging.
@@ -354,16 +373,16 @@ export const buildRiderBody = (body: RiderBody, n: Nation, lod: Lod = 0) => {
       b.surf('leather').limb([0.106, 0.302, -0.06], [0.056, 0.43, -0.024], 0.0022, 0.0045, WHITE).limb([0.106, 0.302, -0.038], [0.056, 0.43, -0.008], 0.0022, 0.0045, WHITE);
     }
   }
-  // Steel scabbard hanging at the left side.
-  b.surf('steel');
+  // Scabbard hanging at the left side: steel, or a Cossack's leather.
+  b.surf(u.scabbard ? 'leather' : 'steel');
   const sc: V3[] = [[0.071, 0.408, -0.022], [0.099, 0.345, -0.066], [0.114, 0.278, -0.121], [0.1165, 0.226, -0.183]];
-  for (let i = 0; i < 3; i++) b.limb(sc[i], sc[i + 1], 0.0062, 0.0115, STEEL, 0.0015);
+  for (let i = 0; i < 3; i++) b.limb(sc[i], sc[i + 1], 0.0062, 0.0115, u.scabbard ?? STEEL, 0.0015);
   if (body === 'chasseur' && n === 'french' && lod < 2) for (const s of [-1, 1]) b.surf('wool').ball(1, '#2f7a46', { p: [s * 0.064, 0.355 + dy, 0], s: [0.02, 0.006, 0.02] }, 1);
   b.shade((x, y, _z, _nx, ny) => (1 - Math.max(0, 1 - Math.hypot((Math.abs(x) - 0.058) / 0.02, (y - 0.3 - dy) / 0.045)) * 0.28) * (0.9 + 0.1 * ny));
   return b.build();
 };
 
-export const buildRiderHead = (body: RiderBody, n: Nation, lod: Lod = 0) => {
+export const buildRiderHead = (body: RiderBody, n: Faction, lod: Lod = 0) => {
   const b = new GeoBuilder(lod);
   drawHead(b);
   riderHat(b, RIDER_UNIFORMS[n][body], n);
@@ -371,13 +390,13 @@ export const buildRiderHead = (body: RiderBody, n: Nation, lod: Lod = 0) => {
   return b.build();
 };
 
-export const buildRiderUpperArm = (body: RiderBody, n: Nation, lod: Lod) => {
+export const buildRiderUpperArm = (body: RiderBody, n: Faction, lod: Lod) => {
   const u = RIDER_UNIFORMS[n][body];
-  return buildUpperArm(u.coat, body === 'chasseur' ? { kind: 'epaulette', color: n === 'british' ? GOLD : '#2f7a46' } : { kind: 'strap', color: u.coat }, lod);
+  return buildUpperArm(u.coat, u.shoulders ? u.shoulders : body === 'chasseur' ? { kind: 'epaulette', color: n === 'british' ? GOLD : '#2f7a46' } : { kind: 'strap', color: u.coat }, lod);
 };
-export const buildRiderForearm = (body: RiderBody, n: Nation, lod: Lod) => {
+export const buildRiderForearm = (body: RiderBody, n: Faction, lod: Lod) => {
   const u = RIDER_UNIFORMS[n][body];
-  return buildForearm(u.coat, u.facing, u.braid, lod, WHITE);
+  return buildForearm(u.coat, u.facing, u.braid ?? u.piping ?? null, lod, u.gloves === undefined ? WHITE : u.gloves);
 };
 
 export type RiderWeapon = 'sabre' | 'carbine' | 'guidon';
@@ -408,10 +427,10 @@ const buildLance = (lod: Lod) => {
   return b.build();
 };
 
-export const buildRiderWeapon = (w: RiderWeapon, n: Nation, lod: Lod) => (w === 'sabre' ? buildSabre(lod) : w === 'carbine' ? buildMusket(n, lod, { carbine: true }) : buildLance(lod));
+export const buildRiderWeapon = (w: RiderWeapon, n: Faction, lod: Lod) => (w === 'sabre' ? buildSabre(lod) : w === 'carbine' ? buildMusket(n, lod, { carbine: true }) : buildLance(lod));
 
 /** A horse standing in the lines: one still model for the camps behind each army. */
-export const buildTetheredHorse = (variant: number, n: Nation, lod: Lod = 1) => {
+export const buildTetheredHorse = (variant: number, n: Faction, lod: Lod = 1) => {
   const b = new GeoBuilder(lod);
   const trunk = buildHorseTrunk(variant, n, 'hussar', lod);
   b.merge(trunk);

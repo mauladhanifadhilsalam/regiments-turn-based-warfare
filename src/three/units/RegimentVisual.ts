@@ -6,6 +6,7 @@ import { hashString } from '../core/noise';
 import { FootKind, FootWeapon, COLOUR_HANG, MUSKET } from '../models/soldierModels';
 import { GUIDON_HANG, HORSE_VARIANTS, RiderBody, RiderWeapon, SABRE } from '../models/horseModels';
 import { GUN, WHEEL_R, WHEEL_X, buildBatteryKit, buildGun, buildWheel } from '../models/gunModels';
+import { FOOT_KIT } from '../models/uniforms';
 import { buildEarthworks, buildPalisade } from '../models/fieldworks';
 import { disposeFlagMesh, makeFlagMesh, makeFlagTexture } from '../models/flags';
 import { Effects } from '../scene/effects';
@@ -1093,7 +1094,7 @@ export class RegimentVisual {
       if (f.foot === 'bearer' && this.flag && !f.dying) onWeapon(space, p, [0, 0, COLOUR_HANG], this.flag.position);
       if (f.fireAt >= 0 && now >= f.fireAt && !f.dying) {
         if (f.foot === 'gunner') f.fireAt = -1;
-        else this.discharge(f, space, w === 'rifle' && this.nation === 'british' ? 0.76 : 1, 1);
+        else this.discharge(f, space, w === 'rifle' && FOOT_KIT[this.nation].rifles ? 0.76 : 1, 1);
       }
       const c = f.cuts[0];
       if (c && !c.struck && now > c.at + 0.13 && !f.dying) {

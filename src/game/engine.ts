@@ -1,4 +1,4 @@
-import { Regiment, UnitType, Tile, GameState, Facing, Nation, SideTally, TurnSnapshot, ArmyDoctrine } from './types';
+import { Regiment, UnitType, Tile, GameState, Facing, Faction, Nation, SideTally, TurnSnapshot, ArmyDoctrine } from './types';
 import { DEFAULT_MODELS, DEFAULT_THINKING_LEVEL } from '../ai/models';
 
 const MAP_SIZE = 20;
@@ -73,9 +73,11 @@ export const parseUnitType = (input: string): UnitType | null => {
   return aliases[t] ?? null;
 };
 
-export const NATIONS: Record<Nation, { name: string; adjective: string }> = {
+export const NATIONS: Record<Faction, { name: string; adjective: string }> = {
   british: { name: 'Britain', adjective: 'British' },
   french: { name: 'France', adjective: 'French' },
+  prussian: { name: 'Prussia', adjective: 'Prussian' },
+  russian: { name: 'Russia', adjective: 'Russian' },
 };
 
 /** Player 1 commands the British unless they chose France on the start screen. */
@@ -88,7 +90,7 @@ export const nationOf = (state: Pick<GameState, 'nations'>, player: number): Nat
   state.nations?.[player] ?? DEFAULT_NATIONS[player] ?? 'british';
 
 /** Famous commanders of each army of the period, offered as names for the generals. */
-export const COMMANDERS: Record<Nation, string[]> = {
+export const COMMANDERS: Record<Faction, string[]> = {
   british: [
     'General Wellington', 'General Picton', 'General Hill', 'General Uxbridge',
     'General Moore', 'General Graham', 'General Beresford', 'General Craufurd',
@@ -96,6 +98,14 @@ export const COMMANDERS: Record<Nation, string[]> = {
   french: [
     'Emperor Napoléon', 'Marshal Ney', 'Marshal Davout', 'Marshal Soult',
     'Marshal Murat', 'Marshal Lannes', 'Marshal Masséna', 'Marshal Grouchy',
+  ],
+  prussian: [
+    'Marshal Blücher', 'General Gneisenau', 'General Scharnhorst', 'General Yorck',
+    'General Bülow', 'General Kleist', 'General Zieten', 'General Clausewitz',
+  ],
+  russian: [
+    'Marshal Kutuzov', 'General Barclay', 'General Bagration', 'General Yermolov',
+    'General Raevsky', 'General Miloradovich', 'Ataman Platov', 'General Wittgenstein',
   ],
 };
 
@@ -168,8 +178,10 @@ export const doctrineSummary = (doctrine: ArmyDoctrine) => {
 export const doctrineMen = (doctrine: ArmyDoctrine) =>
   DOCTRINES[doctrine].deploy.reduce((sum, [type]) => sum + createInitialRegiment('', type, 1, 0, 0, 0).men, 0);
 
-/** Waterloo's two commanders, until a player chooses others. */
-export const DEFAULT_COMMANDERS: Record<Nation, string> = { british: 'General Wellington', french: 'Emperor Napoléon' };
+/** Each army's best-known commander, until a player chooses another. */
+export const DEFAULT_COMMANDERS: Record<Faction, string> = {
+  british: 'General Wellington', french: 'Emperor Napoléon', prussian: 'Marshal Blücher', russian: 'Marshal Kutuzov',
+};
 
 /** A commander's name as typed: single spaces, at most 40 characters. */
 export const normalizeCommander = (name: string) => name.replace(/\s+/g, ' ').trim().slice(0, 40);
