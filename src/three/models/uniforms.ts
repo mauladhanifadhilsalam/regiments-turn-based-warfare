@@ -33,7 +33,7 @@ const RU_GREEN = '#2a4533';
 const RU_RED = '#b22f26';
 const RU_YELLOW = '#d8b13e';
 
-export type Headgear = 'belgic' | 'stovepipe' | 'french' | 'bicorne' | 'oilskin' | 'fieldcap' | 'kiwer';
+export type Headgear = 'belgic' | 'stovepipe' | 'french' | 'bicorne' | 'oilskin' | 'fieldcap' | 'kiwer' | 'bearskin' | 'guardshako' | 'mitre';
 
 export interface FootUniform {
   coat: string;
@@ -60,18 +60,30 @@ export interface FootUniform {
   straps?: string;
   /** An edging on the collar and cuffs, where they would be lost against the coat. */
   piping?: string;
+  /** The collar, where it differs from the cuffs. */
+  collar?: string;
+  /** Guards' lace: two bars at each side of the collar. */
+  litzen?: string;
+  /** Long-service stripes on the upper arm. */
+  chevrons?: string;
+  /** A standard bearer's broad cloth belt and the lace along its edges. */
+  colourBelt?: { cloth: string; lace: string };
+  /** Wears the officers' waist sash without being one. */
+  sash?: boolean;
   /** A buttoned flap down the outside of each cuff. */
   cuffFlap?: string;
   /** A short sabre worn beside the bayonet, with a tassel of this colour on its white knot. */
   swordKnot?: string;
   /** The greatcoat, rolled and slung over the left shoulder. */
   greatcoat?: string;
-  /** Cords looped round a kiwer, and whether it carries a tall plume or a pompon. */
+  /** Cords looped round the cap, and whether it carries a tall plume or a pompon. */
   cords?: string;
   tallPlume?: boolean;
 }
 
-export type FootKind = 'line' | 'light' | 'gunner' | 'officer' | 'lightOfficer' | 'drummer' | 'bearer';
+export type FootKind = 'line' | 'light' | 'gunner' | 'officer' | 'lightOfficer' | 'drummer' | 'bearer'
+  /** The Guard. Modelled, but no regiment in the game wears it yet. */
+  | 'grenadier' | 'grenadierOfficer' | 'grenadierBearer';
 
 const britLine: FootUniform = {
   coat: BRIT_RED, facing: BRIT_BUFF, lapels: null, lace: WHITE, turnbacks: WHITE,
@@ -128,10 +140,45 @@ const ruJaeger: FootUniform = {
   pack: null, straps: '#7fa6c9', gaiters: 'short',
 };
 
+// The colours are carried by picked men, marked out by rank lace, gloves and a broad laced belt:
+// a British ensign, a French porte-aigle, and Prussian and Russian sergeants.
+const britBearer: FootUniform = {
+  ...britLine, lace: GOLD, cords: GOLD, pack: null, shoulders: { kind: 'epaulette', color: GOLD }, sash: true, colourBelt: { cloth: WHITE, lace: GOLD },
+};
+const frBearer: FootUniform = {
+  ...frLine, piping: GOLD, plume: FR_RED, tallPlume: true, cords: GOLD, pack: null, shoulders: { kind: 'epaulette', color: GOLD }, colourBelt: { cloth: FR_BLUE, lace: GOLD },
+};
+const prBearer: FootUniform = {
+  ...prLine, piping: GOLD, headgear: 'guardshako', cords: undefined, pack: null, greatcoat: undefined, colourBelt: { cloth: PR_RED, lace: SILVER },
+};
+const ruBearer: FootUniform = {
+  ...ruLine, piping: GOLD, cords: '#e2b23c', pack: null, colourBelt: { cloth: RU_RED, lace: GOLD },
+};
+
+// 1st Foot Guards: royal blue facings, laced wings and the bearskin.
+const britGrenadier: FootUniform = {
+  ...britLine, facing: '#2b3a72', headgear: 'bearskin', plume: WHITE, shoulders: { kind: 'nest', color: BRIT_RED }, swordKnot: WHITE,
+};
+// Grenadiers of the Old Guard: bearskins with copper plates, red epaulettes and long-service stripes.
+const frGrenadier: FootUniform = {
+  ...frLine, collar: FR_BLUE, headgear: 'bearskin', plume: '#c0272d', shoulders: { kind: 'epaulette', color: '#c0272d' },
+  cuffFlap: WHITE, chevrons: '#c0272d', swordKnot: '#c0272d', turnbacks: FR_RED,
+};
+// Prussian Guard Grenadiers in parade order: white lace, white trousers and the tall black bush.
+const prGrenadier: FootUniform = {
+  ...prLine, headgear: 'guardshako', plume: BLACK, tallPlume: true, cords: WHITE, litzen: WHITE, trousers: WHITE, gaiters: 'long', greatcoat: undefined,
+  pack: { body: '#7a5636', roll: '#9a9b9e' },
+};
+// The Pavlovsky Grenadiers, who kept their brass mitre caps by the Tsar's leave.
+const ruGrenadier: FootUniform = { ...ruLine, headgear: 'mitre', plume: WHITE, litzen: GOLD };
+
 export const FOOT_UNIFORMS: Record<Faction, Record<FootKind, FootUniform>> = {
   british: {
     line: britLine,
-    bearer: { ...britLine, pack: null },
+    bearer: britBearer,
+    grenadier: britGrenadier,
+    grenadierOfficer: { ...britGrenadier, lace: GOLD, cords: GOLD, pack: null, shoulders: { kind: 'epaulette', color: GOLD } },
+    grenadierBearer: { ...britBearer, facing: britGrenadier.facing, headgear: 'bearskin' },
     // 95th Rifles: rifle-green jackets, black facings and belts.
     light: britRifles,
     lightOfficer: { ...britRifles, headgear: 'bicorne', shoulders: { kind: 'strap', color: BLACK } },
@@ -147,7 +194,10 @@ export const FOOT_UNIFORMS: Record<Faction, Record<FootKind, FootUniform>> = {
   },
   french: {
     line: frLine,
-    bearer: { ...frLine, pack: null },
+    bearer: frBearer,
+    grenadier: frGrenadier,
+    grenadierOfficer: { ...frGrenadier, cords: GOLD, pack: null, shoulders: { kind: 'epaulette', color: GOLD }, chevrons: undefined },
+    grenadierBearer: { ...frBearer, collar: FR_BLUE, headgear: 'bearskin', plume: '#c0272d', cuffFlap: WHITE, turnbacks: FR_RED },
     // Voltigeurs: blue coats with chamois collars and yellow-green plumes.
     light: frVoltigeurs,
     lightOfficer: { ...frVoltigeurs, headgear: 'bicorne', shoulders: { kind: 'epaulette', color: GOLD } },
@@ -163,7 +213,10 @@ export const FOOT_UNIFORMS: Record<Faction, Record<FootKind, FootUniform>> = {
   },
   prussian: {
     line: prLine,
-    bearer: { ...prLine, pack: null, greatcoat: undefined },
+    bearer: prBearer,
+    grenadier: prGrenadier,
+    grenadierOfficer: { ...prGrenadier, cords: SILVER, litzen: SILVER, pack: null, shoulders: { kind: 'epaulette', color: SILVER }, straps: undefined },
+    grenadierBearer: { ...prBearer, plume: BLACK, tallPlume: true, cords: WHITE, litzen: WHITE, piping: undefined, trousers: WHITE, gaiters: 'long' },
     light: prJaeger,
     lightOfficer: { ...prJaeger, headgear: 'fieldcap', shoulders: { kind: 'epaulette', color: SILVER }, straps: undefined },
     // Artillery: blue with black collars and cuffs edged in red.
@@ -174,7 +227,10 @@ export const FOOT_UNIFORMS: Record<Faction, Record<FootKind, FootUniform>> = {
   },
   russian: {
     line: ruLine,
-    bearer: { ...ruLine, pack: null },
+    bearer: ruBearer,
+    grenadier: ruGrenadier,
+    grenadierOfficer: { ...ruGrenadier, pack: null, shoulders: { kind: 'epaulette', color: GOLD }, straps: undefined },
+    grenadierBearer: { ...ruBearer, headgear: 'mitre', plume: WHITE, litzen: GOLD, piping: undefined },
     light: ruJaeger,
     lightOfficer: { ...ruJaeger, cords: SILVER, shoulders: { kind: 'epaulette', color: GOLD }, straps: undefined },
     // Artillery: black collars and cuffs edged in red, red cords on the kiwer.

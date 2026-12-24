@@ -901,7 +901,7 @@ export class RegimentVisual {
     } else {
       // Knees give way first, then he pitches over.
       out.multiply(_m2.makeRotationX(k * (Math.PI / 2 - 0.05) * f.fall));
-      y += k * (f.fall < 0 && f.foot === 'line' ? 0.066 : 0.044) - smoothstep(0, 0.35, t) * (1 - k) * 0.045;
+      y += k * (f.fall < 0 && (f.foot === 'line' || f.foot === 'grenadier') ? 0.066 : 0.044) - smoothstep(0, 0.35, t) * (1 - k) * 0.045;
     }
     return out.setPosition(x, y, z);
   }
@@ -929,14 +929,17 @@ export class RegimentVisual {
     }
     switch (f.foot) {
       case 'line':
+      case 'grenadier':
       case 'light': return this.infantryDrill(f, now, marching);
       case 'officer':
       case 'lightOfficer':
+      case 'grenadierOfficer':
         // Sword up for "present", down with "fire".
         if (now < f.poseUntil) return f.poseUntil - now < 0.16 && this.bayonets.to < now ? [STAFF.swordPoint, 26] : [this.bayonets.to > now ? STAFF.swordPoint : STAFF.swordUp, 12];
         return now < f.poseUntil + 0.6 ? [STAFF.swordPoint, 20] : [STAFF.sword, 5];
       case 'drummer': return [STAFF.drum, 10];
-      case 'bearer': return [STAFF.colour, 8];
+      case 'bearer':
+      case 'grenadierBearer': return [STAFF.colour, 8];
       case 'gunner': return this.gunDrill(f, now, marching);
       default: return [FOOT.shoulder, 6];
     }
@@ -991,10 +994,12 @@ export class RegimentVisual {
 
   private weaponOf(f: Figure): FootWeapon | null {
     switch (f.foot) {
-      case 'line': return 'musket';
+      case 'line':
+      case 'grenadier': return 'musket';
       case 'light': return 'rifle';
       case 'gunner': return this.gunnerWeapon(f);
-      case 'bearer': return 'colour';
+      case 'bearer':
+      case 'grenadierBearer': return 'colour';
       case 'drummer': return null;
       default: return 'sword';
     }
@@ -1091,7 +1096,7 @@ export class RegimentVisual {
       if (p.l.on < 0.5 && f.foot !== 'drummer') p.l.at.z -= sw;
       const space = pushFoot(root, p, { phase: f.phase, amp, sprawl: smoothstep(0, 0.8, fell), seed: f.seed }, this.footKitFor(ctx.batches, f, w, lod), this.sink, !f.dropped);
       p.l.at.z = lz; p.r.at.z = rz;
-      if (f.foot === 'bearer' && this.flag && !f.dying) onWeapon(space, p, [0, 0, COLOUR_HANG], this.flag.position);
+      if ((f.foot === 'bearer' || f.foot === 'grenadierBearer') && this.flag && !f.dying) onWeapon(space, p, [0, 0, COLOUR_HANG], this.flag.position);
       if (f.fireAt >= 0 && now >= f.fireAt && !f.dying) {
         if (f.foot === 'gunner') f.fireAt = -1;
         else this.discharge(f, space, w === 'rifle' && FOOT_KIT[this.nation].rifles ? 0.76 : 1, 1);

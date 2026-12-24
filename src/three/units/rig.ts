@@ -184,7 +184,7 @@ export interface RiderKit extends HumanKit {
 }
 
 export const footKit = (B: BatchSet, kind: FootKind, weapon: FootWeapon | null, n: Faction, lod: Lod): FootKit => {
-  const many = kind === 'line' ? 192 : 48;
+  const many = kind === 'line' || kind === 'grenadier' ? 192 : 48;
   const k = `${kind}:${n}:${lod}`;
   return {
     body: B.get(`f-body:${k}`, () => buildFootBody(kind, n, lod), many),
