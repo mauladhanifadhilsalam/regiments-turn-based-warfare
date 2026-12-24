@@ -17,15 +17,18 @@ interface Projectile {
   grenade?: boolean;
 }
 
-/** A rocket in flight: where it left the rack and the way it was pointing, and how it strays. */
+/** A rocket in flight, on one smooth arc from the rack to where it comes down. */
 interface RocketFlight {
   from: THREE.Vector3;
-  via: THREE.Vector3;
   to: THREE.Vector3;
   t: number;
   dur: number;
-  /** Side to side and up and down: how far, how fast, and from where in the swing. */
-  sway: [number, number, number, number];
+  /** The line it was fired along, as far as it carries; and the drift off that line by the time it lands. */
+  line: THREE.Vector3;
+  drift: THREE.Vector3;
+  /** How much of the drift is a crooked start, the rest being a steady bend; and the height of the arc. */
+  yaw: number;
+  apex: number;
   dud: boolean;
   onImpact?: (p: THREE.Vector3) => void;
   trail: number;
@@ -370,19 +373,30 @@ export class Effects {
 
   /** Seconds a rocket takes over this distance. */
   static rocketTime(dist: number) {
-    return 0.42 + dist * 0.085;
+    return 0.5 + dist * 0.1;
   }
 
   /**
-   * A Congreve rocket: it leaves the rack along `dir` in a gout of flame, then weaves and
-   * corkscrews to `to` on a thick trail of smoke. `stray` is how wildly it wanders; a dud
-   * buries itself without bursting.
+   * A Congreve rocket: it leaves the rack along `dir` in a gout of flame and flies a single
+   * arc on a thick trail of smoke. Nothing steers it: whatever carries it off its line goes on
+   * carrying it the same way until it comes down, at `to`. A dud buries itself without bursting.
    */
-  rocket(from: THREE.Vector3, dir: THREE.Vector3, to: THREE.Vector3, dur: number, stray: number, dud: boolean, onImpact?: (p: THREE.Vector3) => void) {
-    const d = from.distanceTo(to), k = Math.min(1, d / 8) * stray;
-    const via = from.clone().addScaledVector(dir, d * 0.45);
-    via.y = Math.max(via.y, from.y + 0.35);
-    this.rockets.push({ from: from.clone(), via, to: to.clone(), t: 0, dur, dud, onImpact, trail: 0, pos: from.clone(), sway: [rand(0.18, 0.42) * k * (Math.random() < 0.5 ? -1 : 1), rand(0.1, 0.26) * k, rand(1.6, 3), Math.random() * 6.28] });
+  rocket(from: THREE.Vector3, dir: THREE.Vector3, to: THREE.Vector3, dur: number, dud: boolean, onImpact?: (p: THREE.Vector3) => void) {
+    const line = new THREE.Vector3(dir.x, 0, dir.z).normalize(), flat = new THREE.Vector3(to.x - from.x, 0, to.z - from.z);
+    // A rack still swinging round to its target must not throw the rockets out sideways.
+    if (line.dot(flat) < flat.length() * 0.9) line.copy(flat).normalize();
+    line.multiplyScalar(line.dot(flat));
+    const drift = flat.sub(line), d = line.length();
+    // It climbs away at about the pitch of the rack, so the farther it carries, the higher it goes.
+    let apex = Math.max(0.3, (d * Math.tan(Math.asin(dir.y) * rand(0.68, 1.38)) + from.y - to.y) / 4);
+    const r: RocketFlight = { from: from.clone(), to: to.clone(), t: 0, dur, line, drift, yaw: rand(0.35, 0.8), apex, dud, onImpact, trail: 0, pos: from.clone() };
+    // High enough to clear whatever rises between the rack and the target.
+    for (let u = 0.2; u < 0.85; u += 0.1) {
+      this.rocketAt(r, u, this.tmpV);
+      apex = Math.max(apex, r.apex + (this.ground(this.tmpV.x, this.tmpV.z) + 0.2 - this.tmpV.y) / (4 * u * (1 - u)));
+    }
+    r.apex = apex;
+    this.rockets.push(r);
     // The blast out of its tail scorches the ground behind the rack.
     const f = this.fire_, back = { x: from.x - dir.x * 0.1, y: from.y - dir.y * 0.1, z: from.z - dir.z * 0.1 };
     this.flashLight(from, 4, 5);
@@ -395,6 +409,16 @@ export class Effects {
     }
   }
 
+  /** Where a rocket is when it has covered `u` (0–1) of its flight. */
+  private rocketAt(r: RocketFlight, u: number, out: THREE.Vector3) {
+    const off = u * (r.yaw + (1 - r.yaw) * u);
+    return out.set(
+      r.from.x + r.line.x * u + r.drift.x * off,
+      r.from.y + (r.to.y - r.from.y) * u + 4 * r.apex * u * (1 - u),
+      r.from.z + r.line.z * u + r.drift.z * off,
+    );
+  }
+
   /** Moves the rockets along, trailing fire and smoke, and draws them nose first. */
   private flyRockets(dt: number) {
     if (!this.rockets.length) { if (this.rocketMesh) this.rocketMesh.visible = false; return; }
@@ -405,25 +429,16 @@ export class Effects {
       this.rocketMesh.castShadow = true;
       this.group.add(this.rocketMesh);
     }
-    const dir = new THREE.Vector3(), side = new THREE.Vector3(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), ahead = new THREE.Vector3(0, 0, 1);
-    const at = (r: RocketFlight, t: number, out: THREE.Vector3) => {
-      // Slow off the rack and faster as it burns, along a curve that starts the way the rack points.
-      const u = Math.pow(t, 1.3), a = (1 - u) * (1 - u), b = 2 * u * (1 - u), c = u * u;
-      out.set(r.from.x * a + r.via.x * b + r.to.x * c, r.from.y * a + r.via.y * b + r.to.y * c, r.from.z * a + r.via.z * b + r.to.z * c);
-      const [sx, sy, rate, ph] = r.sway, grow = Math.sin(Math.PI * Math.min(1, u)) * Math.min(1, u * 2.4);
-      side.set(r.to.z - r.from.z, 0, r.from.x - r.to.x).normalize();
-      out.addScaledVector(side, Math.sin(u * rate * 6.28 + ph) * sx * grow * 2.2);
-      out.y = Math.max(out.y + Math.cos(u * rate * 6.28 + ph) * sy * grow * 1.6, this.ground(out.x, out.z) + 0.05 * (1 - u));
-      return out;
-    };
+    const dir = new THREE.Vector3(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), ahead = new THREE.Vector3(0, 0, 1);
     let n = 0;
     for (const r of this.rockets) {
       r.t += dt / r.dur;
       const prev = this.tmpV.copy(r.pos);
-      at(r, Math.min(1, r.t), r.pos);
+      // A little slower off the rack, while the case takes fire.
+      this.rocketAt(r, Math.pow(Math.min(1, r.t), 1.15), r.pos);
       dir.subVectors(r.pos, prev);
       const step = dir.length();
-      if (step > 1e-5) dir.divideScalar(step); else dir.subVectors(r.via, r.from).normalize();
+      if (step > 1e-5) dir.divideScalar(step); else dir.copy(r.line).setY(4 * r.apex).normalize();
       // Smoke is laid by distance, so a slow machine draws the same trail as a fast one.
       const gap = 0.075 / Math.max(0.35, this.density);
       for (let d = gap - r.trail; d <= step; d += gap) {

@@ -233,8 +233,8 @@ export class RegimentVisual {
   private aimHeading: number | null = null;
   private aimUntil = 0;
   private charge: Charge | null = null;
-  /** The latest rocket salvo: when its first rocket went, and when the rack is full again. */
-  private salvo = { from: -99, until: -99 };
+  /** The latest rocket salvo: when each trough's rocket went, and when the rack is full again. */
+  private salvo: { fires: number[]; until: number } = { fires: [], until: -99 };
   /** Bayonets levelled, to make or receive a charge, while now is in [from, to]. */
   private bayonets = { from: -1, to: -1 };
   private timeline: Timed[] = [];
@@ -736,49 +736,57 @@ export class RegimentVisual {
   }
 
   /**
-   * A salvo from the rack: five rockets, each with a mind of its own. The more harm the salvo
-   * did, the more of them come down among the enemy; the rest go wide, and some never burst.
+   * A salvo from the rack: five rockets laid on the same line, each straying from it in its own
+   * way, so that they fan out and come down apart. The more harm the salvo did, the more of them
+   * land among the enemy; the rest fall wide, short or long, and some never burst.
    */
   private fireRockets(target: THREE.Vector3, t0: number, opts: { damage?: number; onBurst?: (p: THREE.Vector3) => void }): number {
     const { effects, audio, model } = this.ctx;
     const dist = Math.hypot(target.x - this.anchor.x, target.z - this.anchor.y);
     this.aimHeading = Math.atan2(target.x - this.anchor.x, target.z - this.anchor.y);
-    const n = RACK.x.length, fireAt = t0 + 0.7, last = fireAt + SALVO * (n - 1);
+    const n = RACK.x.length, fireAt = t0 + 0.7;
+    // The match goes from trough to trough in no fixed order, and some cases take fire faster than others.
+    const turn = RACK.x.map(() => Math.random()), fires = turn.map(a => fireAt + turn.filter(b => b < a).length * SALVO + rand(0, 0.09));
+    const last = Math.max(...fires);
     this.aimUntil = last + 2.6;
-    this.salvo = { from: fireAt, until: last + 3.4 };
+    this.salvo = { fires, until: last + 3.4 };
     this.busyAt = last + 4;
     for (const f of this.figures) if (f.role === 'rank') { f.fireAt = fireAt; f.loadTo = last + 3.6; }
     const damage = opts.damage ?? 60;
-    const hits = damage <= 0 ? 0 : clamp(Math.round(damage / 26), 1, n);
-    // Which rockets go home is anyone's guess, but the first of them settles when men fall.
-    const home = RACK.x.map((_, i) => i).sort(() => Math.random() - 0.5).slice(0, hits);
-    const firstHome = home.length ? Math.min(...home) : 0;
-    const flight = Effects.rocketTime(dist);
+    const hits = damage <= 0 ? 0 : clamp(Math.round(damage / 38), 1, n);
+    // Where each comes down, across the line of fire (to the gunner's left) and along it.
+    const falls = RACK.x.map((_, i) => {
+      const hit = i < hits, wide = hit ? rand(-0.6, 0.6) : (Math.random() < 0.5 ? -1 : 1) * rand(0.95, 2.4) * clamp(dist / 8, 0.7, 1.15);
+      return Math.random() < 0.65 || hit
+        ? { hit, across: wide, along: hit ? rand(-0.3, 0.3) : rand(-1.3, 1.5) }
+        : { hit, across: rand(-0.7, 0.7), along: Math.random() < 0.5 ? -Math.min(dist * 0.45, rand(1.1, 2.2)) : rand(1.1, 2.4) };
+    }).sort((a, b) => a.across - b.across); // the troughs run from right to left too, so no two paths cross
+    const sin = Math.sin(this.aimHeading), cos = Math.cos(this.aimHeading);
+    const shots = falls.map(({ hit, across, along }) => {
+      model.confine(target.x + sin * along + cos * across, target.z + cos * along - sin * across, _p);
+      return { hit, to: new THREE.Vector3(_p.x, model.ground(_p.x, _p.z), _p.z), dud: !hit && Math.random() < 0.5, dur: Effects.rocketTime(dist + along) * rand(0.95, 1.06) };
+    });
     RACK.x.forEach((_, i) => this.timeline.push({
-      at: fireAt + i * SALVO,
+      at: fires[i],
       fn: () => {
         const g = this.figures.find(f => f.gun && !f.dying);
         if (!g) return;
         const at = this.rocketMatrix(g, i, new THREE.Matrix4());
         const from = new THREE.Vector3(0, 0, ROCKET_TAIL).applyMatrix4(at);
-        const hit = home.includes(i), a = Math.random() * Math.PI * 2;
-        const off = hit ? rand(0.05, 0.55) : rand(1.0, 2.3);
-        const aim = { x: target.x + Math.sin(a) * off, z: target.z + Math.cos(a) * off };
-        model.confine(aim.x, aim.z, _p);
-        const to = new THREE.Vector3(_p.x, model.ground(_p.x, _p.z), _p.z);
-        const dud = !hit && Math.random() < 0.5;
-        effects.rocket(from, _dir.set(Math.sin(g.heading) * Math.cos(RACK.tilt), Math.sin(RACK.tilt), Math.cos(g.heading) * Math.cos(RACK.tilt)), to, flight * (hit ? 1 : rand(0.9, 1.25)), hit ? 1 : 2, dud, p => {
+        const { hit, to, dud, dur } = shots[i];
+        effects.rocket(from, _dir.set(Math.sin(g.heading) * Math.cos(RACK.tilt), Math.sin(RACK.tilt), Math.cos(g.heading) * Math.cos(RACK.tilt)), to, dur, dud, p => {
           if (dud) return;
           audio.grenade(p);
           this.ctx.shake(p, 0.05);
           if (hit) opts.onBurst?.(p);
         });
-        audio.rocket(from, flight);
+        audio.rocket(from, dur);
         g.recoil = Math.max(g.recoil, 0.12);
         for (const f of this.figures) if (f.role === 'rank') f.firedAt = this.now;
       },
     }));
-    return fireAt + firstHome * SALVO + flight;
+    // The enemy's losses fall with the first rocket to land among them.
+    return Math.min(...shots.map((s, i) => (s.hit || !hits ? fires[i] + s.dur : Infinity)));
   }
 
   /** Where the rocket in trough `i` of the rack lies. */
@@ -1210,10 +1218,10 @@ export class RegimentVisual {
     const n = this.nation, rockets = this.type === 'rockets';
     if (rockets) {
       sink(B.get(`rocket-car:${n}:${lod}`, () => buildRocketCar(n, lod), 4), root);
-      // Rockets leave the rack one by one, and the troughs are filled again in the same order.
-      const { from, until } = this.salvo, now = this.now;
+      // Rockets leave the rack one by one, and the troughs are filled again from right to left.
+      const { fires, until } = this.salvo, now = this.now;
       if (!f.dying) RACK.x.forEach((x, i) => {
-        if (now >= from + i * SALVO && now < until - (RACK.x.length - 1 - i) * 0.35) return;
+        if (now >= (fires[i] ?? Infinity) && now < until - (RACK.x.length - 1 - i) * 0.35) return;
         sink(B.get(`w-rocket:${n}:${lod}`, () => buildRocket(lod), 48), _m3.multiplyMatrices(root, _m2.makeRotationX(-RACK.tilt).setPosition(x, RACK.y, RACK.z)));
       });
     } else sink(B.get(`gun:${n}:${lod}`, () => buildGun(n, lod), 12), root);

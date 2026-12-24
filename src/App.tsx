@@ -196,22 +196,28 @@ const GameAnimations = ({ animations, mapRotation }: { animations: GameAnimation
                   />
                 ) : anim.unitType === 'rockets' ? (
                   [0, 1, 2, 3].map(i => {
-                    // Each rocket weaves its own way and comes down where it pleases.
-                    const off = [-26, 14, -6, 30][i], swerve = [18, -22, 26, -14][i];
+                    // One smooth curve each, drifting steadily off the line of fire to its own landing place.
+                    const len = Math.hypot(toX - fromX, toY - fromY) || 1, ax = (toX - fromX) / len, ay = (toY - fromY) / len;
+                    const luck = (anim.id.charCodeAt(i % anim.id.length) % 9) - 4;
+                    const across = [-36, -13, 12, 34][i] + luck * 1.5, along = [6, -14, 10, -8][i] - luck * 2, crooked = [0.5, 0.7, 0.6, 0.45][i];
+                    const steps = [0, 0.2, 0.4, 0.6, 0.8, 1];
+                    const at = (u: number) => { const off = across * u * (crooked + (1 - crooked) * u), far = (len + along) * u; return [fromX + ax * far - ay * off, fromY + ay * far + ax * off]; };
+                    const heading = (u: number) => { const [x0, y0] = at(u - 0.05), [x1, y1] = at(u + 0.05); return Math.atan2(y1 - y0, x1 - x0) * 180 / Math.PI + 45; };
+                    const [landX, landY] = at(1);
                     return (
                       <React.Fragment key={`${anim.id}-r${i}`}>
                         <motion.div
-                          initial={{ x: fromX, y: fromY, opacity: 1, rotate: -mapRotation }}
-                          animate={{ x: [fromX, (fromX + toX) / 2 + swerve, toX + off], y: [fromY, (fromY + toY) / 2 - swerve, toY + off / 2], opacity: [1, 1, 0], rotate: -mapRotation }}
-                          transition={{ duration: 0.6, delay: i * 0.08, ease: 'easeIn' }}
+                          initial={{ x: fromX, y: fromY, opacity: 1, rotate: heading(0), scale: 0.8 }}
+                          animate={{ x: steps.map(u => at(u)[0]), y: steps.map(u => at(u)[1]), rotate: steps.map(heading), scale: steps.map(u => 0.8 + 2.4 * u * (1 - u)), opacity: [1, 1, 1, 1, 1, 0] }}
+                          transition={{ duration: 0.7, delay: i * 0.09, ease: 'linear' }}
                           className="absolute -ml-2.5 -mt-2.5 text-orange-600 drop-shadow-[0_0_4px_rgba(255,255,255,0.9)]"
                         >
                           <Rocket size={20} />
                         </motion.div>
                         <motion.div
-                          initial={{ x: toX + off, y: toY + off / 2, opacity: 0, scale: 0.3 }}
+                          initial={{ x: landX, y: landY, opacity: 0, scale: 0.3 }}
                           animate={{ opacity: [0, 1, 0], scale: [0.3, 1.4, 1.9] }}
-                          transition={{ duration: 0.35, delay: 0.56 + i * 0.08 }}
+                          transition={{ duration: 0.35, delay: 0.66 + i * 0.09 }}
                           className="absolute w-7 h-7 -ml-3.5 -mt-3.5 rounded-full bg-orange-500 blur-[3px]"
                         />
                       </React.Fragment>

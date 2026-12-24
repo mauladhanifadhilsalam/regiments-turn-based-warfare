@@ -101,7 +101,7 @@ The number of figures tracks each regiment's strength. Shakos, crossbelts, lapel
 - Cannon recoil, and the round shot arcs, grazes and bounces through its target. The crew stop their ears as it fires, then heave the gun back into line, sponge and ram.
 - Hussars charge in with sabres raised and cut left and right. Their blades leave a gleam in the air and strike sparks. Then they wheel back.
 - Polish Lancers couch their lances for the charge, thrust home, and ride right up to the bayonets of a square.
-- Rockets leave the rack one after another in a gout of flame, weave and corkscrew on trails of smoke, and burst among the enemy or well wide of them; some never go off. The worse the salvo went, the more of them miss.
+- Rockets leave the rack one after another in a gout of flame and arc over on trails of smoke, each drifting off the line of fire in its own way, to burst among the enemy or fall wide, short or long; some never go off. The worse the salvo went, the more of them miss.
 - Cavalry riding through a gap in an enemy line draw a volley from the regiments either side, which wheel to fire into the gap as the riders pass.
 - Line infantry engaging an adjacent enemy level their bayonets and charge to the drum behind their officer; the defenders brace to meet them, and both sides' losses fall at the clash.
 - Grenadiers, the British Foot Guards in bearskins and the French Old Guard, light and throw hand grenades before they charge. The grenades burst among the enemy with flying iron, smoke and scorched turf, and the men go in behind them.

@@ -105,7 +105,7 @@ export const buildGun = (n: Faction, lod: Lod = 0) => {
 };
 
 /** The Rocket Troop's launching rack: where its five rockets lie, and how steeply they are laid. */
-export const RACK = { x: [-0.066, -0.033, 0, 0.033, 0.066], y: 0.258, z: 0.02, tilt: 0.3 } as const;
+export const RACK = { x: [-0.066, -0.033, 0, 0.033, 0.066], y: 0.262, z: 0.02, tilt: 0.48 } as const;
 
 /** A light two-wheeled car carrying a rack of rocket troughs: rails, rungs and a slim pole trail, and no barrel at all. */
 export const buildRocketCar = (n: Faction, lod: Lod = 0) => {
