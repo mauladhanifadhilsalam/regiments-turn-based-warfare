@@ -20,12 +20,12 @@ import { Campaign, Corps, CorpsRegiment, Operation, Participant } from './types'
 
 /**
  * What a regiment at full strength adds to its side in battle, and how much of
- * that is left if it arrives late. Fitted to 1,800 battles between bots with
+ * that is left if it arrives late. Fitted to 2,400 battles between bots with
  * random corps. It names the winner of 9 out of 10, far faster than fighting them.
  */
-const WORTH: Record<UnitType, number> = { line_infantry: 1, light_infantry: 0.85, cannon: 0.25, hussars: 0.5, chasseurs: 0.5 };
+const WORTH: Record<UnitType, number> = { line_infantry: 1, light_infantry: 0.6, cannon: 0.6, hussars: 0.55, chasseurs: 0.4 };
 const LATE = { attacker: 0.67, defender: 0.42 };
-const chance = (attack: number, defence: number) => (defence <= 0 ? 1 : 1 / (1 + Math.exp(0.8 - 7.6 * Math.log(attack / defence))));
+const chance = (attack: number, defence: number) => (defence <= 0 ? 1 : 1 / (1 + Math.exp(1.15 - 7.7 * Math.log(attack / defence))));
 
 /**
  * Shares of the men lost, from the same battles: the loser gives way at about

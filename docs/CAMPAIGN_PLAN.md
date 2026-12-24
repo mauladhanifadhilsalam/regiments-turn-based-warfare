@@ -66,6 +66,8 @@ More supply is not the answer. With 175 the gap was 10 points on the same seeds,
 
 *The price of fair maps:* the ground no longer decides the battle early, so skirmishes last longer. Between two bots the median went from 24 turns to 44, and 6% are still undecided after 100 turns (3% before). A game against an LLM will probably take longer and cost more too.
 
+**Since the merge with `main` the goal is met.** Reinforcements cost three times as much and the bayonet breaks up dug-in lines, so the first move had to be weighed again. With 200 supply for the side that moves second, the two sides win 49% and 51%. The median is back to 20 turns, and hardly any battle stays undecided.
+
 ### 2.4 Losses are too heavy for persistent armies
 
 The winner of an even fight loses about 49% of its men. Carry that over unchanged and every army is finished after one battle. The campaign therefore needs a retreat order, partial recovery of casualties, and unequal fights as the normal case (100% against 70% strength cost the winner 31%).
@@ -92,7 +94,7 @@ Defence is still very strong, more so than in my first measurements. I tried wea
 | 13 v 8 | 59% | 87% | 98% |
 | 13 v 6 | 100% | 100% | 100% |
 
-**45% looks best**: an even attack still fails, and a modest advantage makes a real contest. The first version of this plan advised leaving entrenchment alone. That was based on the old rules, and I no longer think it is right. **Decided: 45%**, in the game since phase 1.
+**45% looks best**: an even attack still fails, and a modest advantage makes a real contest. The first version of this plan advised leaving entrenchment alone. That was based on the old rules, and I no longer think it is right. **Decided: 45%**, in the game from phase 1 until the merge with `main`. Since then it is 60% again, with a different answer to it: the bayonet (section 4, "The merge").
 
 For scale, a line volley does about 158 damage in the open, 50 to an entrenched target, and 8 to one entrenched on a hill or in a village.
 
@@ -100,7 +102,7 @@ For scale, a line volley does about 158 damage in the open, 50 to an entrenched 
 
 **What phase 1 showed.** I wrote a stronger bot, which weighs threats, uses cover and masses on objectives, and gave each of the two bots in a battle its own random temperament. 600 battles per cell:
 
-| Attacker wins | Entrench +60% | +45% (now) |
+| Attacker wins | Entrench +60% | +45% (phases 1 to 4) |
 | :--- | ---: | ---: |
 | The Village | 52% | 53% |
 | The Rearguard | 43% | 54% |
@@ -108,6 +110,8 @@ For scale, a line volley does about 158 damage in the open, 50 to an entrenched 
 So 45% helps the attacker much less than the table above suggests, and in the Village not at all. The large effect came mostly from a clumsy bot that ran into entrenched lines. **The break point and the size of each force matter far more than the entrenchment value.** 45% is still a fair choice, but it is not what makes attacking possible.
 
 **Why the Village does not care, found in phase 2:** line infantry dug in inside buildings reaches the cap of 95% defence at both values (12% own + 40% buildings + 45% = 97%). It loses one man where the same infantry in the open loses about eighteen. The cap is what makes that village so hard to take.
+
+*Since the merge with `main`* this is no longer true for infantry that comes close. Earthworks do not count against a bayonet charge, so the same regiment has 52% defence instead of 95%.
 
 Skill also matters far more than these percentages. The stronger bot beat the crude one in all 200 battles of the Two Farms, 100 on each side.
 
@@ -394,19 +398,19 @@ The Hundred Days can be played in the terminal with `npm run campaign`, by a per
 
 **The checkpoint.** `npm run operations` answers the three questions above, and adds a fourth. The full numbers are in [OPERATION_REPORT.md](OPERATION_REPORT.md).
 
-| Question | Goal | Found |
-| :--- | :--- | :--- |
-| Does the winner of the first battle win the operation? | at most 75% | 59%, give or take 5 |
-| Does it last to the end with no battle in the second half? | less than 50% | 17% |
-| Does one opening nearly always win? The best of 6 forced on the French: | at most 75% | 56%, give or take 11 |
-| Can both sides win? The French win: | 40 to 60% | 43%, give or take 5 |
+| Question | Goal | Found in phase 3 | Since the merge |
+| :--- | :--- | :--- | :--- |
+| Does the winner of the first battle win the operation? | at most 75% | 59%, give or take 5 | 64% |
+| Does it last to the end with no battle in the second half? | less than 50% | 17% | 25% |
+| Does one opening nearly always win? The best of 6 forced on the French: | at most 75% | 56%, give or take 11 | 49% |
+| Can both sides win? The French win: | 40 to 60% | 43%, give or take 5 | 41% |
 
 **What changed from 3.3 and 3.6, and why**
 
 | Change | Because |
 | :--- | :--- |
 | Thuin and Beaumont were added, and the French depot moved to Beaumont. | From Charleroi alone there was one sensible way north. |
-| Forces are nearly even in men (28,350 to 26,650). 1815 was almost 2 to 1. | With the real proportions the French hardly ever won. The game has no quality of troops, so newly raised units have half their men. |
+| Forces are nearly even in men (28,350 to 26,650, and 27,650 since the merge with `main`). 1815 was almost 2 to 1. | With the real proportions the French hardly ever won. The game has no quality of troops, so newly raised units have half their men. |
 | Roads and regions count regiments, not corps. | Corps differ too much in size. |
 | Stragglers replaced fatigue. | A forced march, a retreat or a lack of supply now has one price, in men who come back if they rest. |
 | Pursuit takes prisoners, and falling back costs stragglers. The winner of a battle gets 60% of his losses back, the loser 20%. | Without it, throwing 900 men at 6,000 was a good trade. |
@@ -439,9 +443,39 @@ Checked in a browser: nine whole operations played with clicks only, by a script
 **What to keep in mind**
 
 - *"Done when" is not shown yet.* A script that knows every button is not a new player. Somebody who has never seen the game has to finish an operation without help.
-- *A battle is much harder to read than the campaign.* The battle screen was built for people who know the command line, and it does not fit on a phone. Whoever starts with the operation meets it unprepared. Auto-resolve is the way around it for now.
+- *A battle is much harder to read than the campaign.* The battle screen was built for people who know the command line. Since the merge with `main` it fits on a phone, but whoever starts with the operation still meets it unprepared. Auto-resolve is the way around it for now.
 - *The estimate of an attack is the bot's own formula.* It looks at men and types of troops, not at the ground.
 - *Two people cannot play against each other yet,* and LLM generals can only take over a single battle. Phase 5 is about the second.
+
+### The merge with `main` (done)
+
+While phases 0 to 4 were built, `main` got a visual overhaul, phone layout, records, portraits, more AI providers, and new rules of battle. **Decided: `main` sets the rules of battle, this branch the structure.**
+
+| Taken from `main` | Kept from the campaign branch |
+| :--- | :--- |
+| Entrenching gives +60%, holds a regiment in place, and costs 1 MP to leave | Battles made from a seed: the same orders give the same battle |
+| The bayonet charge, which ignores earthworks | `applyCommands` as the only way to the rules |
+| A flank is everything outside the 90° front cone, not only the rear | Mirrored maps, and more supply for whoever moves second |
+| Squares stop all cavalry and suffer double from cannon | Scenarios, break points, reserves, `withdraw` |
+| Prices of 300 to 600 | The built-in general, auto-resolve and odds |
+| British red and French blue, and everything to do with looks | The operation |
+
+`main` kept rules, screens and AI calls in one file. They are separate now: `src/ui/battle/` for the screen, `src/ai/turn.ts` for the turn of an AI general, `src/game/` for the rules.
+
+**What the new rules did to the balance**
+
+1. *The bot had to learn them.* It charges, leaves its earthworks when that pays, and no longer keeps attackers close together, which only cost time. Over 40 battles from each side it beats the bot from before the merge in 94% of them: all skirmishes, 99% on the Two Farms, 88% in the Village and 90% in the Rearguard.
+2. *Three battles needed other forces.* The Two Farms start two rows closer together. The British have one gun less in the Village and one line regiment less in the Rearguard. All four battles are now between 46% and 54% ([BALANCE.md](BALANCE.md)).
+3. *The odds before a campaign battle were too hopeful.* Where the old formula said 71%, the attacker won 55%. It was fitted again to 2,400 battles.
+4. *The French Guard got one more regiment.* With honest odds the computer attacks less, which suits the side that only has to hold out: the French won 35% of the operations. A bolder French bot did not help, a regiment did. Now they win 41%, give or take 5, about as often as before the merge. All four questions of phase 3 still have a good answer ([OPERATION_REPORT.md](OPERATION_REPORT.md)), but this one only just.
+
+**What to keep in mind**
+
+- *The balance is even more fragile than before.* In the Two Farms, one row more or less between the armies moves the result by about 20 points.
+- *Guns and cavalry are poor buys for the bot.* If it spends all its supply on cannon instead of line infantry it wins 8% of its skirmishes, on hussars 16%, on light infantry 29% (80 battles each). That may say as much about the bot as about the prices.
+- *The bot hardly ever forms a square.* Forbidding it to do so made it win 48% instead of 50%, which is within chance.
+- *The four armies of the skirmish are not equal.* They cost about the same, but between two bots combined arms beats each of the others in about 9 of 10 battles (60 battles for each pair and side). [BALANCE.md](BALANCE.md) only covers combined arms against itself.
+- *The Prussians wear British red,* because there is no Prussian uniform yet.
 
 ## 5. Risks
 
@@ -462,12 +496,14 @@ Checked in a browser: nine whole operations played with clicks only, by a script
 | Regions or tiles on the campaign map? | **Decided: both.** Tiles to look at, regions to march through (phase 4 in detail). |
 | Human players or LLM research first? | Assumed: human players. If research matters more, swap phases 4 and 5. |
 | Which rules are right where docs and code disagree? | Assumed: the code. The docs now say what the code does. |
-| Entrenchment: keep 60% or lower it to 45%? | **Decided: 45%.** Its effect turned out smaller than I expected (2.5). |
-| Should a square stop cavalry? | **Yes, since phase 1**, at the price of half its firepower. |
+| Entrenchment: keep 60% or lower it to 45%? | **60%, since the merge with `main`**, and it holds a regiment in place. It was 45% in phases 1 to 4. |
+| Whose rules of battle after the merge? | **Decided: those of `main`** (section 4, "The merge"). |
+| Should a square stop cavalry? | **Yes, since phase 1**, at the price of half its firepower. Since the merge also chasseurs, and cannon do it double damage. |
 | Random skirmish maps | **Decided: mirrored** (2.3). |
-| Should Player 2 start a skirmish with 150 supply instead of 100? | **Decided: yes.** It makes up for about a third of the first-move advantage (2.3). |
-| The 95% defence cap | Open. Infantry dug in inside buildings is nearly untouchable (2.5). |
-| Uniform colours | Open. The British wear blue and the French red, because those are the colours of players 1 and 2. That is the wrong way round for 1815. |
+| Should Player 2 start a skirmish with more supply? | **Decided: yes**, 200 instead of 100 at the new prices. That makes it even (2.3). |
+| The 95% defence cap | Kept. It still stops shot, but a bayonet charge ignores the earthworks (2.5). |
+| The four armies of the skirmish | Open. Combined arms is far stronger, at least for the bot (section 4, "The merge"). More starting supply for the others would be the simplest answer. |
+| Uniform colours | **Decided: British red, French blue**, from `main`. Open: a uniform for the Prussians. |
 
 The rule conflicts were these. Box formation was one more: it was documented as a massive defence against cavalry, but in code it only cancels the rear-attack bonus, and a frontal hussar charge does the same damage either way (about 123). Phase 1 changed the code to match the idea, because a square that does not stop cavalry is a strange thing in this period.
 
@@ -480,7 +516,7 @@ The rule conflicts were these. Box formation was one more: it was documented as 
 | Mountain | 3 MP, +40% | 2 MP, +30% |
 | Cannon range | 5 | 8 |
 | Hussar MP | 5 | 6 |
-| Flanking bonus | Side or rear (`commands.md`) | Rear only |
+| Flanking bonus | Side or rear (`commands.md`) | Rear only. Side or rear since the merge |
 
 ## Notes on sources
 

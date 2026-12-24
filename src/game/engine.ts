@@ -206,7 +206,7 @@ export const UNIT_COSTS: { [key in UnitType]: number } = {
 };
 
 /** Moving first is worth a lot when the ground is the same for both sides, so the other side starts with more. */
-export const STARTING_SUPPLY = { movesFirst: 100, movesSecond: 150 };
+export const STARTING_SUPPLY = { movesFirst: 100, movesSecond: 200 };
 export const SUPPLY_PER_TURN = 50;
 export const SUPPLY_NODE_BONUS = 25;
 

@@ -12,7 +12,7 @@ The unit, terrain and supply tables below are checked against the game code by `
 Pick a battle in the menu. The **Briefing** says exactly how each side can win it, and you can open it again at any time. The rules for units, terrain and combat are the same in every battle.
 
 ### Skirmish
-A random map, whose southern half mirrors the northern half, so both sides fight over the same ground. Each side picks one of four armies that cost about the same: combined arms, cavalry corps, light division or grand battery. A **map code** brings back the same map. You win as soon as you do **one** of the following:
+A random map, whose southern half mirrors the northern half, so both sides fight over the same ground. Each side picks one of four armies that cost about the same: combined arms, cavalry corps, light division or grand battery. Combined arms is the strongest in the hands of the computer. A **map code** brings back the same map. You win as soon as you do **one** of the following:
 1.  **Decapitation Strike**: Capture the enemy **Command Center (CC)** by moving any unit onto it.
 2.  **Strategic Dominance**: Own the **Strategic Point** (10:10) at the end of **5 of your own turns** in a row.
 3.  **Annihilation**: Destroy every enemy regiment. If both armies fall in the same exchange, the attacker wins.
@@ -23,8 +23,8 @@ There is no time limit and no breaking point, because both sides can keep raisin
 | Scenario | Attacker | Turns | Hold for | British | French |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **The Two Farms** | Nobody | 10 | 3 turns | 10 regiments, 7150 men | 10 regiments, 7150 men |
-| **The Village** | The British | 10 | 3 turns | 13 regiments, 9300 men | 8 regiments, 6150 men |
-| **The Rearguard** | The French, who move first | 8 | 2 turns | 8 regiments, 5750 men | 10 regiments, 7150 men |
+| **The Village** | The British | 10 | 3 turns | 12 regiments, 9150 men | 8 regiments, 6150 men |
+| **The Rearguard** | The French, who move first | 8 | 2 turns | 7 regiments, 4750 men | 10 regiments, 7150 men |
 
 *   **Objectives**: The attacker wins by owning **all** of them at the end of the given number of its own turns in a row, or when time runs out. The defender only has to stop that. If nobody is the attacker, both sides can win by holding.
 *   **Breaking Point**: An army that has lost **40%** of the men it brought breaks, and loses at once. Reserves that have not arrived count as part of the army. If both armies break in the same exchange, the attacker in that exchange wins.
@@ -42,7 +42,7 @@ There is no time limit and no breaking point, because both sides can keep raisin
 Each army has a fixed list of regiments, and some arrive later. From the turn a reserve is due, you can bring it on at the place where your army enters the map. It cannot move or attack on the turn it arrives. There is no supply, and nothing else can be raised.
 
 ### Supply (skirmish)
-Player 1 starts with 100 supply. Player 2 starts with 150, because moving second is a disadvantage. You are paid at the start of your turn (Player 1 gets nothing on turn 1).
+Player 1 starts with 100 supply. Player 2 starts with 200, because moving second is a disadvantage. You are paid at the start of your turn (Player 1 gets nothing on turn 1).
 
 | Income | Supply |
 | :--- | :--- |

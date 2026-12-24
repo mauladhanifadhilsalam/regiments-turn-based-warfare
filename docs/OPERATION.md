@@ -108,5 +108,5 @@ Bots have played it many times, and [this report](OPERATION_REPORT.md) says what
 ## How it differs from history
 
 - One regiment in the game stands for a division or a brigade. The road network is simplified, and Beaumont and Thuin stand for all the roads into France.
-- The numbers are bent towards the French. In 1815 the Coalition had almost twice as many men. Here it has 28,350 against 26,650. Part of the reason is quality: the French were veterans, while many Belgian, Dutch, German and Prussian units had just been raised. The game has no quality of troops, so new units have only half of their men. The other part is that with the real proportions the French hardly ever won.
+- The numbers are bent towards the French. In 1815 the Coalition had almost twice as many men. Here it has 28,350 against 27,650. Part of the reason is quality: the French were veterans, while many Belgian, Dutch, German and Prussian units had just been raised. The game has no quality of troops, so new units have only half of their men. The other part is that with the real proportions the French hardly ever won.
 - Both sides always see everything. Real generals knew far less, and Napoleon lost the campaign in part because of it.

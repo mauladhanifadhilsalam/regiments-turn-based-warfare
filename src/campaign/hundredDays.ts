@@ -121,7 +121,7 @@ const DRAFTS: Draft[] = [
   { id: 'lobau', name: "Lobau's VI Corps", army: 'french', at: ['beaumont'], turn: 2, roll: [
     line("Simmer's Division", "Jeanin's Division"), light("Teste's Division"), guns("Lobau's Artillery")] },
   { id: 'guard', name: 'The Imperial Guard', army: 'french', at: ['charleroi'], roll: [
-    line('Grenadiers of the Old Guard', 'Chasseurs of the Old Guard', 'Middle Guard'), light('Young Guard Voltigeurs', 'Young Guard Tirailleurs'),
+    line('Grenadiers of the Old Guard', 'Chasseurs of the Old Guard', 'Grenadiers of the Middle Guard', 'Chasseurs of the Middle Guard'), light('Young Guard Voltigeurs', 'Young Guard Tirailleurs'),
     heavy("Guyot's Heavy Cavalry"), mounted("Lefebvre-Desnouettes' Light Cavalry"), guns('Guard Foot Artillery'), guns('Guard Horse Artillery')] },
   { id: 'grouchy', name: "Grouchy's Reserve Cavalry", army: 'french', at: ['charleroi'], cavalry: true, roll: [
     heavy("Milhaud's Cuirassiers", "Kellermann's Cuirassiers", "Pajol's Hussars"), mounted("Exelmans' Dragoons")] },

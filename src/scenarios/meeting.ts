@@ -35,11 +35,11 @@ const army = (side: Side) => {
   const raise = recruiter(side, terms.armies[side].front);
   const at = ({ x, y }: Point) => (side === 1 ? [x, y] : [19 - x, 19 - y]) as [number, number];
   const regiments: Regiment[] = [
-    raise('line_infantry', ...at({ x: 8, y: 17 })),
-    raise('line_infantry', ...at({ x: 11, y: 17 })),
-    raise('light_infantry', ...at({ x: 6, y: 16 })),
-    raise('hussars', ...at({ x: 3, y: 17 })),
-    raise('chasseurs', ...at({ x: 14, y: 16 })),
+    raise('line_infantry', ...at({ x: 8, y: 15 })),
+    raise('line_infantry', ...at({ x: 11, y: 15 })),
+    raise('light_infantry', ...at({ x: 6, y: 14 })),
+    raise('hussars', ...at({ x: 3, y: 15 })),
+    raise('chasseurs', ...at({ x: 14, y: 14 })),
   ];
   const reserves = [
     { regiment: raise('line_infantry'), arrives: 2 },

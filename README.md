@@ -41,7 +41,7 @@ The rules are in [RULES.md](RULES.md) and the commands in [commands.md](commands
 
 **Your own generals.** Tap a commander's portrait in the menu to give them a picture of your choosing, a painting or a photo: pick or drop the file, drag it and zoom to frame the head and shoulders in the circle, and save. The portrait is kept in this browser under the general's name (up to 24 of them, as 256×256 JPEGs), and appears everywhere the general does: the turn banner, the dispatch bubble, the *Players* window and the battle report. It replaces the game's portrait for a historical commander until you remove it, and generals you made are offered again in the name list for their army. Pictures never leave the browser.
 
-**Armies.** In a skirmish, player 1 chooses to command the British or the French, and player 2 takes the other. Below each commander, choose the army they field. All four cost about the same at reinforcement prices (5,040 to 5,160 supply), so none is simply stronger; they play differently.
+**Armies.** In a skirmish, player 1 chooses to command the British or the French, and player 2 takes the other. Below each commander, choose the army they field. All four cost about the same at reinforcement prices (5,040 to 5,160 supply), but they play differently, and they are not equally strong: between two computer generals, combined arms beats each of the others in about 9 of 10 skirmishes. A clever player may get more out of them. For a fair fight, let both sides field the same army.
 
 | Army | Order of battle | Plays as |
 | :--- | :--- | :--- |

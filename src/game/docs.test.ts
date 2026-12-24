@@ -123,8 +123,8 @@ describe('claims made in the documentation', () => {
   });
 
   it('player 2 starts with more supply, and player 1 gets no income on turn 1', () => {
-    expect(createSkirmish(1).supply).toEqual({ 1: 100, 2: 150 });
-    expect(orders(createSkirmish(1), 'end').supply).toEqual({ 1: 100, 2: 200 });
+    expect(createSkirmish(1).supply).toEqual({ 1: 100, 2: 200 });
+    expect(orders(createSkirmish(1), 'end').supply).toEqual({ 1: 100, 2: 250 });
   });
 
   it('there are always three supply nodes within 4 tiles of the center', () => {
