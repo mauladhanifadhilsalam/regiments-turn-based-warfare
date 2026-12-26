@@ -13,19 +13,21 @@ On the start screen, choose the army each player commands, British, French, Prus
 
 **Your own generals.** Tap a commander's portrait on the start screen to give them a picture of your choosing, a painting or a photo: pick or drop the file, drag it and zoom to frame the head and shoulders in the circle, and save. The portrait is kept in this browser under the general's name (up to 24 of them, as 256×256 JPEGs), and appears everywhere the general does: the turn banner, the dispatch bubble, AI settings and the battle report. It replaces the game's portrait for a historical commander until you remove it, and generals you made are offered again in the name list for their army. Pictures never leave the browser.
 
-**Armies.** Below each commander, choose the army they field. All six cost about the same at reinforcement prices (5,040 to 5,160 supply), so none is simply stronger; they play differently. The same kind of regiment is equally strong in every nation's service. The National corps needs regiments of one's own, so only the British and the French have one.
+**Armies.** Below each commander, choose the army they field. They all cost about the same at reinforcement prices (5,040 to 5,160 supply), so none is simply stronger; they play differently. The same kind of regiment is equally strong in every nation's service. The National corps is built round the two kinds of regiment only that army can raise, so each army has its own.
 
 | Army | Order of battle | Plays as |
 | :--- | :--- | :--- |
 | Combined arms | 6 line · 2 light · 2 guns · 2 hussars · 1 chasseur (13 regiments, 8,700 men) | The standard army, deployed as before |
 | National corps (British) | 2 Royal Marines · 1 Rocket Troop · 7 line · 2 light · 1 hussar · 1 chasseur (14, 10,950) | A long line that holds the front while the marines come up the river |
 | National corps (French) | 2 Polish Lancers · 2 Young Guard · 4 line · 2 light · 1 gun · 1 hussar (12, 7,950) | Attack: lancers no square can stop, and the Young Guard pressing on ahead of a thin line |
+| National corps (Prussian) | 6 Landwehr · 2 Volunteer Jäger · 4 line · 2 guns · 1 hussar (15, 10,800) | Numbers: a mass of militia that comes to close quarters, with volunteers to hearten it |
+| National corps (Russian) | 2 Position Batteries · 2 Don Cossacks · 6 line · 2 light · 1 hussar (13, 8,880) | Heavy guns that crush whatever comes near, and Cossacks who can turn up on either flank |
 | Guard corps | 3 grenadiers · 5 line · 1 light · 1 gun · 1 hussar (11, 8,550) | Assault: grenadiers storm the center with grenade and bayonet, if they survive the approach |
 | Cavalry corps | 4 line · 1 light · 1 gun · 4 hussars · 2 chasseurs (12, 7,150) | Swift flanking: the horse rides round the flanks for guns, skirmishers and exposed lines |
 | Light division | 4 line · 5 light · 1 gun · 1 hussar · 2 chasseurs (13, 8,350) | A skirmishing battle from woods and villages, out of reach of line musketry |
 | Grand battery | 5 line · 2 light · 4 guns · 1 hussar (12, 7,200) | Attrition: guns break the enemy as it crosses the killing ground before an entrenched line |
 
-**National regiments.** The British and the French can each raise two kinds of regiment that no other army can, as reinforcements in any battle or in its National corps:
+**National regiments.** Each army can raise two kinds of regiment that no other army can, as reinforcements in any battle or in its National corps:
 
 | Regiment | Army | Supply | What only it does |
 | :--- | :--- | :---: | :--- |
@@ -33,6 +35,12 @@ On the start screen, choose the army each player commands, British, French, Prus
 | Young Guard | French | 480 (at most 3) | Fires in any direction, and charges with the bayonet without turning first |
 | Royal Marines | British | 360 (at most 2) | Cross rivers for 1 MP and fight in them without a penalty |
 | Rocket Troop | British | 540 (at most 1) | Wildly unreliable: each salvo does anything from nothing to 2.5 times its normal damage |
+| Landwehr | Prussian | 240 | Cheap and unlimited: fires poorly, but fights hand to hand as hard as line infantry, man for man |
+| Volunteer Jäger | Prussian | 390 (at most 2) | Line infantry and Landwehr next to them deal 15% more damage |
+| Don Cossacks | Russian | 330 (at most 4) | Arrive as reinforcements on the left or right edge of the map, away from the enemy and his home rows |
+| Position Battery | Russian | 750 (at most 2) | Double damage at 1 or 2 tiles, but only 1 MP a turn |
+
+To bring in Don Cossacks, press their button under *Reinforcements* and then pick one of the tiles marked on the map (Esc or **Cancel** stops). On the command line, `spawn cossacks 0:9` names the tile, and `spawn cossacks` alone brings them to the Command Center.
 
 An AI general gets a short briefing on how to fight with its army, and a note on how to answer the enemy's. When both sides field combined arms nothing is added, so standard games keep the standard prompts and comparisons between models stay valid. The choice is kept per army in this browser, like the commander; a rematch keeps each side's army, and the report and the records name them.
 
@@ -83,13 +91,16 @@ The battle now plays out on a fully 3D field (toggle **3D / 2D** in the header; 
 
 **The map.** The 20×20 tile map becomes a continuous landscape with rolling hills, wooded copses, villages with churches and garden walls, a river that winds across the field (stone bridges wherever the road crosses it), and dirt roads lined with poplars beyond the battlefield. Each army's headquarters (a manor, tents, an artillery park and horse lines) sits behind its command centre. Supply depots have wagons and crates and fly their owner's banner. At the capture point, one brazier is lit for every turn it has been held.
 
-**The regiments.** Napoleonic miniatures, about half a unit tall, in period uniforms. British regiments wear red coats, with rifle-green Rifles and blue Royal Artillery and hussars. French regiments wear imperial blue, with chamois-collared voltigeurs and green hussars and chasseurs à cheval. Prussian regiments wear dark blue with covered shakos and rolled greatcoats, with green Jäger, black Death's Head hussars and Lithuanian dragoons. Russian regiments wear dark green with tall black plumes, with Pavlovsky grenadiers in mitre caps, brown Akhtyrka hussars and Don Cossacks with their lances. Team colours across the 2D and 3D views follow the army: British red, French blue, Prussian black, Russian green.
+**The regiments.** Napoleonic miniatures, about half a unit tall, in period uniforms. British regiments wear red coats, with rifle-green Rifles and blue Royal Artillery and hussars. French regiments wear imperial blue, with chamois-collared voltigeurs and green hussars and chasseurs à cheval. Prussian regiments wear dark blue with covered shakos and rolled greatcoats, with green Jäger, black Death's Head hussars and Lithuanian dragoons. Russian regiments wear dark green with tall black plumes, with Pavlovsky grenadiers in mitre caps, brown Akhtyrka hussars and green Mounted Yegers. Team colours across the 2D and 3D views follow the army: British red, French blue, Prussian black, Russian green.
 - Line infantry stand in three ranks with their colours (painted with each regiment's own `standardColor`), an officer and a drummer.
 - Light infantry deploy in a loose skirmish chain.
 - Gunners crew their field pieces.
 - Royal Marines wear scarlet faced with blue and black round hats; the Young Guard, tall-plumed shakos and red shoulder straps.
 - The Rocket Troop, in crested helmets, serves a light car with a rack of Congreve rockets and no barrel at all.
 - Polish Lancers ride in crimson-fronted jackets and square-topped *czapkas*, a crimson and white pennon on every lance.
+- The Landwehr turns out in long blue coats and soft caps with a white metal cross; the Volunteer Jäger, in hunting green and field caps, with a blanket roll and a game bag.
+- Don Cossacks ride in long blue coats and fur caps with a red bag, with long red lances.
+- A Position Battery serves two pieces, a long 12-pounder and a short, wide-mouthed unicorn, each with its own crew.
 - Hussars ride in busbies and pelisses, chasseurs carry carbines, and each squadron has a guidon.
 
 The number of figures tracks each regiment's strength. Shakos, crossbelts, lapels, packs and saddlery are modelled, and wool, leather, walnut, brass, steel and horsehide each have their own surface. Faces are left plain on purpose, since the men are seen from afar. Figures switch to simpler models with distance; zoom right in to inspect a regiment.
@@ -101,6 +112,9 @@ The number of figures tracks each regiment's strength. Shakos, crossbelts, lapel
 - Cannon recoil, and the round shot arcs, grazes and bounces through its target. The crew stop their ears as it fires, then heave the gun back into line, sponge and ram.
 - Hussars charge in with sabres raised and cut left and right. Their blades leave a gleam in the air and strike sparks. Then they wheel back.
 - Polish Lancers couch their lances for the charge, thrust home, and ride right up to the bayonets of a square.
+- Cossacks called up on a flank ride in from beyond the edge of the map.
+- The Landwehr club their muskets and lay about them with the butt.
+- A Position Battery's two guns fire one after the other, with ball at long range and a spray of canister close to.
 - Rockets leave the rack one after another in a gout of flame and arc over on trails of smoke, each drifting off the line of fire in its own way, to burst among the enemy or fall wide, short or long; some never go off. The worse the salvo went, the more of them miss.
 - Cavalry riding through a gap in an enemy line draw a volley from the regiments either side, which wheel to fire into the gap as the riders pass.
 - Line infantry engaging an adjacent enemy level their bayonets and charge to the drum behind their officer; the defenders brace to meet them, and both sides' losses fall at the clash.

@@ -1,8 +1,10 @@
 export type UnitType =
   | 'line_infantry' | 'grenadiers' | 'light_infantry' | 'cannon' | 'hussars' | 'chasseurs'
-  // Regiments only one army may raise: the French, then the British.
+  // Regiments only one army may raise: the French, the British, the Prussians, then the Russians.
   | 'lancers' | 'young_guard'
-  | 'marines' | 'rockets';
+  | 'marines' | 'rockets'
+  | 'landwehr' | 'volunteer_jaeger'
+  | 'cossacks' | 'position_battery';
 
 /** The army a player commands; decides regiment names, uniforms, colours and flags. */
 export type Nation = 'british' | 'french' | 'prussian' | 'russian';

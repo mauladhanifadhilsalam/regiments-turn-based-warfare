@@ -6,45 +6,57 @@ import { BRASS, IRON } from './soldierModels';
 import { CARRIAGE } from './uniforms';
 
 /*
- * Field guns: a turned bronze barrel on its painted carriage, with the wheels as separate
+ * Guns: a turned bronze barrel on its painted carriage, with the wheels as separate
  * models so they roll. Wheels stand on y = 0 and the gun points along +Z.
  */
 
 export const WHEEL_R = 0.158;
 export const WHEEL_X = 0.128;
-export const GUN = {
-  /** Muzzle, vent and the way the barrel is laid. */
-  muzzle: new THREE.Vector3(0, 0.258, 0.292),
-  vent: new THREE.Vector3(0, 0.272, -0.098),
-  trail: new THREE.Vector3(0, 0.03, -0.45),
-  tilt: 0.045,
-} as const;
+
+/** A 6- or 8-pounder field gun, and a Russian Position Battery's long 12-pounder and short, wide-mouthed unicorn. */
+export type GunPiece = 'field' | 'heavy' | 'unicorn';
+
+/** Muzzle and vent of each piece, the height and tilt its barrel is laid at, its bore, and how big it stands. */
+export const GUNS: Record<GunPiece, { muzzle: THREE.Vector3; vent: THREE.Vector3; y: number; tilt: number; bore: number; scale: number }> = {
+  field: { muzzle: new THREE.Vector3(0, 0.258, 0.292), vent: new THREE.Vector3(0, 0.272, -0.098), y: 0.2465, tilt: 0.045, bore: 0.0142, scale: 1 },
+  heavy: { muzzle: new THREE.Vector3(0, 0.27, 0.345), vent: new THREE.Vector3(0, 0.28, -0.098), y: 0.251, tilt: 0.045, bore: 0.0172, scale: 1.15 },
+  unicorn: { muzzle: new THREE.Vector3(0, 0.29, 0.19), vent: new THREE.Vector3(0, 0.288, -0.075), y: 0.262, tilt: 0.13, bore: 0.0262, scale: 1.1 },
+};
 
 const BRONZE = '#b08a45';
 const BRONZE_DARK = '#8f6d34';
 
 /** Half-profile of a 6- or 8-pounder from muzzle face to cascable: [radius, distance from the trunnions]. */
-const barrel = (n: Nation): [number, number, Paint?, Surface?][] => {
-  const k = n === 'french' ? 1.04 : n === 'russian' ? 1.07 : 1;
+const barrel = (n: Nation, piece: GunPiece): [number, number, Paint?, Surface?][] => {
+  // A gun-howitzer: short, thick and wide at the mouth, swelling again over the chamber.
+  if (piece === 'unicorn') return [
+    [0.0255, 0.19], [0.0375, 0.19], [0.0415, 0.186], [0.0418, 0.175], [0.038, 0.165], [0.0362, 0.158], [0.0374, 0.154], [0.0374, 0.149], [0.0352, 0.146],
+    [0.0362, 0.09], [0.038, 0.087], [0.0384, 0.079], [0.0366, 0.076], [0.0375, 0.03], [0.0394, 0.026], [0.0396, 0.017], [0.0376, 0.014],
+    [0.0386, -0.045], [0.0402, -0.05], [0.0404, -0.062], [0.037, -0.07], [0.027, -0.088], [0.0135, -0.1], [0.0096, -0.108], [0.0142, -0.115], [0.0146, -0.122], [0.009, -0.13], [0.0005, -0.132],
+  ];
+  // A 12-pounder is thicker all along and longer before the trunnions.
+  const long = piece === 'heavy' ? 1.18 : 1;
+  const k = piece === 'heavy' ? 1.2 : n === 'french' ? 1.04 : n === 'russian' ? 1.07 : 1;
   return ([
     [0.0135, 0.2915], [0.0262, 0.2915], [0.0285, 0.288], [0.0292, 0.28], [0.0268, 0.268], [0.0232, 0.254], [0.0248, 0.2505], [0.0248, 0.2465], [0.0225, 0.243],
     [0.0232, 0.18], [0.0243, 0.12], [0.0272, 0.117], [0.0274, 0.11], [0.0258, 0.1075], [0.0272, 0.045], [0.0282, -0.005], [0.031, -0.008], [0.0312, -0.0165], [0.0292, -0.019],
     [0.0305, -0.075], [0.0345, -0.0785], [0.0348, -0.0885], [0.0318, -0.0925], [0.0245, -0.102], [0.0125, -0.109], [0.0092, -0.115], [0.0135, -0.121], [0.0142, -0.127], [0.009, -0.134], [0.0005, -0.136],
-  ] as [number, number][]).map(([r, z]) => [r * k, z]);
+  ] as [number, number][]).map(([r, z]) => [r * k, z > 0 ? z * long : z]);
 };
 
-export const buildGun = (n: Nation, lod: Lod = 0) => {
-  const b = new GeoBuilder(lod);
+export const buildGun = (n: Nation, lod: Lod = 0, piece: GunPiece = 'field') => {
+  const b = new GeoBuilder(lod), { y: height, tilt, bore, muzzle } = GUNS[piece];
+  const mouth = piece === 'field' ? 0.2915 : muzzle.z, thick = piece === 'field' ? 0 : piece === 'heavy' ? 0.004 : 0.0125;
   const c = CARRIAGE[n];
   const strap = '#3f4146';
   const barrelAt = b.mark();
-  const prof = barrel(n).filter((_, i) => lod === 0 || lod === 1 && i % 2 === 0 || i % 4 === 0 || i === 0).reverse();
+  const prof = barrel(n, piece).filter((_, i) => lod === 0 || lod === 1 && i % 2 === 0 || i % 4 === 0 || i === 0).reverse();
   b.surf('bronze', 'z').lathe(prof, 20, BRONZE, { caps: 'start' });
-  b.surf('plain').cyl(0.0142, 0.0142, 0.002, b.seg(16), '#0b0908', { p: [0, 0.2915, 0] }); // the bore
-  b.place(barrelAt, { r: [Math.PI / 2 - GUN.tilt, 0, 0], p: [0, 0.2465, 0] });
-  const lay = (y: number, z: number): V3 => [0, 0.2465 + y + z * GUN.tilt, z];
+  b.surf('plain').cyl(bore, bore, 0.002, b.seg(16), '#0b0908', { p: [0, mouth, 0] }); // the bore
+  b.place(barrelAt, { r: [Math.PI / 2 - tilt, 0, 0], p: [0, height, 0] });
+  const lay = (y: number, z: number): V3 => [0, height + thick + y + z * tilt, z];
   // Trunnions and the lifting dolphins over them.
-  b.surf('bronze').rod([-0.05, 0.243, 0.012], [0.05, 0.243, 0.012], 0.0125, BRONZE_DARK, b.seg(12));
+  b.surf('bronze').rod([-0.05, height - 0.0035, 0.012], [0.05, height - 0.0035, 0.012], 0.0125, BRONZE_DARK, b.seg(12));
   if (lod < 2) {
     for (const s of [-1, 1]) {
       const pts: V3[] = [lay(0.0255, -0.012), lay(0.0395, 0.002), lay(0.0405, 0.022), lay(0.0265, 0.036)].map(p => [s * 0.0105, p[1], p[2]]);

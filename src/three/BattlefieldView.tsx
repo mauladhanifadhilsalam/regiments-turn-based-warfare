@@ -12,6 +12,8 @@ interface Props {
   aiMode: boolean;
   /** Phone-sized layout: icon-only toolbar and a smaller minimap. */
   compact?: boolean;
+  /** The tiles open to reinforcements, while the player chooses where they arrive. */
+  arrivals?: { x: number; y: number }[] | null;
   onTileClick: (x: number, y: number) => void;
   onTileHover: (tile: Tile | null) => void;
 }
@@ -137,7 +139,7 @@ const Minimap = ({ state, view, onPick, size = 156 }: { state: GameState; view: 
   );
 };
 
-export default function BattlefieldView({ gameState, mapRotation, aiMode, compact = false, onTileClick, onTileHover }: Props) {
+export default function BattlefieldView({ gameState, mapRotation, aiMode, compact = false, arrivals = null, onTileClick, onTileHover }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
   const bfRef = useRef<Battlefield | null>(null);
   const clickRef = useRef(onTileClick);
@@ -194,6 +196,10 @@ export default function BattlefieldView({ gameState, mapRotation, aiMode, compac
   useEffect(() => {
     bfRef.current?.setRotation(mapRotation);
   }, [mapRotation]);
+
+  useEffect(() => {
+    bfRef.current?.setArrivals(arrivals);
+  }, [arrivals]);
 
   useEffect(() => {
     bfRef.current?.setOptions(opts);
@@ -300,6 +306,7 @@ export default function BattlefieldView({ gameState, mapRotation, aiMode, compac
               <div className="opacity-80">{tooltip.unit.id} · {tooltip.unit.men}/{tooltip.unit.maxMen} men · {tooltip.unit.mp} MP</div>
             </div>
           )}
+          {arrivals?.some(t => t.x === tooltip.info.x && t.y === tooltip.info.y) && <div className="mt-1 font-bold text-amber-800 uppercase">→ Arrive here</div>}
           {tooltip.info.attack && <div className="mt-1 font-bold text-red-700 uppercase">⚔ Click to engage</div>}
           {tooltip.info.path && tooltip.info.cost !== null && (
             <div className="mt-1 font-bold text-blue-800 uppercase">→ March here · {tooltip.info.cost} MP</div>

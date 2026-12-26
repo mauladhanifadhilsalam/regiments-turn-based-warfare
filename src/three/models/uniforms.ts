@@ -29,14 +29,18 @@ const PR_RED = '#b3302a';
 const PR_GREY = '#81848b';
 const PR_GREEN = '#36503a';
 const SILVER = '#c9ccd1';
+const SILESIAN = '#dcae3c';
 
 const RU_GREEN = '#2a4533';
 const RU_RED = '#b22f26';
 const RU_YELLOW = '#d8b13e';
+const RU_TURQUOISE = '#6db4b0';
 
 export type Headgear = 'belgic' | 'stovepipe' | 'french' | 'bicorne' | 'oilskin' | 'fieldcap' | 'kiwer' | 'bearskin' | 'guardshako' | 'mitre'
   /** The marines' lacquered round hat, and the horse artillery's crested helmet. */
-  | 'roundhat' | 'tarleton';
+  | 'roundhat' | 'tarleton'
+  /** The Landwehr's soft peaked cap with its white metal cross. */
+  | 'landwehrcap';
 
 export interface FootUniform {
   coat: string;
@@ -47,6 +51,8 @@ export interface FootUniform {
   /** Horizontal lace loops across the chest (British "bastion" lace), or null. */
   lace: string | null;
   turnbacks: string;
+  /** A long coat, its skirts reaching to the knee, instead of one cut away into tails. */
+  longCoat?: boolean;
   trousers: string;
   belts: string;
   plume: string;
@@ -88,7 +94,8 @@ type CoreFootKind = 'line' | 'light' | 'gunner' | 'officer' | 'lightOfficer' | '
   | 'grenadier' | 'grenadierOfficer' | 'grenadierBearer';
 
 /** Regiments only one army has. */
-export type NationalFootKind = 'youngGuard' | 'marine' | 'marineOfficer' | 'marineBearer' | 'rocketeer';
+export type NationalFootKind = 'youngGuard' | 'marine' | 'marineOfficer' | 'marineBearer' | 'rocketeer'
+  | 'landwehr' | 'landwehrOfficer' | 'landwehrBearer' | 'volunteerJaeger';
 export type FootKind = CoreFootKind | NationalFootKind;
 
 const britLine: FootUniform = {
@@ -129,6 +136,17 @@ const prLine: FootUniform = {
 // Prussian Jäger: green coats with red collars, black belts and hunting rifles.
 const prJaeger: FootUniform = {
   ...prLine, coat: PR_GREEN, belts: BLACK, pack: null, shoulders: { kind: 'strap', color: PR_GREEN }, straps: PR_RED, greatcoat: undefined, cuffFlap: undefined, swordKnot: '#4f7d4a',
+};
+
+// The Silesian Landwehr: a long blue Litewka with the province's yellow collar, a soft cap and whatever trousers they came in.
+const prLandwehr: FootUniform = {
+  ...prLine, facing: PR_BLUE, collar: SILESIAN, turnbacks: PR_BLUE, longCoat: true, trousers: '#b7b0a0', belts: BLACK, headgear: 'landwehrcap',
+  pack: null, straps: SILESIAN, greatcoat: '#8d8a84', cuffFlap: undefined, swordKnot: undefined,
+};
+
+// Volunteer Jäger, who clothed and armed themselves: hunting green, field caps, and a blanket of their own over the shoulder.
+const prVolunteer: FootUniform = {
+  ...prJaeger, headgear: 'fieldcap', trousers: '#8f8b82', greatcoat: '#8b6a45',
 };
 
 // Russian grenadiers: green coats, red collars and shoulder straps, white trousers, tall black plumes.
@@ -249,6 +267,10 @@ const FOOT_UNIFORMS: Record<Nation, Record<CoreFootKind, FootUniform> & Partial<
     // Officers left their shakos behind for the peaked field cap.
     officer: { ...prLine, headgear: 'fieldcap', pack: null, greatcoat: undefined, shoulders: { kind: 'epaulette', color: SILVER }, straps: undefined },
     drummer: { ...prLine, pack: null, greatcoat: undefined, shoulders: { kind: 'nest', color: PR_RED }, straps: undefined },
+    landwehr: prLandwehr,
+    landwehrOfficer: { ...prLandwehr, greatcoat: undefined, shoulders: { kind: 'epaulette', color: SILVER }, straps: undefined },
+    landwehrBearer: { ...prLandwehr, greatcoat: undefined, colourBelt: { cloth: SILESIAN, lace: SILVER } },
+    volunteerJaeger: prVolunteer,
   },
   russian: {
     line: ruLine,
@@ -305,7 +327,9 @@ export const FOOT_KIT: Record<Nation, FootKitStyle> = {
 };
 
 type CoreRiderBody = 'hussar' | 'chasseur';
-export type RiderBody = CoreRiderBody | 'lancer';
+/** Horse only one army has. */
+type NationalRiderBody = 'lancer' | 'cossack';
+export type RiderBody = CoreRiderBody | NationalRiderBody;
 
 export interface RiderUniform {
   coat: string;
@@ -336,11 +360,9 @@ export interface RiderUniform {
   shoulders?: FootUniform['shoulders'];
   straps?: string;
   piping?: string;
-  /** A long lance carried upright in the right stirrup, its shaft in this colour. */
-  lance?: string;
 }
 
-const RIDER_UNIFORMS: Record<Nation, Record<CoreRiderBody, RiderUniform> & { lancer?: RiderUniform }> = {
+const RIDER_UNIFORMS: Record<Nation, Record<CoreRiderBody, RiderUniform> & Partial<Record<NationalRiderBody, RiderUniform>>> = {
   british: {
     // British hussars: blue dolman and pelisse, white fur, white breeches.
     hussar: {
@@ -398,13 +420,21 @@ const RIDER_UNIFORMS: Record<Nation, Record<CoreRiderBody, RiderUniform> & { lan
       breeches: '#33508f', sash: '#33508f', headgear: 'kiwer', bag: BLACK, plume: WHITE,
       cloth: '#33508f', clothTrim: RU_YELLOW, sheepskin: BLACK,
     },
-    // Don Cossacks: long blue coats, fur caps with a red bag, and the lance.
+    // The Nezhin Mounted Yegers: green from collar to overalls, piped in turquoise, with carbines.
     chasseur: {
+      coat: RU_GREEN, facing: RU_GREEN, braid: null, pelisse: null,
+      breeches: '#2f4a37', sash: WHITE, headgear: 'kiwer', bag: BLACK, plume: '#4f8a57',
+      cloth: RU_GREEN, clothTrim: RU_TURQUOISE, sheepskin: BLACK,
+      buttons: SILVER, overalls: RU_TURQUOISE,
+      shoulders: { kind: 'strap', color: RU_GREEN }, straps: RU_TURQUOISE, piping: RU_TURQUOISE,
+    },
+    // Don Cossacks: long blue coats, fur caps with a red bag, and the lance.
+    cossack: {
       coat: '#2d3d66', facing: '#2d3d66', braid: null, pelisse: null,
       breeches: '#2d3d66', sash: RU_RED, headgear: 'papakha', bag: RU_RED, plume: WHITE,
       cloth: '#2d3d66', clothTrim: RU_RED, sheepskin: null,
       buttons: null, overalls: RU_RED, belts: BLACK, gloves: null, scabbard: '#33291f',
-      shoulders: { kind: 'strap', color: '#2d3d66' }, piping: RU_RED, lance: '#8f3226',
+      shoulders: { kind: 'strap', color: '#2d3d66' }, piping: RU_RED,
     },
   },
 };

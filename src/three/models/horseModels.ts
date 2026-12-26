@@ -107,12 +107,6 @@ export const buildHorseTrunk = (variant: number, n: Nation, body: RiderBody, lod
   } else {
     b.surf('leather', 'z').patch(skin, -0.14, 0.14, -0.07, 0.05, 0.0105, 8, 5, '#5d4027');
   }
-  if (u.lance) {
-    // A Cossack's lance, its butt in the right stirrup's bucket and slung by a thong at the arm.
-    b.surf('wood').rod([-0.121, 0.25, 0.042], [-0.137, 1.0, -0.128], 0.0056, u.lance, b.seg(8), 0.0048);
-    b.surf('leather').limb([-0.121, 0.238, 0.045], [-0.1212, 0.268, 0.038], 0.0175, 0.0175, LEATHER);
-    b.surf('steel').loft([{ c: [-0.137, 0.995, -0.127], a: 0.0062, b: 0.0062 }, { c: [-0.1375, 1.018, -0.132], a: 0.0085, b: 0.0045 }, { c: [-0.1385, 1.066, -0.143], a: 0.0006, b: 0.0006 }], 6, STEEL, { caps: true });
-  }
   b.surf(u.sheepskin ? 'fur' : 'leather');
   for (const s of [-1, 1]) b.ball(1, u.sheepskin ? (u.sheepskin === WHITE ? WHITE : '#3a342d') : '#5d4027', { p: [s * 0.036, 0.388, 0.067], s: [0.0185, 0.021, 0.026], r: [0.5, 0, s * 0.5] }, 1);
   // Valise strapped behind, with a laced end in the facing colour.
@@ -469,7 +463,16 @@ const buildPennonLance = (lod: Lod) => {
   return b.build();
 };
 
-export const buildRiderWeapon = (w: RiderWeapon, n: Nation, lod: Lod) => (w === 'lance' ? buildPennonLance(lod) : w === 'sabre' ? buildSabre(lod) : w === 'carbine' ? buildMusket(n, lod, { carbine: true }) : buildLance(lod));
+/** A Cossack's lance: a long red shaft with a plain steel point, a thong at the balance and neither pennon nor butt spike. */
+const buildCossackLance = (lod: Lod) => {
+  const b = new GeoBuilder(lod);
+  b.surf('wood', 'z').rod([0, 0, -0.27], [0, 0, 0.5], 0.006, '#8f3226', b.seg(8), 0.0048);
+  b.surf('steel').loft([{ c: [0, 0, 0.49], a: 0.0064, b: 0.0064 }, { c: [0, 0, 0.51], a: 0.0056, b: 0.0042 }, { c: [0, 0, 0.526], a: 0.0082, b: 0.0036 }, { c: [0, 0, LANCE_TIP], a: 0.0005, b: 0.0004 }], 6, STEEL, { ref: [0, 1, 0], caps: true });
+  if (lod < 2) b.surf('leather').limb([0, 0.006, 0.05], [0, 0.03, 0.02], 0.003, 0.0016, LEATHER).limb([0, 0.03, 0.02], [0, 0.006, -0.02], 0.003, 0.0016, LEATHER);
+  return b.build();
+};
+
+export const buildRiderWeapon = (w: RiderWeapon, n: Nation, lod: Lod) => (w === 'lance' ? (n === 'russian' ? buildCossackLance(lod) : buildPennonLance(lod)) : w === 'sabre' ? buildSabre(lod) : w === 'carbine' ? buildMusket(n, lod, { carbine: true }) : buildLance(lod));
 
 /** A horse standing in the lines: one still model for the camps behind each army. */
 export const buildTetheredHorse = (variant: number, n: Nation, lod: Lod = 1) => {

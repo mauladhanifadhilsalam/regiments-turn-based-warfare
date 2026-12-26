@@ -104,6 +104,14 @@ const coatTails = (b: GeoBuilder, coat: string, turnbacks: string, len = 0.082, 
   }
 };
 
+/** The skirts of a long coat, falling in folds to the knee and parting in front. */
+const coatSkirts = (b: GeoBuilder, coat: string) => {
+  b.surf('wool').sheet((u, v) => {
+    const t = (0.97 - u * 0.94) * Math.PI * 2, out = v * (0.0165 + Math.sin(u * 46) * 0.0022);
+    return [Math.sin(t) * (0.0505 + out), 0.25 - v * 0.113, Math.cos(t) * (0.039 + out * 1.25)];
+  }, b.lod === 0 ? 24 : 14, 4, coat, '#5a564e');
+};
+
 /** The closed front of a double-breasted coat: its overlapping edge and two rows of buttons spreading to the chest. */
 export const closedCoat = (b: GeoBuilder, skin: Skin, coat: string, button: string, dy = 0) => {
   if (b.lod < 2) b.surf('wool').strap(skin, [[0.058, 0.246 + dy], [0.082, 0.3 + dy], [0.094, 0.348 + dy]], 0.004, 0.0026, coat, 7);
@@ -254,7 +262,7 @@ const accoutrements = (b: GeoBuilder, kind: FootKind, u: FootUniform, n: Nation)
     ], 10, '#ddd5bf', { caps: true });
     b.surf('paint').cyl(0.0175, 0.0175, 0.013, b.seg(14), '#5f83a8', { p: [0.066, 0.205, -0.036], r: [0, 0.1, Math.PI / 2 + 0.12] });
     if (b.lod === 0) b.surf('iron').add(new THREE.TorusGeometry(0.0175, 0.0014, 4, 14), IRON, { p: [0.066, 0.205, -0.036], r: [0, Math.PI / 2 + 0.1, 0.12] });
-  } else if (kind === 'line' || kind === 'grenadier' || kind === 'youngGuard') {
+  } else if (kind === 'line' || kind === 'grenadier' || kind === 'youngGuard' || kind === 'landwehr') {
     b.surf('linen').loft([
       { c: [0.049, 0.18, -0.032], a: 0.01, b: 0.016, n: 3 }, { c: [0.051, 0.196, -0.032], a: 0.012, b: 0.02, n: 3 }, { c: [0.048, 0.219, -0.028], a: 0.004, b: 0.017, n: 3 },
     ], 9, '#cbbd9c', { caps: true });
@@ -294,14 +302,15 @@ const colourBelt = (b: GeoBuilder, skin: Skin, { cloth, lace }: { cloth: string;
   if (b.lod < 2) for (const d of [-0.0108, 0.0108]) b.surf('linen').strap(skin, path(d), 0.0046, 0.0056, lace, 22);
 };
 
-const isOfficer = (kind: FootKind) => kind === 'officer' || kind === 'lightOfficer' || kind === 'grenadierOfficer' || kind === 'marineOfficer';
+const isOfficer = (kind: FootKind) => kind === 'officer' || kind === 'lightOfficer' || kind === 'grenadierOfficer' || kind === 'marineOfficer' || kind === 'landwehrOfficer';
 
 /** Trims a regiment's coat: collar, facings, lace, tails and belts. */
 export const buildFootBody = (kind: FootKind, n: Nation, lod: Lod = 0) => {
   const u = footUniform(n, kind), kit = FOOT_KIT[n];
   const b = new GeoBuilder(lod);
   const skin = drawTorso(b, torsoRings(u.coat, u.trousers));
-  coatTails(b, u.coat, u.turnbacks);
+  if (u.longCoat) coatSkirts(b, u.coat);
+  else coatTails(b, u.coat, u.turnbacks);
   collar(b, u.collar ?? u.facing, 0, u.piping);
   if (u.litzen) collarBars(b, u.litzen);
   if (u.lapels) lapels(b, skin, u.lapels, u.lapels === u.coat ? WHITE : u.facing);
@@ -329,7 +338,13 @@ export const buildFootBody = (kind: FootKind, n: Nation, lod: Lod = 0) => {
       if (u.pack) knapsack(b, skin, u.pack, n);
       if (u.greatcoat) coatRoll(b, skin, u.greatcoat);
       break;
+    case 'landwehr':
+      crossbelt(b, skin, 1, u.belts);
+      accoutrements(b, kind, u, n);
+      if (u.greatcoat) coatRoll(b, skin, u.greatcoat);
+      break;
     case 'light':
+    case 'volunteerJaeger':
       crossbelt(b, skin, 1, u.belts, 0.011);
       if (lod < 2) b.surf('leather').strap(skin, [[0, 0.233], [0.25, 0.233], [0.5, 0.233], [0.75, 0.233], [1, 0.233]], 0.012, 0.003, u.belts, 18);
       accoutrements(b, kind, u, n);
@@ -339,6 +354,14 @@ export const buildFootBody = (kind: FootKind, n: Nation, lod: Lod = 0) => {
           { c: [-0.056, 0.258, 0.012], a: 0.0045, b: 0.0045 }, { c: [-0.06, 0.245, 0.008], a: 0.0085, b: 0.0085 }, { c: [-0.06, 0.228, -0.006], a: 0.009, b: 0.009 }, { c: [-0.056, 0.216, -0.018], a: 0.003, b: 0.003 },
         ], 7, '#b9a27a', { caps: true });
         b.strap(skin, [[-0.17, 0.25], [-0.02, 0.29], [0.12, 0.34], [0.25, 0.3575]], 0.0035, 0.0045, '#3f6a48', 8);
+      }
+      if (u.greatcoat) coatRoll(b, skin, u.greatcoat);
+      if (kind === 'volunteerJaeger') {
+        // A sportsman's game bag of brown leather at the left hip.
+        b.surf('leather').loft([
+          { c: [0.052, 0.166, -0.022], a: 0.011, b: 0.022, n: 3 }, { c: [0.0545, 0.184, -0.022], a: 0.0135, b: 0.0265, n: 3 }, { c: [0.052, 0.21, -0.021], a: 0.0095, b: 0.0235, n: 3 }, { c: [0.0495, 0.22, -0.02], a: 0.004, b: 0.02, n: 3 },
+        ], 10, '#7d5230', { caps: true });
+        if (lod < 2) b.sheet((q, v) => [0.0585 + Math.sin(v * Math.PI) * 0.0085 - v * 0.001, 0.2185 - v * 0.03, -0.044 + q * 0.046], 2, 3, '#8f6138', '#5e3d22').surf('brass').ball(0.0028, BRASS, { p: [0.0672, 0.1925, -0.021] }, 0);
       }
       break;
     case 'gunner':
@@ -350,6 +373,7 @@ export const buildFootBody = (kind: FootKind, n: Nation, lod: Lod = 0) => {
     case 'lightOfficer':
     case 'grenadierOfficer':
     case 'marineOfficer':
+    case 'landwehrOfficer':
       if (kit.sash) waistSash(b, skin, kit.sash);
       else {
         b.surf('brass').patch(skin, -0.062, 0.062, 0.334, 0.352, 0.005, 5, 2, GOLD, (x, y) => [x, y * (1 - Math.pow(Math.abs(x - 0.5) * 2, 2) * 0.1) + (1 - y) * Math.pow(Math.abs(x - 0.5) * 2, 2) * 0.7]); // gorget
@@ -377,6 +401,7 @@ export const buildFootBody = (kind: FootKind, n: Nation, lod: Lod = 0) => {
     case 'bearer':
     case 'grenadierBearer':
     case 'marineBearer':
+    case 'landwehrBearer':
       if (u.sash && kit.sash) waistSash(b, skin, kit.sash);
       else crossbelt(b, skin, -1, u.belts, 0.01);
       if (u.colourBelt) colourBelt(b, skin, u.colourBelt);
@@ -687,13 +712,17 @@ const mitre = (b: GeoBuilder, pompon: string) => {
   if (b.lod < 2) b.ball(1, red, { p: [0, y + 0.1205, 0.0225], s: [0.0056, 0.0062, 0.0054] }, 1);
 };
 
-/** An officer's peaked field cap: soft cloth crown over a coloured band. */
-const fieldCap = (b: GeoBuilder, crown: string, band: string) => {
+/** A peaked field cap: soft cloth crown over a coloured band. The Landwehr's bears a cross of white metal. */
+const fieldCap = (b: GeoBuilder, crown: string, band: string, cross = false) => {
   const y = BROW;
   b.surf('wool').lathe([
     [0.0346, y - 0.003], [0.0354, y - 0.0025, band], [0.0358, y + 0.0135], [0.0362, y + 0.0138, crown], [0.0425, y + 0.0245], [0.0432, y + 0.0285, band], [0.0428, y + 0.0305, crown], [0.036, y + 0.034], [0.001, y + 0.0345],
   ], 18, band, { p: [0, 0, -0.0015], caps: false });
   hatPeak(b, 0.0362, 0.017, y - 0.001);
+  if (cross) {
+    b.surf('steel');
+    for (const [w, h] of [[0.0165, 0.0052], [0.0052, 0.0165]]) b.box(w, h, 0.0034, '#f2f3f5', { p: [0, y + 0.0212, 0.0392], r: [0.16, 0, 0] });
+  }
   if (b.lod < 2) b.surf('paint').ball(1, BLACK, { p: [0, y + 0.0055, 0.0344], s: [0.0052, 0.0052, 0.002] }, 1).ball(1, WHITE, { p: [0, y + 0.0055, 0.0356], s: [0.0026, 0.0026, 0.0014] }, 1);
 };
 
@@ -770,6 +799,7 @@ export const buildFootHead = (kind: FootKind, n: Nation, lod: Lod = 0) => {
   else if (u.headgear === 'oilskin') { oilskinShako(b); chinscales(b, skin); }
   else if (u.headgear === 'kiwer') { kiwer(b, { plume: u.plume, tall: !!u.tallPlume, cords: u.cords ?? WHITE }); chinscales(b, skin); }
   else if (u.headgear === 'fieldcap') fieldCap(b, u.coat, u.facing);
+  else if (u.headgear === 'landwehrcap') fieldCap(b, u.coat, u.collar ?? u.facing, true);
   else if (u.headgear === 'roundhat') roundHat(b, u.plume);
   else if (u.headgear === 'tarleton') { tarleton(b, u.plume); chinscales(b, skin); }
   else { frenchShako(b, u.plume, u.tallPlume || kind === 'light' || kind === 'gunner', { cords: u.cords ? u.cords : kind === 'light' ? '#7f9a4a' : kind === 'gunner' ? '#b3261e' : WHITE }); chinscales(b, skin); }
@@ -902,9 +932,9 @@ export const buildFootForearm = (kind: FootKind, n: Nation, lod: Lod) => {
 // ---------------------------------------------------------------------------
 // Weapons and implements, lying along +Z from the right hand, top side up (+Y).
 
-export type FootWeapon = 'musket' | 'rifle' | 'sword' | 'colour' | 'rammer' | 'linstock' | 'handspike' | 'shot' | 'rocket';
+export type FootWeapon = 'musket' | 'oldmusket' | 'rifle' | 'sword' | 'colour' | 'rammer' | 'linstock' | 'handspike' | 'shot' | 'rocket';
 
-export const buildMusket = (n: Nation, lod: Lod = 0, o: { rifle?: boolean; carbine?: boolean } = {}) => {
+export const buildMusket = (n: Nation, lod: Lod = 0, o: { rifle?: boolean; carbine?: boolean; plain?: boolean } = {}) => {
   const b = new GeoBuilder(lod);
   const k = o.carbine ? 0.62 : o.rifle ? 0.76 : 1;
   const z = (v: number) => (v > 0 ? v * k : v);
@@ -937,7 +967,7 @@ export const buildMusket = (n: Nation, lod: Lod = 0, o: { rifle?: boolean; carbi
     const pts: V3[] = [[0, -0.0205, -0.05], [0, -0.0265, 0.02], [0, -0.0235, z(0.1)], [0, -0.0065, z(0.182)]];
     for (let i = 0; i < 3; i++) b.limb(pts[i], pts[i + 1], 0.0072, 0.0014, sling, 0.001);
   }
-  if (!o.rifle && !o.carbine) {
+  if (!o.rifle && !o.carbine && !o.plain) {
     // Socket bayonet: offset neck and a three-sided blade.
     b.surf('steel', 'z').rod([0, 0.0078, 0.312], [0, 0.0078, 0.334], 0.0062, STEEL, 7);
     b.limb([-0.003, 0.0078, 0.33], [-0.0085, 0.0078, 0.342], 0.0036, 0.0036, STEEL);
@@ -1042,6 +1072,7 @@ export const buildRocket = (lod: Lod = 0) => {
 export const buildFootWeapon = (w: FootWeapon, n: Nation, lod: Lod) => {
   switch (w) {
     case 'musket': return buildMusket(n, lod);
+    case 'oldmusket': return buildMusket(n, lod, { plain: true }); // no bayonet: the Landwehr used the butt
     case 'rifle': return buildMusket(n, lod, { rifle: FOOT_KIT[n].rifles });
     case 'sword': return buildSword(lod);
     case 'colour': return buildColourPole(n, lod);
