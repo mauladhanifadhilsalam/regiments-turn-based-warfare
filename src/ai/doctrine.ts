@@ -1,9 +1,9 @@
 import { DOCTRINES, doctrineOf, nationOf } from '../game/engine';
 import { ArmyDoctrine, GameState, Nation } from '../game/types';
 
-/** The same words for either army, or each army's own. */
-type Advice = string | Record<Nation, string>;
-const adviceFor = (a: Advice, nation: Nation) => (typeof a === 'string' ? a : a[nation]);
+/** The same words for every army, or each army's own. */
+type Advice = string | Partial<Record<Nation, string>>;
+const adviceFor = (a: Advice, nation: Nation) => (typeof a === 'string' ? a : a[nation] ?? '');
 
 /** How to fight with each army, for an AI general commanding it. */
 const PLAYBOOK: Record<Exclude<ArmyDoctrine, 'balanced'>, Advice> = {

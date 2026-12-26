@@ -3,7 +3,7 @@ import { NATIONS, nationOf, snapshot } from '../game/engine';
 import { GameState, Nation, TurnSnapshot } from '../game/types';
 
 /** Army colours (the same red and blue as the map), checked for colour-blind separation on white. */
-export const ARMY_COLOR: Record<Nation, string> = { british: '#dc2626', french: '#2563eb' };
+export const ARMY_COLOR: Record<Nation, string> = { british: '#dc2626', french: '#2563eb', prussian: '#27272a', russian: '#15803d' };
 
 const H = 210;
 const M = { left: 44, right: 58, top: 14, bottom: 26 };
@@ -17,7 +17,7 @@ interface Point extends TurnSnapshot {
 /** Each army's men after every turn of the battle, with a crosshair readout and a table view. */
 export function StrengthChart({ state }: { state: GameState }) {
   const points = useMemo<Point[]>(() => {
-    const name = (p: number) => NATIONS[nationOf(state, p)].adjective;
+    const name = (p: number) => NATIONS[nationOf(state, p)].people;
     const pts: Point[] = state.timeline.map(s => ({ ...s, label: s.player === 0 ? 'Start of battle' : `Turn ${s.turn} · after the ${name(s.player)}` }));
     // A battle won mid-turn (an army destroyed, a Command Center taken) ends between snapshots.
     const now = snapshot(state, state.turn, state.currentPlayer);

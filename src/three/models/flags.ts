@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Faction } from '../../game/types';
+import { Nation } from '../../game/types';
 
 const ROMAN: [number, string][] = [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
 const toRoman = (n: number) => {
@@ -60,7 +60,7 @@ const flaredCross = (g: CanvasRenderingContext2D, w: number, h: number, inner: n
 };
 
 /** The metal of each army's borders and fringes. */
-const FRINGE: Record<Faction, string> = { british: '#d9b44a', french: '#d9b44a', prussian: '#c9ccd1', russian: '#d9b44a' };
+const FRINGE: Record<Nation, string> = { british: '#d9b44a', french: '#d9b44a', prussian: '#c9ccd1', russian: '#d9b44a' };
 
 /**
  * Regimental colours drawn on a canvas: British colours with a union canton, French
@@ -68,7 +68,7 @@ const FRINGE: Record<Faction, string> = { british: '#d9b44a', french: '#d9b44a',
  * 1803-pattern colours with the double-headed eagle on an orange medallion.
  * The field uses the regiment's own `standardColor` from the game state.
  */
-export const makeFlagTexture = (nation: Faction, field: string, number: number, guidon = false) => {
+export const makeFlagTexture = (nation: Nation, field: string, number: number, guidon = false) => {
   const w = 128, h = 88;
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
@@ -192,7 +192,7 @@ export const disposeFlagMesh = (m: THREE.Mesh) => {
 };
 
 /** Plain ownership banners for command centres, depots and the capture point (null = unclaimed). */
-export const makeBannerTexture = (nation: Faction | null) => {
+export const makeBannerTexture = (nation: Nation | null) => {
   const w = 128, h = 84;
   const c = document.createElement('canvas');
   c.width = w; c.height = h;

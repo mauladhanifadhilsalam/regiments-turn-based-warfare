@@ -299,7 +299,7 @@ export function RecordsView({ records, onChange, onClose, onPlayMap }: {
                         </td>
                       ))}
                       <td className="py-2 pr-3 min-w-[9rem]">
-                        <span className="font-bold">P{b.winner} {NATIONS[b.sides[b.winner].nation].adjective} won</span>
+                        <span className="font-bold">P{b.winner} {NATIONS[b.sides[b.winner].nation].people} won</span>
                         <span className="block text-[#141414]/65">{REASON_TEXT[b.reason]}, turn {b.turns}</span>
                       </td>
                       <td className="py-2 whitespace-nowrap text-right">

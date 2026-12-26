@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GeoBuilder, Lod, Ring, V3 } from '../core/GeoBuilder';
-import { Faction } from '../../game/types';
+import { Nation } from '../../game/types';
 import {
   BLACK, BRASS, GOLD, IRON, LEATHER, STEEL, TORSO_SEG, WHITE, buildForearm, buildMusket, buildShin, buildThigh, buildUpperArm,
   closedCoat, collarPiping, crossbelt, drawHead, drawTorso, frenchShako, kiwer, oilskinShako, plume, shoulderStraps, skullShako, torsoRings,
@@ -65,7 +65,7 @@ const horseShade = (b: GeoBuilder) => b.shade((_x, y, z, _nx, ny) => {
   return belly * flank;
 });
 
-export const buildHorseTrunk = (variant: number, n: Faction, body: RiderBody, lod: Lod = 0, saddled = true) => {
+export const buildHorseTrunk = (variant: number, n: Nation, body: RiderBody, lod: Lod = 0, saddled = true) => {
   const H = coatOf(variant), u = riderUniform(n, body);
   const b = new GeoBuilder(lod);
   const rings = trunkRings();
@@ -267,7 +267,7 @@ const czapka = (b: GeoBuilder, cloth: string, plumeColor: string) => {
   plume(b, [0.0405, y + 0.064, 0.008], 0.094, plumeColor, plumeColor, 0.004, 1.15);
 };
 
-const riderHat = (b: GeoBuilder, u: RiderUniform, n: Faction) => {
+const riderHat = (b: GeoBuilder, u: RiderUniform, n: Nation) => {
   if (u.headgear === 'shako') {
     frenchShako(b, u.plume, true, { cords: WHITE, body: n === 'british' ? '#2b3a63' : BLACK });
     return;
@@ -301,7 +301,7 @@ const riderHat = (b: GeoBuilder, u: RiderUniform, n: Faction) => {
   ], 7, u.plume, { caps: true });
 };
 
-export const buildRiderBody = (body: RiderBody, n: Faction, lod: Lod = 0) => {
+export const buildRiderBody = (body: RiderBody, n: Nation, lod: Lod = 0) => {
   const u = riderUniform(n, body), dy = RIDER_LIFT;
   const b = new GeoBuilder(lod);
   const rings = torsoRings(u.coat, u.breeches, dy);
@@ -404,7 +404,7 @@ export const buildRiderBody = (body: RiderBody, n: Faction, lod: Lod = 0) => {
   return b.build();
 };
 
-export const buildRiderHead = (body: RiderBody, n: Faction, lod: Lod = 0) => {
+export const buildRiderHead = (body: RiderBody, n: Nation, lod: Lod = 0) => {
   const b = new GeoBuilder(lod);
   drawHead(b);
   riderHat(b, riderUniform(n, body), n);
@@ -412,11 +412,11 @@ export const buildRiderHead = (body: RiderBody, n: Faction, lod: Lod = 0) => {
   return b.build();
 };
 
-export const buildRiderUpperArm = (body: RiderBody, n: Faction, lod: Lod) => {
+export const buildRiderUpperArm = (body: RiderBody, n: Nation, lod: Lod) => {
   const u = riderUniform(n, body);
   return buildUpperArm(u.coat, u.shoulders ? u.shoulders : body === 'chasseur' ? { kind: 'epaulette', color: n === 'british' ? GOLD : '#2f7a46' } : { kind: 'strap', color: u.coat }, lod);
 };
-export const buildRiderForearm = (body: RiderBody, n: Faction, lod: Lod) => {
+export const buildRiderForearm = (body: RiderBody, n: Nation, lod: Lod) => {
   const u = riderUniform(n, body);
   return buildForearm(u.coat, u.facing, u.braid ?? u.piping ?? null, lod, u.gloves === undefined ? WHITE : u.gloves);
 };
@@ -469,10 +469,10 @@ const buildPennonLance = (lod: Lod) => {
   return b.build();
 };
 
-export const buildRiderWeapon = (w: RiderWeapon, n: Faction, lod: Lod) => (w === 'lance' ? buildPennonLance(lod) : w === 'sabre' ? buildSabre(lod) : w === 'carbine' ? buildMusket(n, lod, { carbine: true }) : buildLance(lod));
+export const buildRiderWeapon = (w: RiderWeapon, n: Nation, lod: Lod) => (w === 'lance' ? buildPennonLance(lod) : w === 'sabre' ? buildSabre(lod) : w === 'carbine' ? buildMusket(n, lod, { carbine: true }) : buildLance(lod));
 
 /** A horse standing in the lines: one still model for the camps behind each army. */
-export const buildTetheredHorse = (variant: number, n: Faction, lod: Lod = 1) => {
+export const buildTetheredHorse = (variant: number, n: Nation, lod: Lod = 1) => {
   const b = new GeoBuilder(lod);
   const trunk = buildHorseTrunk(variant, n, 'hussar', lod);
   b.merge(trunk);

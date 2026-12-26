@@ -135,7 +135,7 @@ export function BattleReport({ state, history, onRematch, onExport, onViewField,
           <p className="text-[10px] uppercase tracking-[0.25em] font-mono text-[#141414]/60">
             Battle report · {MODE_LABEL[state.gameMode ?? 'manual']} · Map <span className="font-bold text-[#141414]">{state.seed}</span>
           </p>
-          <h2 className="mt-2 text-3xl sm:text-4xl font-serif italic font-bold tracking-tight">The {NATIONS[won.nation].adjective} carry the field</h2>
+          <h2 className="mt-2 text-3xl sm:text-4xl font-serif italic font-bold tracking-tight">The {NATIONS[won.nation].people} carry the field</h2>
           <p className="mt-2 text-sm">
             <span className="font-bold">{won.commander}</span> (Player {winner}, {won.general}) {reason ? REASON_TEXT[reason] : 'won'} on turn {state.turn}.
           </p>
@@ -205,7 +205,7 @@ export function BattleReport({ state, history, onRematch, onExport, onViewField,
                         </td>
                       ))}
                       <td className="py-1.5">
-                        <span className="font-bold">{NATIONS[b.sides[b.winner].nation].adjective} won</span>
+                        <span className="font-bold">{NATIONS[b.sides[b.winner].nation].people} won</span>
                         <span className="block text-[#141414]/60">{REASON_TEXT[b.reason]}, turn {b.turns}</span>
                       </td>
                     </tr>

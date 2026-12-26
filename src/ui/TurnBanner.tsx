@@ -5,7 +5,7 @@ import { GameState, Nation } from '../game/types';
 import { ProviderIcon } from './ProviderIcon';
 import { CommanderPortrait } from './CommanderPortrait';
 
-const TITLE_COLOR: Record<Nation, string> = { british: 'text-red-200', french: 'text-blue-200' };
+const TITLE_COLOR: Record<Nation, string> = { british: 'text-red-200', french: 'text-blue-200', prussian: 'text-zinc-200', russian: 'text-green-200' };
 const SHOW_MS = 3200;
 
 /**
@@ -54,7 +54,7 @@ export function TurnBanner({ state, compact = false }: { state: GameState; compa
       <div className="text-left">
       <div className="text-[10px] font-mono uppercase tracking-[0.4em] text-[#E4E3E0]/80">Turn {banner.turn} · Player {banner.player}</div>
       <div className={(compact ? 'text-2xl ' : 'text-4xl ') + 'font-serif italic font-bold tracking-tight whitespace-nowrap ' + TITLE_COLOR[nation]}>
-        The {NATIONS[nation].adjective} march
+        The {NATIONS[nation].people} march
       </div>
       <div className={'mt-1.5 flex items-center gap-2 text-[#E4E3E0] ' + (compact ? 'text-xs' : 'text-sm')}>
         {ai ? (

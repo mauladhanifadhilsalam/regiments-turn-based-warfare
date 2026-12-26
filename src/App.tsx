@@ -59,11 +59,12 @@ import { twMerge } from 'tailwind-merge';
 
 import { Client } from "langsmith";
 import { Regiment, Tile, GameState, GameMode, UnitType, Facing, GameAnimation, AiConfig, Nation, ThinkingLevelSetting, ArmyDoctrine } from './game/types';
-import { getInitialState, getTerrainMpCost, isTargetInFiringLine, getZoCStatus, getTerrainDefenseBonus, UNIT_COSTS, UNIT_LABELS, UNIT_LIMITS, NATIONAL_UNITS, atUnitLimit, mayField, unitTypesFor, isCavalry, isHeavyInfantry, SUPPLY_PER_TURN, SUPPLY_NODE_BONUS, createInitialRegiment, findPath, resolveAttack, nextRegimentId, parseUnitType, NATIONS, nationOf, nationsFor, isAiPlayer, aiPlayerOf, humanPlayerOf, VERSUS_AI_PLAYER, idleRegiments, describeIdle, COMMANDERS, DEFAULT_COMMANDERS, normalizeCommander, commanderOf, DOCTRINES, doctrineOf, isDoctrine, bumpTally, snapshot, sideStats, victoryReason, randomSeed, normalizeSeed } from './game/engine';
+import { getInitialState, getTerrainMpCost, isTargetInFiringLine, getZoCStatus, getTerrainDefenseBonus, UNIT_COSTS, UNIT_LABELS, UNIT_LIMITS, NATIONAL_UNITS, atUnitLimit, mayField, unitTypesFor, isCavalry, isHeavyInfantry, SUPPLY_PER_TURN, SUPPLY_NODE_BONUS, createInitialRegiment, findPath, resolveAttack, nextRegimentId, parseUnitType, NATIONS, nationOf, DEFAULT_NATIONS, NATION_LIST, chooseNation, doctrinesFor, isNation, isAiPlayer, aiPlayerOf, humanPlayerOf, VERSUS_AI_PLAYER, idleRegiments, describeIdle, COMMANDERS, DEFAULT_COMMANDERS, normalizeCommander, commanderOf, DOCTRINES, doctrineOf, isDoctrine, bumpTally, snapshot, sideStats, victoryReason, randomSeed, normalizeSeed } from './game/engine';
 import { AI_MODELS, AI_PROVIDERS, PROVIDERS, THINKING_LEVELS, describeModel, isOpenRouterId, keyPatch, modelPatch, resolveAiModel, thinkingLevelsFor } from './ai/models';
 import { AiSession, startAiSession } from './ai/session';
 import { Markdown, plainText } from './ui/Markdown';
 import { BattleReport, CasualtyPanel, MapPreview } from './ui/BattleReport';
+import { NationFlag } from './ui/NationFlag';
 import { BattleRecord, generalOf, loadBattles, recordBattle, saveBattle } from './game/history';
 import { startsCompact, useCompact } from './ui/useCompact';
 import { RecordsView } from './ui/RecordsView';
@@ -80,10 +81,10 @@ import { ProviderIcon } from './ui/ProviderIcon';
 // The 3D battlefield (three.js) is code-split so the 2D view stays light.
 const BattlefieldView = lazy(() => import('./three/BattlefieldView'));
 
-/** Team colours follow the army: British red, French blue. Literal class names so Tailwind keeps them. */
 /** The model menu's entry for typing in any OpenRouter model ID. */
 const CUSTOM_MODEL = '__custom';
 
+/** Team colours follow the army: British red, French blue, Prussian black, Russian green. Literal class names so Tailwind keeps them. */
 const SIDE_UI: Record<Nation, {
   text: string; textSoft: string; bubble: string; chip: string; unit: string;
   ring40: string; ring60: string; ring80: string; archive: string; pick: string;
@@ -98,11 +99,54 @@ const SIDE_UI: Record<Nation, {
     unit: 'bg-blue-600 border-blue-900 text-white', ring40: 'border-blue-500/40', ring60: 'border-blue-500/60',
     ring80: 'border-blue-500/80', archive: 'border-blue-500 bg-blue-50/50', pick: 'border-blue-700 bg-blue-50 text-blue-900',
   },
+  prussian: {
+    text: 'text-zinc-900', textSoft: 'text-zinc-700', bubble: 'text-zinc-900 border-zinc-900', chip: 'bg-zinc-300',
+    unit: 'bg-zinc-800 border-black text-white', ring40: 'border-zinc-800/40', ring60: 'border-zinc-800/60',
+    ring80: 'border-zinc-800/80', archive: 'border-zinc-700 bg-zinc-100/50', pick: 'border-zinc-800 bg-zinc-100 text-zinc-900',
+  },
+  russian: {
+    text: 'text-green-800', textSoft: 'text-green-700', bubble: 'text-green-900 border-green-900', chip: 'bg-green-100',
+    unit: 'bg-green-700 border-green-950 text-white', ring40: 'border-green-700/40', ring60: 'border-green-700/60',
+    ring80: 'border-green-700/80', archive: 'border-green-600 bg-green-50/50', pick: 'border-green-700 bg-green-50 text-green-900',
+  },
 };
 
 const NATION_BLURB: Record<Nation, string> = {
   british: 'Redcoats · Foot Guards · Rifles · Royal Marines · Rocket Troop',
   french: 'Imperial blue · Old and Young Guard · Voltigeurs · Hussards · Polish Lancers',
+  prussian: 'Prussian blue · Guard Grenadiers · Jäger · Death\'s Head Hussars · Dragoons',
+  russian: 'Dark green · Pavlovsky Grenadiers · Yegers · Akhtyrka Hussars · Don Cossacks',
+};
+
+/** How each army's generals sound in character, for the switch in AI settings. */
+const VOICE_HINT: Record<Nation, string> = {
+  british: 'British general (steady, lads!)',
+  french: 'French marshal (mon Dieu !)',
+  prussian: 'Prussian general (vorwärts, Kinder!)',
+  russian: 'Russian general (vperyod, rebyata!)',
+};
+
+/** The two armies chosen last time in this browser; the British against the French at first. */
+const savedNations = (): { [player: number]: Nation } => {
+  try {
+    const saved = JSON.parse(localStorage.getItem('regiments.nations') ?? 'null');
+    if (isNation(saved?.[1]) && isNation(saved?.[2]) && saved[1] !== saved[2]) return { 1: saved[1], 2: saved[2] };
+    // While there were only two armies, only Player 1's was kept.
+    return chooseNation(DEFAULT_NATIONS, 1, localStorage.getItem('regiments.p1Nation') === 'french' ? 'french' : 'british');
+  } catch {
+    return DEFAULT_NATIONS;
+  }
+};
+
+/** One value for each army, read from this browser's storage. */
+const savedByNation = <T,>(key: string, pick: (saved: unknown, nation: Nation) => T): Record<Nation, T> => {
+  let saved: any = {};
+  try {
+    saved = JSON.parse(localStorage.getItem(key) ?? '{}');
+  } catch {
+    /* storage unavailable, or not ours */
+  }
+  return Object.fromEntries(NATION_LIST.map(n => [n, pick(saved?.[n], n)])) as Record<Nation, T>;
 };
 
 function cn(...inputs: ClassValue[]) {
@@ -589,7 +633,7 @@ const AiConfigModal = ({
                 <span>
                   <span className="block text-[10px] uppercase font-bold opacity-60">In character</span>
                   <span className="block text-[9px] font-mono opacity-50 leading-snug">
-                    Knows both commanders by name and writes like a {nations[playerNum] === 'french' ? 'French marshal (mon Dieu !)' : 'British general (steady, lads!)'}. Turn off for neutral prompts when comparing models.
+                    Knows both commanders by name and writes like a {VOICE_HINT[nations[playerNum]]}. Turn off for neutral prompts when comparing models.
                   </span>
                 </span>
               </label>
@@ -669,9 +713,6 @@ In this battle your opponent is a human general, who will punish any regiment yo
 - Do not forget your cavalry. Horse of every kind have 6 MP: every turn, send them round the flanks, after enemy light infantry and cannon, into the flank of line infantry, or toward the enemy Command Center.
 - Reinforcements count too: from the turn after they arrive, march them to the fight.`;
 
-/** Player 1's army first, then the other. */
-const nationsOrder = (p1: Nation): Nation[] => (p1 === 'british' ? ['british', 'french'] : ['french', 'british']);
-
 /** CLI commands that only show information, so they also work on an AI general's turn. */
 /** Human vs AI: the AI general's regiments not yet used this turn, shown with every reply. */
 const rollCall = (state: GameState, lastIteration: boolean) => {
@@ -724,34 +765,14 @@ export default function App() {
       return '3d';
     }
   });
-  const [p1Nation, setP1Nation] = useState<Nation>(() => {
-    try {
-      return localStorage.getItem('regiments.p1Nation') === 'french' ? 'french' : 'british';
-    } catch {
-      return 'british';
-    }
-  });
+  // The army each player commands, always two different ones.
+  const [chosenNations, setChosenNations] = useState(savedNations);
   // The general commanding each army, kept per army in this browser (historical names by default).
-  const [commanderNames, setCommanderNames] = useState<Record<Nation, string>>(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('regiments.commanders') ?? '{}');
-      return {
-        british: typeof saved.british === 'string' ? saved.british : DEFAULT_COMMANDERS.british,
-        french: typeof saved.french === 'string' ? saved.french : DEFAULT_COMMANDERS.french,
-      };
-    } catch {
-      return { ...DEFAULT_COMMANDERS };
-    }
-  });
+  const [commanderNames, setCommanderNames] = useState(() =>
+    savedByNation<string>('regiments.commanders', (v, n) => (typeof v === 'string' ? v : DEFAULT_COMMANDERS[n])));
   // The army each nation fields, kept per army like the commanders (combined arms by default).
-  const [doctrineByNation, setDoctrineByNation] = useState<Record<Nation, ArmyDoctrine>>(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('regiments.doctrines') ?? '{}');
-      return { british: isDoctrine(saved.british) ? saved.british : 'balanced', french: isDoctrine(saved.french) ? saved.french : 'balanced' };
-    } catch {
-      return { british: 'balanced', french: 'balanced' };
-    }
-  });
+  const [doctrineByNation, setDoctrineByNation] = useState(() =>
+    savedByNation<ArmyDoctrine>('regiments.doctrines', (v, n) => (isDoctrine(v) && doctrinesFor(n).includes(v) ? v : 'balanced')));
   // Generals the player gave a portrait, offered again by name; and whose portrait is being edited.
   const customPortraits = useCustomPortraits();
   const [portraitFor, setPortraitFor] = useState<Nation | null>(null);
@@ -798,11 +819,14 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('regiments.p1Nation', p1Nation);
+      localStorage.setItem('regiments.nations', JSON.stringify(chosenNations));
     } catch {
       /* storage unavailable */
     }
-  }, [p1Nation]);
+  }, [chosenNations]);
+
+  /** The general chosen on the start screen for an army, or its best-known one. */
+  const chosenCommander = (n: Nation) => normalizeCommander(commanderNames[n]) || DEFAULT_COMMANDERS[n];
 
   /**
    * Fresh battle on the map code from the start screen (or the one given), with the chosen
@@ -818,8 +842,8 @@ export default function App() {
     setReportHidden(false);
     const seed = opts.seed ?? (normalizeSeed(seedInput) || randomSeed());
     const aiPlayer = mode === 'versus' ? opts.aiPlayer ?? versusAiPlayer : undefined;
-    const nations = opts.nations ?? nationsFor(p1Nation);
-    const commander = (p: number) => normalizeCommander(commanderNames[nations[p]]) || DEFAULT_COMMANDERS[nations[p]];
+    const nations = opts.nations ?? chosenNations;
+    const commander = (p: number) => chosenCommander(nations[p]);
     const doctrines = opts.doctrines ?? { 1: doctrineByNation[nations[1]], 2: doctrineByNation[nations[2]] };
     setMapRotation(aiPlayer === 1 ? 180 : 0);
     setGameState({ ...getInitialState(nations, seed, doctrines), gameMode: mode, aiConfigs, aiPlayer, commanders: { 1: commander(1), 2: commander(2) } });
@@ -838,7 +862,7 @@ export default function App() {
     }
     const nations = flip<Nation>(s.nations);
     const aiPlayer = s.gameMode === 'versus' ? (swapSides ? humanPlayerOf(s) : aiPlayerOf(s)) : undefined;
-    setP1Nation(nations[1]);
+    setChosenNations(nations);
     if (aiPlayer) setVersusAiPlayer(aiPlayer);
     startGame(s.gameMode, flip<AiConfig>(s.aiConfigs), { seed: s.seed, nations, aiPlayer, doctrines: flip<ArmyDoctrine>({ 1: doctrineOf(s, 1), 2: doctrineOf(s, 2) }) });
   };
@@ -2173,57 +2197,54 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
             <h1 className="text-4xl sm:text-6xl [@media(max-height:560px)]:text-4xl font-serif italic tracking-tighter leading-none">REGIMENTS</h1>
           </div>
           
-          <div className="space-y-3">
-            <p className="text-[10px] uppercase tracking-widest font-mono opacity-50 text-center">Player 1 commands</p>
-            <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="Player 1's army">
-              {(['british', 'french'] as const).map(n => (
-                <button
-                  key={n}
-                  role="radio"
-                  aria-checked={p1Nation === n}
-                  onClick={() => setP1Nation(n)}
-                  className={cn(
-                    "p-4 border-2 flex items-center gap-3 text-left transition-all",
-                    p1Nation === n ? SIDE_UI[n].pick : "border-[#141414]/15 hover:border-[#141414]/60"
-                  )}
-                >
-                  <span className={cn("w-8 h-6 shrink-0 border border-[#141414]/40", n === 'british' ? "bg-[#b02a20]" : "bg-[#23376e]")} />
-                  <span>
-                    <span className="block font-bold uppercase tracking-tight">{NATIONS[n].adjective}</span>
-                    <span className="block text-[9px] font-mono uppercase opacity-60 leading-snug">{NATION_BLURB[n]}</span>
-                  </span>
-                </button>
-              ))}
-            </div>
-            <p className="text-[10px] font-mono text-center opacity-50">
-              Player 2 commands the {NATIONS[p1Nation === 'british' ? 'french' : 'british'].adjective}.
-            </p>
-          </div>
-
           <div className="space-y-2">
-            <p className="text-[10px] uppercase tracking-widest font-mono opacity-50 text-center">Commanders &amp; armies</p>
+            <p className="text-[10px] uppercase tracking-widest font-mono opacity-50 text-center">Armies &amp; commanders</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {nationsOrder(p1Nation).map(n => {
-                const player = n === p1Nation ? 1 : 2;
+              {[1, 2].map(player => {
+                const n = chosenNations[player];
                 const roll = () => {
                   const others = COMMANDERS[n].filter(c => c !== normalizeCommander(commanderNames[n]));
                   setCommanderNames(c => ({ ...c, [n]: others[Math.floor(Math.random() * others.length)] }));
                 };
                 return (
-                  <div key={n} className="border border-[#141414]/15">
+                  <div key={player} className="border border-[#141414]/15">
+                    <div className="p-2 pb-1 space-y-1.5">
+                      <p className="text-[10px] font-mono uppercase opacity-60">Player {player} commands</p>
+                      <div className="grid grid-cols-4 gap-1" role="radiogroup" aria-label={`Player ${player}'s army`}>
+                        {NATION_LIST.map(k => {
+                          const taken = k === chosenNations[3 - player];
+                          return (
+                            <button
+                              key={k}
+                              role="radio"
+                              aria-checked={n === k}
+                              onClick={() => setChosenNations(c => chooseNation(c, player, k))}
+                              title={taken ? `Player ${3 - player} commands the ${NATIONS[k].people}: choose them to swap sides` : `Command the ${NATIONS[k].people}`}
+                              className={cn(
+                                "py-2 border-2 flex flex-col items-center gap-1.5 transition-colors",
+                                n === k ? SIDE_UI[k].pick : "border-[#141414]/15 hover:border-[#141414]/60"
+                              )}
+                            >
+                              <NationFlag nation={k} className={taken ? 'opacity-40' : undefined} />
+                              <span className={cn("text-[10px] font-bold uppercase tracking-tight leading-none", taken && "opacity-50")}>{NATIONS[k].adjective}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <p className="text-[9px] font-mono uppercase opacity-60 leading-snug">{NATION_BLURB[n]}</p>
+                    </div>
                     <div className="flex items-center gap-2 pl-2 pr-1 py-1.5">
                       <button
                         onClick={() => setPortraitFor(n)}
                         className="relative shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#141414] focus-visible:ring-offset-2"
-                        aria-label={`Change ${normalizeCommander(commanderNames[n]) || DEFAULT_COMMANDERS[n]}'s portrait`}
+                        aria-label={`Change ${chosenCommander(n)}'s portrait`}
                         title="Change the portrait"
                       >
-                        <CommanderPortrait name={normalizeCommander(commanderNames[n]) || DEFAULT_COMMANDERS[n]} nation={n} size={36} />
+                        <CommanderPortrait name={chosenCommander(n)} nation={n} size={36} />
                         <span className="absolute -bottom-1 -right-1 w-[18px] h-[18px] rounded-full bg-[#141414] text-[#E4E3E0] border-2 border-white flex items-center justify-center" aria-hidden>
                           <Camera size={9} />
                         </span>
                       </button>
-                      <span className="text-[9px] font-mono uppercase opacity-60 shrink-0">P{player}</span>
                       <input
                         list={`commanders-${n}`}
                         value={commanderNames[n]}
@@ -2251,11 +2272,11 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
               })}
             </div>
             <p className="text-[10px] font-mono text-center opacity-50">
-              Pick a marshal or general of the period, or type any name and tap the portrait to give them your own. The armies cost about the same; an AI general fights to its army's strengths.
+              Choosing the other side's army swaps the two. Pick a marshal or general of the period, or type any name and tap the portrait to give them your own. The armies cost about the same; an AI general fights to its army's strengths.
             </p>
             {portraitFor && (
               <PortraitEditor
-                name={normalizeCommander(commanderNames[portraitFor]) || DEFAULT_COMMANDERS[portraitFor]}
+                name={chosenCommander(portraitFor)}
                 nation={portraitFor}
                 onClose={() => setPortraitFor(null)}
               />
@@ -2265,8 +2286,7 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
           <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-5 border border-[#141414]/15 p-4">
             {(() => {
               const code = normalizeSeed(seedInput);
-              const nations = nationsFor(p1Nation);
-              const preview = code ? getInitialState(nations, code, { 1: doctrineByNation[nations[1]], 2: doctrineByNation[nations[2]] }) : null;
+              const preview = code ? getInitialState(chosenNations, code, { 1: doctrineByNation[chosenNations[1]], 2: doctrineByNation[chosenNations[2]] }) : null;
               return preview
                 ? <MapPreview map={preview.map} regiments={preview.regiments} nations={preview.nations} size={112} />
                 : <div className="w-[112px] h-[112px] shrink-0 border border-dashed border-[#141414]/30 flex items-center justify-center text-[9px] font-mono uppercase opacity-50 text-center p-2">Random map</div>;
@@ -2335,9 +2355,9 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
             isOpen={showAiConfig}
             onClose={() => setShowAiConfig(false)}
             aiConfigs={gameState.aiConfigs}
-            nations={nationsFor(p1Nation)}
-            commanders={{ 1: normalizeCommander(commanderNames[p1Nation]) || DEFAULT_COMMANDERS[p1Nation], 2: normalizeCommander(commanderNames[nationsFor(p1Nation)[2]]) || DEFAULT_COMMANDERS[nationsFor(p1Nation)[2]] }}
-            armies={{ 1: doctrineByNation[p1Nation], 2: doctrineByNation[nationsFor(p1Nation)[2]] }}
+            nations={chosenNations}
+            commanders={{ 1: chosenCommander(chosenNations[1]), 2: chosenCommander(chosenNations[2]) }}
+            armies={{ 1: doctrineByNation[chosenNations[1]], 2: doctrineByNation[chosenNations[2]] }}
             players={aiSetupMode === 'versus' ? [versusAiPlayer] : [1, 2]}
             onAiPlayerChange={setVersusAiPlayer}
             onSave={(configs) => {

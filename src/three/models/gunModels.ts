@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GeoBuilder, Lod, Paint, V3 } from '../core/GeoBuilder';
 import type { Surface } from '../materials/surfaces';
-import { Faction } from '../../game/types';
+import { Nation } from '../../game/types';
 import { BRASS, IRON } from './soldierModels';
 import { CARRIAGE } from './uniforms';
 
@@ -24,7 +24,7 @@ const BRONZE = '#b08a45';
 const BRONZE_DARK = '#8f6d34';
 
 /** Half-profile of a 6- or 8-pounder from muzzle face to cascable: [radius, distance from the trunnions]. */
-const barrel = (n: Faction): [number, number, Paint?, Surface?][] => {
+const barrel = (n: Nation): [number, number, Paint?, Surface?][] => {
   const k = n === 'french' ? 1.04 : n === 'russian' ? 1.07 : 1;
   return ([
     [0.0135, 0.2915], [0.0262, 0.2915], [0.0285, 0.288], [0.0292, 0.28], [0.0268, 0.268], [0.0232, 0.254], [0.0248, 0.2505], [0.0248, 0.2465], [0.0225, 0.243],
@@ -33,7 +33,7 @@ const barrel = (n: Faction): [number, number, Paint?, Surface?][] => {
   ] as [number, number][]).map(([r, z]) => [r * k, z]);
 };
 
-export const buildGun = (n: Faction, lod: Lod = 0) => {
+export const buildGun = (n: Nation, lod: Lod = 0) => {
   const b = new GeoBuilder(lod);
   const c = CARRIAGE[n];
   const strap = '#3f4146';
@@ -108,7 +108,7 @@ export const buildGun = (n: Faction, lod: Lod = 0) => {
 export const RACK = { x: [-0.066, -0.033, 0, 0.033, 0.066], y: 0.262, z: 0.02, tilt: 0.48 } as const;
 
 /** A light two-wheeled car carrying a rack of rocket troughs: rails, rungs and a slim pole trail, and no barrel at all. */
-export const buildRocketCar = (n: Faction, lod: Lod = 0) => {
+export const buildRocketCar = (n: Nation, lod: Lod = 0) => {
   const b = new GeoBuilder(lod), c = CARRIAGE[n];
   const lay = (x: number, y: number, z: number): V3 => [x, RACK.y + y * Math.cos(RACK.tilt) + z * Math.sin(RACK.tilt), RACK.z - y * Math.sin(RACK.tilt) + z * Math.cos(RACK.tilt)];
   // Rails and rungs, and a trough of sheet iron under each rocket.
@@ -134,7 +134,7 @@ export const buildRocketCar = (n: Faction, lod: Lod = 0) => {
 };
 
 /** What the Rocket Troop sets down beside its car: a chest of rocket cases and a stack of guide sticks. */
-export const buildRocketKit = (n: Faction, lod: Lod = 0) => {
+export const buildRocketKit = (n: Nation, lod: Lod = 0) => {
   const b = new GeoBuilder(lod), c = CARRIAGE[n];
   b.surf('paint', 'x').box(0.14, 0.062, 0.085, c, { p: [-0.3, 0.034, -0.36], r: [0, 0.3, 0] }).box(0.144, 0.008, 0.087, c, { p: [-0.312, 0.094, -0.404], r: [-1.05, 0.3, 0] });
   if (lod < 2) for (let i = 0; i < 5; i++) b.surf('iron').rod([-0.3 + (i - 2) * 0.025, 0.066, -0.36 + (i - 2) * -0.0077], [-0.3 + (i - 2) * 0.025, 0.108, -0.36 + (i - 2) * -0.0077], 0.0112, '#55585f', 8, 0.004);
@@ -148,7 +148,7 @@ export const buildRocketKit = (n: Faction, lod: Lod = 0) => {
 };
 
 /** A dished, fourteen-spoke field-gun wheel with an iron tyre; authored for the left (+X) side. */
-export const buildWheel = (n: Faction, lod: Lod = 0) => {
+export const buildWheel = (n: Nation, lod: Lod = 0) => {
   const c = CARRIAGE[n];
   const b = new GeoBuilder(lod);
   const seg = lod === 0 ? 28 : lod === 1 ? 18 : 12;
@@ -184,7 +184,7 @@ export const buildWheel = (n: Faction, lod: Lod = 0) => {
 };
 
 /** What a crew sets down beside its gun when it comes into action: shot, chest and water. */
-export const buildBatteryKit = (n: Faction, lod: Lod = 0) => {
+export const buildBatteryKit = (n: Nation, lod: Lod = 0) => {
   const b = new GeoBuilder(lod);
   const c = CARRIAGE[n];
   const r = 0.0165;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GeoBuilder, Lod, Ring, Skin, V3 } from '../core/GeoBuilder';
-import { Faction } from '../../game/types';
+import { Nation } from '../../game/types';
 import { FOOT_KIT, FootKind, FootUniform, footUniform } from './uniforms';
 
 export type { FootKind } from './uniforms';
@@ -184,7 +184,7 @@ const beltPlate = (b: GeoBuilder, skin: Skin, y: number) => {
 };
 
 /** Hairy or painted knapsack with straps, a rolled greatcoat or blanket, and a mess tin. */
-const knapsack = (b: GeoBuilder, skin: Skin, pack: NonNullable<FootUniform['pack']>, n: Faction) => {
+const knapsack = (b: GeoBuilder, skin: Skin, pack: NonNullable<FootUniform['pack']>, n: Nation) => {
   const z = -0.0605;
   const rounded = (w: number, h: number, d: number, c: V3, color: string) =>
     b.loft([
@@ -225,7 +225,7 @@ const knapsack = (b: GeoBuilder, skin: Skin, pack: NonNullable<FootUniform['pack
   }
 };
 
-const accoutrements = (b: GeoBuilder, kind: FootKind, u: FootUniform, n: Faction) => {
+const accoutrements = (b: GeoBuilder, kind: FootKind, u: FootUniform, n: Nation) => {
   // Cartridge box behind the right hip.
   b.surf('leather').box(0.036, 0.03, 0.021, BLACK, { p: [-0.036, 0.209, -0.044], r: [0.05, 0.55, 0] });
   if (b.lod < 2) {
@@ -297,7 +297,7 @@ const colourBelt = (b: GeoBuilder, skin: Skin, { cloth, lace }: { cloth: string;
 const isOfficer = (kind: FootKind) => kind === 'officer' || kind === 'lightOfficer' || kind === 'grenadierOfficer' || kind === 'marineOfficer';
 
 /** Trims a regiment's coat: collar, facings, lace, tails and belts. */
-export const buildFootBody = (kind: FootKind, n: Faction, lod: Lod = 0) => {
+export const buildFootBody = (kind: FootKind, n: Nation, lod: Lod = 0) => {
   const u = footUniform(n, kind), kit = FOOT_KIT[n];
   const b = new GeoBuilder(lod);
   const skin = drawTorso(b, torsoRings(u.coat, u.trousers));
@@ -731,7 +731,7 @@ const tarleton = (b: GeoBuilder, plumeColor: string) => {
 };
 
 /** Officer's cocked hat, worn fore-and-aft by the British and athwart by the French. */
-const bicorne = (b: GeoBuilder, n: Faction) => {
+const bicorne = (b: GeoBuilder, n: Nation) => {
   const at = b.mark(), y = BROW + 0.004;
   const edge = (u: number) => { const k = Math.abs(u - 0.5) * 2; return 0.052 * (1 - Math.pow(k, 2.6)) + 0.006; };
   for (const s of [-1, 1]) {
@@ -757,7 +757,7 @@ const bicorne = (b: GeoBuilder, n: Faction) => {
 
 const hatShade = (b: GeoBuilder, from: number) => { void from; b.shade((_x, y, z, _nx, ny) => (y < 0.05 && y > 0.036 && z > 0 ? 0.82 : 1) * (y < 0.014 ? 0.8 : 1) * (0.9 + 0.1 * ny)); };
 
-export const buildFootHead = (kind: FootKind, n: Faction, lod: Lod = 0) => {
+export const buildFootHead = (kind: FootKind, n: Nation, lod: Lod = 0) => {
   const u = footUniform(n, kind);
   const b = new GeoBuilder(lod);
   const skin = drawHead(b);
@@ -882,16 +882,16 @@ export const buildShin = (trousers: string, gaiters: 'long' | 'short', lod: Lod 
   return b.build();
 };
 
-export const buildFootThigh = (kind: FootKind, n: Faction, lod: Lod) => buildThigh(footUniform(n, kind).trousers, lod);
-export const buildFootShin = (kind: FootKind, n: Faction, lod: Lod) => {
+export const buildFootThigh = (kind: FootKind, n: Nation, lod: Lod) => buildThigh(footUniform(n, kind).trousers, lod);
+export const buildFootShin = (kind: FootKind, n: Nation, lod: Lod) => {
   const u = footUniform(n, kind);
   return buildShin(u.trousers, u.gaiters, lod, isOfficer(kind));
 };
-export const buildFootUpperArm = (kind: FootKind, n: Faction, lod: Lod) => {
+export const buildFootUpperArm = (kind: FootKind, n: Nation, lod: Lod) => {
   const u = footUniform(n, kind);
   return buildUpperArm(u.coat, u.shoulders, lod, u.chevrons);
 };
-export const buildFootForearm = (kind: FootKind, n: Faction, lod: Lod) => {
+export const buildFootForearm = (kind: FootKind, n: Nation, lod: Lod) => {
   const u = footUniform(n, kind);
   return buildForearm(u.coat, u.facing, u.lace && kind !== 'light' ? u.lace : u.piping ?? null, lod, isOfficer(kind) || u.colourBelt ? WHITE : null, kind === 'drummer' ? b => {
     // The drumstick, tipped with its acorn, held through the fist.
@@ -904,7 +904,7 @@ export const buildFootForearm = (kind: FootKind, n: Faction, lod: Lod) => {
 
 export type FootWeapon = 'musket' | 'rifle' | 'sword' | 'colour' | 'rammer' | 'linstock' | 'handspike' | 'shot' | 'rocket';
 
-export const buildMusket = (n: Faction, lod: Lod = 0, o: { rifle?: boolean; carbine?: boolean } = {}) => {
+export const buildMusket = (n: Nation, lod: Lod = 0, o: { rifle?: boolean; carbine?: boolean } = {}) => {
   const b = new GeoBuilder(lod);
   const k = o.carbine ? 0.62 : o.rifle ? 0.76 : 1;
   const z = (v: number) => (v > 0 ? v * k : v);
@@ -963,7 +963,7 @@ export const buildSword = (lod: Lod = 0) => {
 /** Where the colour's top corner hangs on its pole (along the pole from the lower hand). */
 export const COLOUR_HANG = 0.6;
 
-export const buildColourPole = (n: Faction, lod: Lod = 0) => {
+export const buildColourPole = (n: Nation, lod: Lod = 0) => {
   const { pole } = FOOT_KIT[n];
   const b = new GeoBuilder(lod);
   b.surf('wood', 'z').rod([0, 0, -0.13], [0, 0, 0.63], 0.0062, pole.color, b.seg(9));
@@ -1039,7 +1039,7 @@ export const buildRocket = (lod: Lod = 0) => {
   return b.build();
 };
 
-export const buildFootWeapon = (w: FootWeapon, n: Faction, lod: Lod) => {
+export const buildFootWeapon = (w: FootWeapon, n: Nation, lod: Lod) => {
   switch (w) {
     case 'musket': return buildMusket(n, lod);
     case 'rifle': return buildMusket(n, lod, { rifle: FOOT_KIT[n].rifles });

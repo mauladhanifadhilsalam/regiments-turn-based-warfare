@@ -1,4 +1,4 @@
-import { Faction } from '../../game/types';
+import { Nation } from '../../game/types';
 
 /*
  * Uniforms c. 1812–1815, keyed by the army a player chose: British regiments
@@ -187,7 +187,7 @@ const britMarine: FootUniform = {
   ...britLine, facing: '#2b3a72', trousers: '#e6e1d4', headgear: 'roundhat', pack: null, shoulders: { kind: 'strap', color: BRIT_RED }, straps: '#2b3a72',
 };
 
-const FOOT_UNIFORMS: Record<Faction, Record<CoreFootKind, FootUniform> & Partial<Record<NationalFootKind, FootUniform>>> = {
+const FOOT_UNIFORMS: Record<Nation, Record<CoreFootKind, FootUniform> & Partial<Record<NationalFootKind, FootUniform>>> = {
   british: {
     line: britLine,
     bearer: britBearer,
@@ -267,7 +267,7 @@ const FOOT_UNIFORMS: Record<Faction, Record<CoreFootKind, FootUniform> & Partial
 };
 
 /** What a man of this kind wears; an army without such a regiment dresses him as its line. */
-export const footUniform = (n: Faction, kind: FootKind): FootUniform => FOOT_UNIFORMS[n][kind] ?? FOOT_UNIFORMS[n].line;
+export const footUniform = (n: Nation, kind: FootKind): FootUniform => FOOT_UNIFORMS[n][kind] ?? FOOT_UNIFORMS[n].line;
 
 /** What else sets an army's foot apart: how its kit is made rather than how it is coloured. */
 export interface FootKitStyle {
@@ -285,7 +285,7 @@ export interface FootKitStyle {
   pole: { color: string; finial: 'spear' | 'eagle' | 'blade' };
 }
 
-export const FOOT_KIT: Record<Faction, FootKitStyle> = {
+export const FOOT_KIT: Record<Nation, FootKitStyle> = {
   british: {
     pack: { surf: 'leather', strap: '#d8d3c6' }, rifles: true, fittings: 'brass', bands: false,
     sash: { color: '#a51d30', stripe: null }, drum: { surf: 'paint', color: '#e6dfcc' }, pole: { color: '#7a4a24', finial: 'spear' },
@@ -340,7 +340,7 @@ export interface RiderUniform {
   lance?: string;
 }
 
-const RIDER_UNIFORMS: Record<Faction, Record<CoreRiderBody, RiderUniform> & { lancer?: RiderUniform }> = {
+const RIDER_UNIFORMS: Record<Nation, Record<CoreRiderBody, RiderUniform> & { lancer?: RiderUniform }> = {
   british: {
     // British hussars: blue dolman and pelisse, white fur, white breeches.
     hussar: {
@@ -409,10 +409,10 @@ const RIDER_UNIFORMS: Record<Faction, Record<CoreRiderBody, RiderUniform> & { la
   },
 };
 
-export const riderUniform = (n: Faction, body: RiderBody): RiderUniform => RIDER_UNIFORMS[n][body] ?? RIDER_UNIFORMS[n].chasseur;
+export const riderUniform = (n: Nation, body: RiderBody): RiderUniform => RIDER_UNIFORMS[n][body] ?? RIDER_UNIFORMS[n].chasseur;
 
 /** Main coat colour per army, used for camp tents and the HQ marquee. */
-export const ARMY_COAT: Record<Faction, string> = { british: BRIT_RED, french: FR_BLUE, prussian: PR_BLUE, russian: RU_GREEN };
+export const ARMY_COAT: Record<Nation, string> = { british: BRIT_RED, french: FR_BLUE, prussian: PR_BLUE, russian: RU_GREEN };
 
 /** Gun carriages: British blue-grey, French Gribeauval olive, Prussian light blue, Russian apple green. */
-export const CARRIAGE: Record<Faction, string> = { british: '#5b6b79', french: '#5d6b3a', prussian: '#4d6f8e', russian: '#4a7040' };
+export const CARRIAGE: Record<Nation, string> = { british: '#5b6b79', french: '#5d6b3a', prussian: '#4d6f8e', russian: '#4a7040' };

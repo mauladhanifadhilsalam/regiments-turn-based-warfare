@@ -2,10 +2,13 @@ import { PORTRAITS } from '../assets/portraits';
 import { Nation } from '../game/types';
 import { useCustomPortrait } from './customPortraits';
 
-const RING: Record<Nation, string> = { british: '#b91c1c', french: '#1d4ed8' };
-const COAT: Record<Nation, { coat: string; facing: string; field: string }> = {
-  british: { coat: '#9f1d1d', facing: '#f5d76e', field: '#3b1414' },
-  french: { coat: '#1e3a8a', facing: '#e5e7eb', field: '#101b3d' },
+const RING: Record<Nation, string> = { british: '#b91c1c', french: '#1d4ed8', prussian: '#3f3f46', russian: '#15803d' };
+/** An officer's coat, collar and background, and the cockade on his hat (centre, then edge). */
+const COAT: Record<Nation, { coat: string; facing: string; field: string; cockade: [string, string] }> = {
+  british: { coat: '#9f1d1d', facing: '#f5d76e', field: '#3b1414', cockade: ['#111', '#555'] },
+  french: { coat: '#1e3a8a', facing: '#e5e7eb', field: '#101b3d', cockade: ['#dc2626', '#fff'] },
+  prussian: { coat: '#2b3a5c', facing: '#c8402f', field: '#1c1c20', cockade: ['#111', '#fff'] },
+  russian: { coat: '#2f5a3c', facing: '#c8402f', field: '#12281a', cockade: ['#111', '#e08a1e'] },
 };
 
 /**
@@ -35,7 +38,7 @@ export function CommanderPortrait({ name, nation, size = 48, className = '' }: {
       <path d="M26 39c2 4 10 4 12 0v6h-12z" fill="#e8c9a8" />
       {/* bicorne */}
       <path d="M11 25c6-2 12-12 21-12s15 10 21 12c-6 1-13 0-21 0s-15 1-21 0z" fill="#111" />
-      <circle cx="44" cy="20" r="2.4" fill={nation === 'french' ? '#dc2626' : '#111'} stroke={nation === 'french' ? '#fff' : '#555'} strokeWidth="1" />
+      <circle cx="44" cy="20" r="2.4" fill={c.cockade[0]} stroke={c.cockade[1]} strokeWidth="1" />
     </svg>
   );
 }

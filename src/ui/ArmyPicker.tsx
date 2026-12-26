@@ -1,13 +1,15 @@
-import { DOCTRINES, armyOf, doctrineMen, doctrineSummary } from '../game/engine';
+import { DOCTRINES, armyOf, doctrineMen, doctrineSummary, doctrinesFor } from '../game/engine';
 import { ArmyDoctrine, Nation } from '../game/types';
 
 const ORDER: ArmyDoctrine[] = ['balanced', 'national', 'guard', 'cavalry', 'light', 'artillery'];
 const PICK: Record<Nation, string> = {
   british: 'border-red-700 bg-red-50 text-red-900',
   french: 'border-blue-700 bg-blue-50 text-blue-900',
+  prussian: 'border-zinc-800 bg-zinc-100 text-zinc-900',
+  russian: 'border-green-700 bg-green-50 text-green-900',
 };
 
-/** The six starting armies for one side, with the chosen one's order of battle. */
+/** The starting armies one side may choose from, with the chosen one's order of battle. */
 export function ArmyPicker({ nation, player, value, onChange }: {
   nation: Nation;
   player: number;
@@ -17,7 +19,7 @@ export function ArmyPicker({ nation, player, value, onChange }: {
   return (
     <div className="px-2 pb-2 space-y-1.5">
       <div role="radiogroup" aria-label={`Player ${player}'s order of battle`} className="grid grid-cols-2 gap-1">
-        {ORDER.map(d => (
+        {ORDER.filter(d => doctrinesFor(nation).includes(d)).map(d => (
           <button
             key={d}
             role="radio"

@@ -40,10 +40,12 @@ const MINI_COLORS: Record<Tile['terrain'], string> = {
   capture_point: '#d9d3c2',
 };
 
-/** Per-army colours for the minimap and overlays: British red, French blue (literal Tailwind classes). */
+/** Per-army colours for the minimap and overlays (literal Tailwind classes). */
 const ARMY: Record<Nation, { tile: string; unit: string; light: string; banner: string; dark: string }> = {
   british: { tile: '#dc2626', unit: '#b91c1c', light: 'text-red-300', banner: 'text-red-200', dark: 'text-red-800' },
   french: { tile: '#2563eb', unit: '#1d4ed8', light: 'text-blue-300', banner: 'text-blue-200', dark: 'text-blue-800' },
+  prussian: { tile: '#27272a', unit: '#18181b', light: 'text-zinc-300', banner: 'text-zinc-200', dark: 'text-zinc-900' },
+  russian: { tile: '#15803d', unit: '#166534', light: 'text-green-300', banner: 'text-green-200', dark: 'text-green-800' },
 };
 
 const loadOpts = (aiMode: boolean): BattlefieldOptions => {
@@ -94,8 +96,11 @@ const Minimap = ({ state, view, onPick, size = 156 }: { state: GameState; view: 
       }
     }
     for (const r of state.regiments) {
-      g.fillStyle = ARMY[nationOf(state, r.owner)].unit;
       const pad = isArtillery(r) ? 2.2 : 1.4;
+      // A pale edge, so that no army's colour is lost in the woods or the hills.
+      g.fillStyle = '#f4f1e8';
+      g.fillRect(r.x * s + pad - 1, r.y * s + pad - 1, s - pad * 2 + 2, s - pad * 2 + 2);
+      g.fillStyle = ARMY[nationOf(state, r.owner)].unit;
       g.fillRect(r.x * s + pad, r.y * s + pad, s - pad * 2, s - pad * 2);
       if (r.id === state.selectedUnitId) {
         g.strokeStyle = '#facc15';

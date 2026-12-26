@@ -8,8 +8,8 @@ import { CommanderPortrait } from './CommanderPortrait';
 import { Markdown, plainText } from './Markdown';
 import { ProviderIcon } from './ProviderIcon';
 
-const EDGE: Record<Nation, string> = { british: 'border-red-700', french: 'border-blue-700' };
-const NAME: Record<Nation, string> = { british: 'text-red-800', french: 'text-blue-800' };
+const EDGE: Record<Nation, string> = { british: 'border-red-700', french: 'border-blue-700', prussian: 'border-zinc-800', russian: 'border-green-700' };
+const NAME: Record<Nation, string> = { british: 'text-red-800', french: 'text-blue-800', prussian: 'text-zinc-900', russian: 'text-green-800' };
 
 /**
  * The latest AI dispatch as a speech bubble from its general, floating over the top-right

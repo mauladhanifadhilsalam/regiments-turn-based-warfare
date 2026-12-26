@@ -1,4 +1,4 @@
-import { Regiment, UnitType, Tile, GameState, Facing, Faction, Nation, SideTally, TurnSnapshot, ArmyDoctrine } from './types';
+import { Regiment, UnitType, Tile, GameState, Facing, Nation, SideTally, TurnSnapshot, ArmyDoctrine } from './types';
 import { DEFAULT_MODELS, DEFAULT_THINKING_LEVEL } from '../ai/models';
 
 const MAP_SIZE = 20;
@@ -88,24 +88,33 @@ export const parseUnitType = (input: string): UnitType | null => {
   return aliases[t] ?? null;
 };
 
-export const NATIONS: Record<Faction, { name: string; adjective: string }> = {
-  british: { name: 'Britain', adjective: 'British' },
-  french: { name: 'France', adjective: 'French' },
-  prussian: { name: 'Prussia', adjective: 'Prussian' },
-  russian: { name: 'Russia', adjective: 'Russian' },
+/** The armies in the order the start screen offers them; `people` is for sentences ("The Prussians march"). */
+export const NATIONS: Record<Nation, { name: string; adjective: string; people: string }> = {
+  british: { name: 'Britain', adjective: 'British', people: 'British' },
+  french: { name: 'France', adjective: 'French', people: 'French' },
+  prussian: { name: 'Prussia', adjective: 'Prussian', people: 'Prussians' },
+  russian: { name: 'Russia', adjective: 'Russian', people: 'Russians' },
 };
 
-/** Player 1 commands the British unless they chose France on the start screen. */
+export const NATION_LIST = Object.keys(NATIONS) as Nation[];
+
+export const isNation = (v: unknown): v is Nation => typeof v === 'string' && (NATION_LIST as string[]).includes(v);
+
+/** The British against the French, unless the players choose other armies on the start screen. */
 export const DEFAULT_NATIONS: { [player: number]: Nation } = { 1: 'british', 2: 'french' };
 
-export const nationsFor = (player1: Nation): { [player: number]: Nation } =>
-  ({ 1: player1, 2: player1 === 'british' ? 'french' : 'british' });
+/**
+ * The two armies once a player has chosen one. They are always different, since colours, names and
+ * settings go by army: choosing the one the other side has swaps the two.
+ */
+export const chooseNation = (nations: { [player: number]: Nation }, player: number, nation: Nation): { [player: number]: Nation } =>
+  nations[3 - player] === nation ? { [player]: nation, [3 - player]: nations[player] } : { ...nations, [player]: nation };
 
 export const nationOf = (state: Pick<GameState, 'nations'>, player: number): Nation =>
   state.nations?.[player] ?? DEFAULT_NATIONS[player] ?? 'british';
 
 /** Famous commanders of each army of the period, offered as names for the generals. */
-export const COMMANDERS: Record<Faction, string[]> = {
+export const COMMANDERS: Record<Nation, string[]> = {
   british: [
     'General Wellington', 'General Picton', 'General Hill', 'General Uxbridge',
     'General Moore', 'General Graham', 'General Beresford', 'General Craufurd',
@@ -137,9 +146,10 @@ type Deployment = [UnitType, number, number][];
  * The starting armies. Each costs about the same at reinforcement prices (5,040 to 5,160
  * supply), so none is simply stronger. Deployments are Player 1's (the south); Player 2's
  * mirror them. Combined arms is the original army, deployed exactly as before. Only the
- * National corps differs between the two armies; `armyOf` picks the right one.
+ * National corps differs between armies, and only those with regiments of their own have one:
+ * `armyOf` picks the right one and `doctrinesFor` lists what an army may choose.
  */
-export const DOCTRINES: Record<ArmyDoctrine, { name: string } & ({ blurb: string; deploy: Deployment } | { nations: Record<Nation, { blurb: string; deploy: Deployment }> })> = {
+export const DOCTRINES: Record<ArmyDoctrine, { name: string } & ({ blurb: string; deploy: Deployment } | { nations: Partial<Record<Nation, { blurb: string; deploy: Deployment }>> })> = {
   balanced: {
     name: 'Combined arms',
     blurb: 'A solid line with skirmishers, guns and horse in support',
@@ -225,8 +235,12 @@ export const DOCTRINES: Record<ArmyDoctrine, { name: string } & ({ blurb: string
 /** A doctrine's opening line and description for one army. */
 export const armyOf = (doctrine: ArmyDoctrine, nation: Nation): { blurb: string; deploy: Deployment } => {
   const d = DOCTRINES[doctrine];
-  return 'nations' in d ? d.nations[nation] : d;
+  return 'deploy' in d ? d : d.nations[nation] ?? armyOf('balanced', nation);
 };
+
+/** The starting armies a nation may choose from. */
+export const doctrinesFor = (nation: Nation) =>
+  (Object.keys(DOCTRINES) as ArmyDoctrine[]).filter(k => { const d = DOCTRINES[k]; return 'deploy' in d || !!d.nations[nation]; });
 
 export const isDoctrine = (v: unknown): v is ArmyDoctrine => typeof v === 'string' && Object.prototype.hasOwnProperty.call(DOCTRINES, v);
 
@@ -249,7 +263,7 @@ export const doctrineMen = (doctrine: ArmyDoctrine, nation: Nation) =>
   armyOf(doctrine, nation).deploy.reduce((sum, [type]) => sum + createInitialRegiment('', type, 1, 0, 0, 0).men, 0);
 
 /** Each army's best-known commander, until a player chooses another. */
-export const DEFAULT_COMMANDERS: Record<Faction, string> = {
+export const DEFAULT_COMMANDERS: Record<Nation, string> = {
   british: 'General Wellington', french: 'Emperor Napoléon', prussian: 'Marshal Blücher', russian: 'Marshal Kutuzov',
 };
 
@@ -260,24 +274,51 @@ export const normalizeCommander = (name: string) => name.replace(/\s+/g, ' ').tr
 export const commanderOf = (state: Pick<GameState, 'nations' | 'commanders'>, player: number) =>
   normalizeCommander(state.commanders?.[player] ?? '') || DEFAULT_COMMANDERS[nationOf(state, player)];
 
-const generateRegimentName = (type: UnitType, nation: Nation, index: number): string => {
-  const british = nation === 'british';
-  const names = {
-    line_infantry: british ? ["Line Infantry", "Fusiliers", "Regiment of Foot"] : ["Garde Nationale", "Line Infantry", "Chasseurs à Pied"],
-    grenadiers: british ? ["Foot Guards"] : ["Grenadiers de la Garde"],
-    light_infantry: british ? ["Light Infantry", "Rifles"] : ["Voltigeurs", "Legion"],
-    cannon: british ? ["Royal Artillery", "Horse Artillery"] : ["Artillerie à Pied", "Artillerie de Marine"],
-    hussars: british ? ["Royal Hussars", "Light Dragoons"] : ["Hussards", "Chasseurs"],
-    chasseurs: british ? ["Chasseurs", "Mounted Rifles"] : ["Chasseurs à Cheval", "Dragons"],
-    lancers: ["Lanciers Polonais"],
-    young_guard: ["Tirailleurs de la Garde", "Voltigeurs de la Garde"],
+/** What each army calls its regiments, taken in turn as they are numbered. */
+const REGIMENT_NAMES: Record<Nation, Partial<Record<UnitType, string[]>>> = {
+  british: {
+    line_infantry: ["Line Infantry", "Fusiliers", "Regiment of Foot"],
+    grenadiers: ["Foot Guards"],
+    light_infantry: ["Light Infantry", "Rifles"],
+    cannon: ["Royal Artillery", "Horse Artillery"],
+    hussars: ["Royal Hussars", "Light Dragoons"],
+    chasseurs: ["Chasseurs", "Mounted Rifles"],
     marines: ["Royal Marines"],
     rockets: ["Rocket Troop"],
-  };
+  },
+  french: {
+    line_infantry: ["Garde Nationale", "Line Infantry", "Chasseurs à Pied"],
+    grenadiers: ["Grenadiers de la Garde"],
+    light_infantry: ["Voltigeurs", "Legion"],
+    cannon: ["Artillerie à Pied", "Artillerie de Marine"],
+    hussars: ["Hussards", "Chasseurs"],
+    chasseurs: ["Chasseurs à Cheval", "Dragons"],
+    lancers: ["Lanciers Polonais"],
+    young_guard: ["Tirailleurs de la Garde", "Voltigeurs de la Garde"],
+  },
+  // The Prussian line went by province or town.
+  prussian: {
+    line_infantry: ["Pommersche Infanterie", "Schlesische Infanterie", "Leib-Infanterie", "Kolberger Infanterie"],
+    grenadiers: ["Garde-Grenadiere"],
+    light_infantry: ["Jäger", "Schützen"],
+    cannon: ["Fußartillerie", "Reitende Artillerie"],
+    hussars: ["Leib-Husaren"],
+    chasseurs: ["Litauische Dragoner", "Neumärkische Dragoner"],
+  },
+  // The Russian line went by town, and its horse by the names it was raised under.
+  russian: {
+    line_infantry: ["Smolensk Infantry", "Moscow Infantry", "Ladoga Infantry", "Poltava Infantry"],
+    grenadiers: ["Pavlovsky Grenadiers"],
+    light_infantry: ["Yegers", "Guard Yegers"],
+    cannon: ["Foot Artillery", "Horse Artillery"],
+    hussars: ["Akhtyrka Hussars", "Pavlograd Hussars"],
+    chasseurs: ["Don Cossacks", "Ataman Cossacks"],
+  },
+};
 
-  const typeNames = names[type];
-  const name = typeNames[index % typeNames.length];
-  return `${getOrdinal(index + 1)} ${name}`;
+const generateRegimentName = (type: UnitType, nation: Nation, index: number): string => {
+  const names = REGIMENT_NAMES[nation][type] ?? [UNIT_LABELS[type]];
+  return `${getOrdinal(index + 1)} ${names[index % names.length]}`;
 };
 
 const generateStandardColor = (rand: () => number = Math.random) => {

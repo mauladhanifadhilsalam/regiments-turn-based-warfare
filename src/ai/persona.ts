@@ -1,8 +1,8 @@
 import { NATIONS, commanderOf, nationOf } from '../game/engine';
-import { Faction, GameState } from '../game/types';
+import { Nation, GameState } from '../game/types';
 
 /** How each army's officers wrote and spoke, for an AI general writing in character. */
-const VOICE: Record<Faction, { role: string; style: string; phrases: string[] }> = {
+const VOICE: Record<Nation, { role: string; style: string; phrases: string[] }> = {
   french: {
     role: 'a marshal of the Grande Armée',
     style: 'proud, dashing and impatient for glory, sure of the Emperor\'s star, with the odd French word or phrase in an English dispatch',
