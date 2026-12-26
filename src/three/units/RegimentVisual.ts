@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { Nation, Regiment, UnitType } from '../../game/types';
+import { UNIT_LABELS, isArtillery, isCavalry, isHeavyInfantry, isShockCavalry } from '../../game/engine';
 import { NATION_CSS, TILE, WATER_LEVEL, angleDelta, clamp, facingToHeading, smoothstep } from '../core/constants';
 import { hashString } from '../core/noise';
-import { FootKind, FootWeapon, COLOUR_HANG, MUSKET } from '../models/soldierModels';
-import { GUIDON_HANG, HORSE_VARIANTS, RiderBody, RiderWeapon, SABRE } from '../models/horseModels';
-import { GUN, WHEEL_R, WHEEL_X, buildBatteryKit, buildGun, buildWheel } from '../models/gunModels';
+import { FootKind, FootWeapon, COLOUR_HANG, MUSKET, ROCKET_TAIL, buildRocket } from '../models/soldierModels';
+import { GUIDON_HANG, HORSE_VARIANTS, LANCE_TIP, RiderBody, RiderWeapon, SABRE } from '../models/horseModels';
+import { GUN, RACK, WHEEL_R, WHEEL_X, buildBatteryKit, buildGun, buildRocketCar, buildRocketKit, buildWheel } from '../models/gunModels';
+import { FOOT_KIT } from '../models/uniforms';
 import { buildEarthworks, buildPalisade } from '../models/fieldworks';
 import { disposeFlagMesh, makeFlagMesh, makeFlagTexture } from '../models/flags';
 import { Effects } from '../scene/effects';
@@ -16,7 +18,7 @@ import { Lod } from '../core/GeoBuilder';
 import { BatchSet } from './batches';
 import { ContactShadows } from './contactShadows';
 import { FormationMode, RAMMING, RANK_FIGURES, Slot, isFront, modeFor, rankSlots, specialSlot } from './formations';
-import { FOOT, FootKit, MOUNTED, Pose, RiderKit, STAFF, Sink, clonePose, footKit, lieFlat, mixPose, onWeapon, pushDropped, pushFoot, pushRider, riderKit } from './rig';
+import { FOOT, FootKit, MOUNTED, Pose, RiderKit, STAFF, Sink, clonePose, footKit, lieFlat, mixPose, onWeapon, pushDropped, pushFoot, pushRider, riderKit, weaponPoint } from './rig';
 
 type Role = 'rank' | 'bearer' | 'officer' | 'drummer' | 'gun' | 'guidon';
 
@@ -44,6 +46,9 @@ export interface Figure {
   /** Reloading until then. */
   loadTo: number;
   poseUntil: number;
+  /** When his grenade leaves his hand, and where it is to fall. */
+  throwAt: number;
+  throwTo: THREE.Vector3 | null;
   /** Strokes still to be made in a melee: when each starts, and whether it falls to the left. */
   cuts: { at: number; left: boolean; struck: boolean }[];
   doomed: boolean;
@@ -52,6 +57,8 @@ export interface Figure {
   /** Which way he goes down: −1 backwards, 1 forwards (a horse: which side). */
   fall: number;
   twist: number;
+  /** Flung by a grenade: how far, and how high. */
+  blast: { x: number; z: number; h: number } | null;
   /** The musket or sabre that left his hands: from where, to where. */
   dropped: { p0: THREE.Vector3; q0: THREE.Quaternion; p1: THREE.Vector3; q1: THREE.Quaternion } | null;
   recoil: number;
@@ -125,26 +132,41 @@ export class Corpses {
 
 const RANK_KIND: Record<UnitType, FootKind | RiderBody> = {
   line_infantry: 'line',
+  grenadiers: 'grenadier',
   light_infantry: 'light',
   cannon: 'gunner',
   hussars: 'hussar',
   chasseurs: 'chasseur',
+  lancers: 'lancer',
+  young_guard: 'youngGuard',
+  marines: 'marine',
+  rockets: 'rocketeer',
 };
 
 const SPEED: Record<UnitType, number> = {
   line_infantry: 1.7,
+  grenadiers: 1.7,
   light_infantry: 2.1,
   cannon: 1.4,
   hussars: 3.4,
   chasseurs: 3.4,
+  lancers: 3.4,
+  young_guard: 2.0,
+  marines: 1.7,
+  rockets: 2.0,
 };
 
 const GLYPH: Record<UnitType, string> = {
   line_infantry: '▬',
+  grenadiers: '✹',
   light_infantry: '⋯',
   cannon: '●',
   hussars: '⚔',
   chasseurs: '➶',
+  lancers: '⚑',
+  young_guard: '★',
+  marines: '⚓︎',
+  rockets: '☄',
 };
 
 /** Reinforcements get long ids (`1-hussars-1712345678901`); abbreviate unless hovered/selected. */
@@ -168,6 +190,9 @@ const kneeling = (p: Pose): Pose => ({ ...clonePose(p), kneel: 1 });
 /** The front rank fires on one knee. */
 const KNEEL = { ready: kneeling(FOOT.ready), present: kneeling(FOOT.present), recoil: kneeling(FOOT.recoil) };
 
+/** The rockets on their rack, fired one after another this far apart (seconds). */
+const SALVO = 0.17;
+
 /** A sabre cut from first lift to recovery, in seconds. */
 const CUT = { swing: 0.17, bite: 0.27, end: 0.44, next: 0.52 };
 
@@ -187,12 +212,20 @@ export class RegimentVisual {
   data: Regiment;
   readonly id: string;
   readonly type: UnitType;
+  /** Infantry of the line of battle, with its colours: it fires only ahead, and forms square. */
+  private readonly heavy: boolean;
+  /** Fights in close ranks: volleys, bayonet charges, and columns on the march. */
+  private readonly formed: boolean;
+  private readonly mounted: boolean;
   readonly nation: Nation;
   readonly anchor = new THREE.Vector2();
   heading: number;
   readonly figures: Figure[] = [];
   destroyed = false;
   impactAt = 0;
+  /** When its latest bayonet charge meets the enemy. */
+  clashAt = 0;
+  private onBurst?: (p: THREE.Vector3) => void;
   private path: THREE.Vector2[] = [];
   private mode: FormationMode;
   private slots: Slot[] = [];
@@ -200,6 +233,8 @@ export class RegimentVisual {
   private aimHeading: number | null = null;
   private aimUntil = 0;
   private charge: Charge | null = null;
+  /** The latest rocket salvo: when each trough's rocket went, and when the rack is full again. */
+  private salvo: { fires: number[]; until: number } = { fires: [], until: -99 };
   /** Bayonets levelled, to make or receive a charge, while now is in [from, to]. */
   private bayonets = { from: -1, to: -1 };
   private timeline: Timed[] = [];
@@ -230,6 +265,9 @@ export class RegimentVisual {
     this.data = data;
     this.id = data.id;
     this.type = data.type;
+    this.heavy = isHeavyInfantry(data);
+    this.formed = this.heavy || data.type === 'young_guard';
+    this.mounted = isCavalry(data);
     this.nation = opts.nation;
     this.seed = hashString(data.id);
     this.anchor.set((data.x + 0.5) * TILE, (data.y + 0.5) * TILE);
@@ -266,9 +304,9 @@ export class RegimentVisual {
     ctx.group.add(this.label);
     this.updateLabel();
 
-    if (data.type === 'line_infantry' || data.type === 'hussars' || data.type === 'chasseurs') {
+    if (this.heavy || this.mounted) {
       const num = parseInt(data.name, 10) || 1;
-      const guidon = data.type !== 'line_infantry';
+      const guidon = !this.heavy;
       const tex = makeFlagTexture(this.nation, data.standardColor, num, guidon);
       this.flag = guidon ? makeFlagMesh(tex, 0.25, 0.19, true) : makeFlagMesh(tex, 0.36, 0.31);
       ctx.group.add(this.flag);
@@ -279,20 +317,26 @@ export class RegimentVisual {
 
   private specialRoles(): Role[] {
     switch (this.type) {
-      case 'line_infantry': return ['bearer', 'officer', 'drummer'];
+      case 'line_infantry':
+      case 'grenadiers': return ['bearer', 'officer', 'drummer'];
+      case 'marines': return ['bearer', 'officer'];
+      case 'young_guard': return ['officer', 'drummer'];
       case 'light_infantry': return ['officer'];
-      case 'cannon': return ['gun'];
+      case 'cannon':
+      case 'rockets': return ['gun'];
       default: return ['guidon'];
     }
   }
 
   private makeFigure(role: Role): Figure {
     const kind = RANK_KIND[this.type];
-    const mounted = this.type === 'hussars' || this.type === 'chasseurs';
+    const { mounted } = this;
     let foot: FootKind | null = null;
     if (!mounted && role !== 'gun') {
       foot = role === 'rank' ? (kind as FootKind) : role === 'guidon' ? 'bearer' : (role as FootKind);
       if (foot === 'officer' && this.type === 'light_infantry') foot = 'lightOfficer';
+      if (this.type === 'grenadiers') foot = foot === 'officer' ? 'grenadierOfficer' : foot === 'bearer' ? 'grenadierBearer' : foot;
+      if (this.type === 'marines') foot = foot === 'officer' ? 'marineOfficer' : foot === 'bearer' ? 'marineBearer' : foot;
     }
     return {
       role,
@@ -305,9 +349,9 @@ export class RegimentVisual {
       speed: 0,
       rnd: Math.random(),
       seed: 0.05 + Math.random() * 0.94,
-      pose: clonePose(mounted ? (role === 'guidon' ? MOUNTED.guidon : kind === 'hussar' ? MOUNTED.carry : MOUNTED.carbine) : FOOT.shoulder),
-      aimFrom: -1, aimTo: -1, fireAt: -1, firedAt: -9, loadTo: -1, poseUntil: -1, cuts: [],
-      doomed: false, dying: false, deathStart: 0, fall: 1, twist: 0, dropped: null,
+      pose: clonePose(mounted ? (role === 'guidon' ? MOUNTED.guidon : kind === 'hussar' ? MOUNTED.carry : kind === 'lancer' ? MOUNTED.lance : MOUNTED.carbine) : FOOT.shoulder),
+      aimFrom: -1, aimTo: -1, fireAt: -1, firedAt: -9, loadTo: -1, poseUntil: -1, throwAt: -1, throwTo: null, cuts: [],
+      doomed: false, dying: false, deathStart: 0, fall: 1, twist: 0, blast: null, dropped: null,
       recoil: 0, wheel: 0, kit: 1,
     };
   }
@@ -429,9 +473,13 @@ export class RegimentVisual {
     const dur = dist / SPEED[this.type] + 0.4;
     const audio = this.ctx.audio;
     switch (this.type) {
-      case 'line_infantry': audio.march(pos, dur, 'line'); break;
+      case 'line_infantry':
+      case 'grenadiers':
+      case 'marines': audio.march(pos, dur, 'line'); break;
+      case 'young_guard':
       case 'light_infantry': audio.march(pos, dur, 'light'); break;
-      case 'cannon': audio.wheels(pos, dur); break;
+      case 'cannon':
+      case 'rockets': audio.wheels(pos, dur); break;
       default: audio.hooves(pos, dur, 0, dist > TILE * 1.5);
     }
   }
@@ -458,8 +506,8 @@ export class RegimentVisual {
   }
 
   private formationWidth() {
-    if (this.type === 'line_infantry') return Math.max(0.7, Math.ceil(this.rankFigures().length / 3) * 0.17 + 0.25);
-    if (this.type === 'cannon') return 0.8;
+    if (this.formed) return Math.max(0.7, Math.ceil(this.rankFigures().length / 3) * 0.17 + 0.25);
+    if (isArtillery(this.data)) return 0.8;
     return 1.3;
   }
 
@@ -469,7 +517,7 @@ export class RegimentVisual {
     const pool = this.rankFigures().filter(f => !f.doomed);
     // Front-rank men are more exposed.
     pool.sort((a, b) => (this.slotOf(b).z + Math.random() * 0.5) - (this.slotOf(a).z + Math.random() * 0.5));
-    const spread = this.type === 'cannon' ? 0.15 : 0.45;
+    const spread = isArtillery(this.data) ? 0.15 : 0.45;
     for (let i = 0; i < count && i < pool.length; i++) {
       const f = pool[i];
       f.doomed = true;
@@ -504,7 +552,7 @@ export class RegimentVisual {
     f.deathStart = this.now;
     f.fall = Math.random() < 0.62 ? -1 : 1;
     f.twist = rand(-0.9, 0.9);
-    f.aimFrom = f.aimTo = f.fireAt = -1;
+    f.aimFrom = f.aimTo = f.fireAt = f.throwAt = -1;
     f.cuts.length = 0;
     if (f.gun || f.role === 'bearer' || f.role === 'guidon' || f.foot === 'drummer') return;
     // His weapon flies from his hands and lies where it lands.
@@ -541,7 +589,7 @@ export class RegimentVisual {
    * Plays this regiment's attack on a target point and returns the sim time at
    * which the damage lands (so casualties drop when the shot arrives).
    */
-  attack(target: THREE.Vector3, now: number, delay = 0, opts: { intoSquare?: boolean; wheel?: boolean; bayonet?: boolean } = {}): number {
+  attack(target: THREE.Vector3, now: number, delay = 0, opts: { intoSquare?: boolean; wheel?: boolean; bayonet?: boolean; grenades?: boolean; damage?: number; onBurst?: (p: THREE.Vector3) => void } = {}): number {
     const t0 = now + delay;
     this.busyAt = t0 + 4;
     const me = this.pos3();
@@ -550,13 +598,15 @@ export class RegimentVisual {
     const toward = Math.atan2(dx, dz);
     const fx = dx / (dist || 1), fz = dz / (dist || 1);
 
-    if (this.type === 'hussars') {
+    if (isShockCavalry(this.data)) {
+      const lances = this.type === 'lancers';
       this.aimHeading = toward;
       this.aimUntil = t0 + 3.2;
-      // Horses balk at a hedge of bayonets: against a square the charge pulls up short.
-      const reach = Math.max(0, dist - (opts.intoSquare ? 1.15 : 0.62));
+      // Horses balk at a hedge of bayonets: against a square the charge pulls up short,
+      // but lances reach the men inside it.
+      const reach = Math.max(0, dist - (opts.intoSquare ? (lances ? 1.12 : 1.15) : lances ? 0.8 : 0.62));
       const dur = 0.35 + reach / 3.6;
-      const hold = opts.intoSquare ? 0.8 : 1.75;
+      const hold = opts.intoSquare && !lances ? 0.8 : 1.75;
       const contact = t0 + 0.15 + dur;
       this.charge = { start: t0 + 0.15, contact, hold, back: 1.4, dx: fx * reach, dz: fz * reach, target: target.clone() };
       this.busyAt = contact + hold + 1.4;
@@ -569,8 +619,8 @@ export class RegimentVisual {
           for (let i = 0; i < 6; i++) this.ctx.effects.hoofDust(_v.set(target.x + rand(-0.6, 0.6), target.y, target.z + rand(-0.6, 0.6)), 2);
           this.ctx.audio.melee(target, hold + 0.3);
           this.ctx.shake(target, 0.05);
-          // Each trooper cuts his way through: right, then left, then right again.
-          const strokes = opts.intoSquare ? 1 : 3;
+          // Each trooper cuts his way through: right, then left, then right again. A lancer thrusts.
+          const strokes = opts.intoSquare && !lances ? 1 : 3;
           for (const f of this.figures) {
             if (!f.rider || f.dying || f.role === 'guidon') continue;
             const first = this.now + Math.random() * 0.3, side = Math.random() < 0.3;
@@ -584,14 +634,18 @@ export class RegimentVisual {
     if (opts.bayonet) {
       // Bayonet charge: the line levels its muskets, runs in behind the drum and the
       // officer's sword, crashes into the enemy front, then falls back to its ground.
+      // Grenadiers first throw a shower of grenades and go in behind the bursts.
+      const burst = opts.grenades ? this.throwGrenades(target, t0, opts.onBurst) : 0;
       this.aimHeading = toward;
-      this.aimUntil = t0 + 4.5;
+      this.aimUntil = t0 + (opts.grenades ? 6 : 4.5);
       const reach = Math.max(0, dist - 0.55);
       const dur = 0.45 + reach / 1.6;
-      const start = t0 + 0.35;
+      const start = t0 + (opts.grenades ? 1.75 : 0.35);
       const contact = start + dur;
+      this.clashAt = contact;
       this.charge = { start, contact, hold: 0.8, back: 1.6, dx: fx * reach, dz: fz * reach, target: target.clone() };
-      this.bayonets = { from: t0 + 0.2, to: contact + 0.8 };
+      this.busyAt = Math.max(this.busyAt, contact + 2);
+      this.bayonets = { from: start - 0.15, to: contact + 0.8 };
       const officer = this.figures.find(f => f.role === 'officer' && !f.dying);
       if (officer) officer.poseUntil = contact + 0.8;
       this.ctx.audio.drum(me);
@@ -604,8 +658,10 @@ export class RegimentVisual {
           this.thrusts();
         },
       });
-      return contact;
+      return burst || contact;
     }
+
+    if (this.type === 'rockets') return this.fireRockets(target, t0, opts);
 
     if (this.type === 'cannon') {
       if (!this.data.isPalisaded) {
@@ -639,17 +695,17 @@ export class RegimentVisual {
     // Musketry: line volley, skirmish fire or carbines from the saddle.
     const ranks = this.figures.filter(f => f.role === 'rank' && !f.dying);
     let shooters = ranks;
-    if (this.type === 'line_infantry' && this.data.isBoxFormation) {
+    if (this.heavy && this.data.isBoxFormation) {
       shooters = ranks.filter(f => {
         const h = this.heading + this.slotOf(f).h;
         return Math.sin(h) * fx + Math.cos(h) * fz > 0.3;
       });
-    } else if (this.type !== 'line_infantry' || opts.wheel) {
+    } else if (!this.heavy || opts.wheel) {
       // A line only fires ahead, unless it wheels to fire into a gap beside it.
       this.aimHeading = toward;
       this.aimUntil = t0 + 3.0;
     }
-    const volley = this.type === 'line_infantry';
+    const volley = this.formed;
     const base = volley ? 0.42 : 0.35;
     let last = t0 + base;
     for (const f of shooters) {
@@ -679,13 +735,115 @@ export class RegimentVisual {
     return volley ? t0 + base + 0.08 : t0 + base + 0.3;
   }
 
+  /**
+   * A salvo from the rack: five rockets laid on the same line, each straying from it in its own
+   * way, so that they fan out and come down apart. The more harm the salvo did, the more of them
+   * land among the enemy; the rest fall wide, short or long, and some never burst.
+   */
+  private fireRockets(target: THREE.Vector3, t0: number, opts: { damage?: number; onBurst?: (p: THREE.Vector3) => void }): number {
+    const { effects, audio, model } = this.ctx;
+    const dist = Math.hypot(target.x - this.anchor.x, target.z - this.anchor.y);
+    this.aimHeading = Math.atan2(target.x - this.anchor.x, target.z - this.anchor.y);
+    const n = RACK.x.length, fireAt = t0 + 0.7;
+    // The match goes from trough to trough in no fixed order, and some cases take fire faster than others.
+    const turn = RACK.x.map(() => Math.random()), fires = turn.map(a => fireAt + turn.filter(b => b < a).length * SALVO + rand(0, 0.09));
+    const last = Math.max(...fires);
+    this.aimUntil = last + 2.6;
+    this.salvo = { fires, until: last + 3.4 };
+    this.busyAt = last + 4;
+    for (const f of this.figures) if (f.role === 'rank') { f.fireAt = fireAt; f.loadTo = last + 3.6; }
+    const damage = opts.damage ?? 60;
+    const hits = damage <= 0 ? 0 : clamp(Math.round(damage / 38), 1, n);
+    // Where each comes down, across the line of fire (to the gunner's left) and along it.
+    const falls = RACK.x.map((_, i) => {
+      const hit = i < hits, wide = hit ? rand(-0.6, 0.6) : (Math.random() < 0.5 ? -1 : 1) * rand(0.95, 2.4) * clamp(dist / 8, 0.7, 1.15);
+      return Math.random() < 0.65 || hit
+        ? { hit, across: wide, along: hit ? rand(-0.3, 0.3) : rand(-1.3, 1.5) }
+        : { hit, across: rand(-0.7, 0.7), along: Math.random() < 0.5 ? -Math.min(dist * 0.45, rand(1.1, 2.2)) : rand(1.1, 2.4) };
+    }).sort((a, b) => a.across - b.across); // the troughs run from right to left too, so no two paths cross
+    const sin = Math.sin(this.aimHeading), cos = Math.cos(this.aimHeading);
+    const shots = falls.map(({ hit, across, along }) => {
+      model.confine(target.x + sin * along + cos * across, target.z + cos * along - sin * across, _p);
+      return { hit, to: new THREE.Vector3(_p.x, model.ground(_p.x, _p.z), _p.z), dud: !hit && Math.random() < 0.5, dur: Effects.rocketTime(dist + along) * rand(0.95, 1.06) };
+    });
+    RACK.x.forEach((_, i) => this.timeline.push({
+      at: fires[i],
+      fn: () => {
+        const g = this.figures.find(f => f.gun && !f.dying);
+        if (!g) return;
+        const at = this.rocketMatrix(g, i, new THREE.Matrix4());
+        const from = new THREE.Vector3(0, 0, ROCKET_TAIL).applyMatrix4(at);
+        const { hit, to, dud, dur } = shots[i];
+        effects.rocket(from, _dir.set(Math.sin(g.heading) * Math.cos(RACK.tilt), Math.sin(RACK.tilt), Math.cos(g.heading) * Math.cos(RACK.tilt)), to, dur, dud, p => {
+          if (dud) return;
+          audio.grenade(p);
+          this.ctx.shake(p, 0.05);
+          if (hit) opts.onBurst?.(p);
+        });
+        audio.rocket(from, dur);
+        g.recoil = Math.max(g.recoil, 0.12);
+        for (const f of this.figures) if (f.role === 'rank') f.firedAt = this.now;
+      },
+    }));
+    // The enemy's losses fall with the first rocket to land among them.
+    return Math.min(...shots.map((s, i) => (s.hit || !hits ? fires[i] + s.dur : Infinity)));
+  }
+
+  /** Where the rocket in trough `i` of the rack lies. */
+  private rocketMatrix(g: Figure, i: number, out: THREE.Matrix4) {
+    this.figureMatrix(g, out, this.now);
+    return out.multiply(_m2.makeRotationX(-RACK.tilt).setPosition(RACK.x[i], RACK.y, RACK.z));
+  }
+
+  /**
+   * The front rank lights its grenades and throws them in among the enemy. Returns when the
+   * first of them bursts.
+   */
+  private throwGrenades(target: THREE.Vector3, t0: number, onBurst?: (p: THREE.Vector3) => void) {
+    this.onBurst = onBurst;
+    const ranks = this.rankFigures(), flight = 0.72;
+    const lead = ranks.filter(f => isFront(this.mode, f.slot, ranks.length));
+    const front = (lead.length ? lead : ranks).slice(0, 9);
+    let first = Infinity;
+    front.forEach((f, i) => {
+      // They fall across the enemy's front in the order the men stand, not in one heap.
+      const u = front.length > 1 ? i / (front.length - 1) - 0.5 : 0;
+      const side = Math.atan2(target.x - this.anchor.x, target.z - this.anchor.y) + Math.PI / 2;
+      const x = target.x + Math.sin(side) * u * 1.25 + rand(-0.14, 0.14), z = target.z + Math.cos(side) * u * 1.25 + rand(-0.26, 0.26);
+      f.throwAt = t0 + 0.78 + rand(0, 0.42);
+      f.throwTo = new THREE.Vector3(x, this.ctx.model.ground(x, z) + 0.01, z);
+      first = Math.min(first, f.throwAt + flight);
+    });
+    return front.length ? first : 0;
+  }
+
+  /** A grenade bursts among these men: those who were going to fall and stand near it are blown down now. */
+  feelBurst(at: THREE.Vector3) {
+    const near = this.figures
+      .filter(f => f.doomed && !f.dying && !f.gun)
+      .map(f => ({ f, d: Math.hypot(f.x - at.x, f.z - at.z) }))
+      .filter(o => o.d < 0.5)
+      .sort((a, b) => a.d - b.d);
+    for (const { f, d } of near.slice(0, 3)) {
+      this.kill(f);
+      if (f.rider) continue;
+      const a = d > 0.02 ? Math.atan2(f.x - at.x, f.z - at.z) : Math.random() * 6.28, far = rand(0.2, 0.42) * (1 - d);
+      // Never into a wall or off the field.
+      const to = { x: f.x + Math.sin(a) * far, z: f.z + Math.cos(a) * far };
+      this.ctx.obstacles.resolve(to, 0.05);
+      f.blast = { x: to.x - f.x, z: to.z - f.z, h: rand(0.12, 0.26) * (1 - d) };
+      f.fall = Math.cos(a - f.heading) > 0 ? 1 : -1;
+      f.twist *= 1.8;
+    }
+  }
+
   /** Levels bayonets to receive a charge that strikes at `contact`. */
   brace(now: number, contact: number) {
-    if (this.type !== 'line_infantry' && this.type !== 'light_infantry') return;
+    if (!this.formed && this.type !== 'light_infantry') return;
     this.bayonets = { from: Math.max(now, contact - 1.2), to: contact + 0.9 };
     this.busyAt = contact + 2;
     this.timeline.push({ at: contact, fn: () => this.thrusts() });
-    if (this.type === 'line_infantry') {
+    if (this.formed) {
       const officer = this.figures.find(f => f.role === 'officer' && !f.dying);
       if (officer) officer.poseUntil = contact + 0.8;
     }
@@ -753,7 +911,7 @@ export class RegimentVisual {
 
     // Formation & heading
     const moving = this.path.length > 0;
-    const wantMode: FormationMode = this.type === 'line_infantry' && moving ? 'column' : modeFor(this.type, this.data.isBoxFormation);
+    const wantMode: FormationMode = this.formed && moving ? 'column' : modeFor(this.type, this.data.isBoxFormation);
     if (wantMode !== this.mode) this.mode = wantMode;
     this.refreshSlots();
     this.rankTotal = this.rankFigures().length;
@@ -762,7 +920,7 @@ export class RegimentVisual {
     if (travelHeading !== null) wantHeading = travelHeading;
     else if (this.aimHeading !== null && now < this.aimUntil) wantHeading = this.aimHeading;
     else this.aimHeading = null;
-    const turnRate = this.type === 'hussars' || this.type === 'chasseurs' ? 3.5 : 2.4;
+    const turnRate = this.mounted ? 3.5 : 2.4;
     const dh = angleDelta(this.heading, wantHeading);
     this.heading += clamp(dh, -turnRate * dt, turnRate * dt);
     if (this.charge && now > this.charge.contact + this.charge.hold + this.charge.back) this.charge = null;
@@ -835,7 +993,7 @@ export class RegimentVisual {
     this.updateFlag(now);
     this.updateWorks(dt);
     const gy = ctx.model.ground(this.anchor.x, this.anchor.y);
-    const lift = this.type === 'hussars' || this.type === 'chasseurs' ? 1.12 : this.type === 'cannon' ? 0.78 : 1.02;
+    const lift = this.mounted ? 1.12 : isArtillery(this.data) ? 0.78 : 1.02;
     this.label.position.set(this.anchor.x, gy + lift, this.anchor.y);
     this.label.visible = !this.destroyed || now < this.destroyedAt + 1.2;
   }
@@ -849,7 +1007,7 @@ export class RegimentVisual {
     const t = this.ctx.model.terrainAt(tx, ty);
     if (this.ctx.model.bridgeAt(tx, ty)) return 1;
     switch (t) {
-      case 'river': return 0.55;
+      case 'river': return this.type === 'marines' ? 0.95 : 0.55;
       case 'forest': return 0.75;
       case 'mountain': return 0.7;
       case 'road': return 1.15;
@@ -888,7 +1046,13 @@ export class RegimentVisual {
       return out.setPosition(x, y, z);
     }
     const t = clamp((now - f.deathStart) / 0.95, 0, 1);
-    const k = Math.pow(smoothstep(0.08, 1, t), 1.5);
+    const k = Math.pow(smoothstep(0.08, 1, t), f.blast ? 0.9 : 1.5);
+    if (f.blast) {
+      const u = clamp((now - f.deathStart) / 0.55, 0, 1), go = 1 - (1 - u) * (1 - u);
+      x += f.blast.x * go;
+      z += f.blast.z * go;
+      y = this.ctx.model.ground(x, z) + Math.sin(u * Math.PI) * f.blast.h;
+    }
     out.makeRotationY(f.heading + (f.rider ? 0 : f.twist * k));
     if (f.rider) {
       // The horse goes down on its side.
@@ -900,7 +1064,7 @@ export class RegimentVisual {
     } else {
       // Knees give way first, then he pitches over.
       out.multiply(_m2.makeRotationX(k * (Math.PI / 2 - 0.05) * f.fall));
-      y += k * (f.fall < 0 && f.foot === 'line' ? 0.066 : 0.044) - smoothstep(0, 0.35, t) * (1 - k) * 0.045;
+      y += k * (f.fall < 0 && (f.foot === 'line' || f.foot === 'grenadier' || f.foot === 'youngGuard') ? 0.066 : 0.044) - smoothstep(0, 0.35, t) * (1 - k) * 0.045;
     }
     return out.setPosition(x, y, z);
   }
@@ -923,25 +1087,47 @@ export class RegimentVisual {
         if (f.cuts.length) return [MOUNTED.raise, 9];
         return now < f.poseUntil ? [MOUNTED.charge, 7] : [MOUNTED.carry, 5];
       }
+      if (f.rider === 'lancer') {
+        const c = f.cuts[0];
+        if (c && now >= c.at) {
+          const t = now - c.at;
+          if (t > CUT.end) f.cuts.shift();
+          else return t < CUT.swing ? [MOUNTED.lanceBack, 16] : t < CUT.bite + 0.05 ? [MOUNTED.lanceHome, 34] : [MOUNTED.couch, 14];
+        }
+        return now < f.poseUntil ? [MOUNTED.couch, 6] : [MOUNTED.lance, 5];
+      }
       if (f.aimFrom >= 0 && now >= f.aimFrom && now <= f.aimTo) return now < f.firedAt + 0.12 ? [MOUNTED.recoil, 40] : [MOUNTED.present, 13];
       return [MOUNTED.carbine, 5];
     }
     switch (f.foot) {
       case 'line':
+      case 'grenadier':
+      case 'youngGuard':
+      case 'marine':
       case 'light': return this.infantryDrill(f, now, marching);
       case 'officer':
       case 'lightOfficer':
+      case 'grenadierOfficer':
+      case 'marineOfficer':
         // Sword up for "present", down with "fire".
         if (now < f.poseUntil) return f.poseUntil - now < 0.16 && this.bayonets.to < now ? [STAFF.swordPoint, 26] : [this.bayonets.to > now ? STAFF.swordPoint : STAFF.swordUp, 12];
         return now < f.poseUntil + 0.6 ? [STAFF.swordPoint, 20] : [STAFF.sword, 5];
       case 'drummer': return [STAFF.drum, 10];
-      case 'bearer': return [STAFF.colour, 8];
+      case 'bearer':
+      case 'grenadierBearer':
+      case 'marineBearer': return [STAFF.colour, 8];
+      case 'rocketeer':
       case 'gunner': return this.gunDrill(f, now, marching);
       default: return [FOOT.shoulder, 6];
     }
   }
 
   private infantryDrill(f: Figure, now: number, marching: boolean): [Pose, number] {
+    if (f.throwAt >= 0) {
+      const t = now - f.throwAt;
+      if (t < -0.4) return [FOOT.light, 14];
+      return t < -0.05 ? [FOOT.windup, 13] : [FOOT.hurl, 30];
+    }
     const ranks = this.rankTotal;
     const front = isFront(this.mode, f.slot, ranks);
     if (now >= this.bayonets.from && now <= this.bayonets.to) {
@@ -979,24 +1165,37 @@ export class RegimentVisual {
     const firing = f.fireAt >= 0 && now > f.fireAt - 0.35, since = now - f.firedAt;
     if (w === 'linstock') return firing || since < 0.12 ? [STAFF.linstockFire, 11] : [STAFF.linstock, 6];
     if (firing || since < 0.5) return [STAFF.ears, 12];
+    // Fresh rockets are brought up and laid in the troughs one by one.
+    if (w === 'rocket') return since > 1 && now < this.salvo.until && Math.sin(now * 2.6 + f.slot * 2.1) > -0.2 ? [STAFF.rocketLay, 7] : [STAFF.rocket, 6];
     if (w === 'rammer') return this.ramming(f) && f.speed < 0.6 ? [Math.sin(now * 3.4) > 0 ? STAFF.rammerIn : STAFF.rammerBack, 8] : [STAFF.rammer, 6];
     if (w === 'handspike') return since > 0.5 && since < 1.9 ? [STAFF.heave, 7] : [STAFF.spike, 6];
     return marching ? [STAFF.shot, 6] : [STAFF.shot, 6];
   }
 
   private gunnerWeapon(f: Figure): FootWeapon {
+    if (this.type === 'rockets') return f.slot % 4 === 2 ? 'linstock' : 'rocket';
     return (['rammer', 'shot', 'linstock', 'handspike'] as const)[f.slot % 4];
   }
 
   private weaponOf(f: Figure): FootWeapon | null {
     switch (f.foot) {
-      case 'line': return 'musket';
+      case 'line':
+      case 'grenadier':
+      case 'youngGuard':
+      case 'marine': return 'musket';
       case 'light': return 'rifle';
+      case 'rocketeer':
       case 'gunner': return this.gunnerWeapon(f);
-      case 'bearer': return 'colour';
+      case 'bearer':
+      case 'marineBearer':
+      case 'grenadierBearer': return 'colour';
       case 'drummer': return null;
       default: return 'sword';
     }
+  }
+
+  private riderWeapon(f: Figure): RiderWeapon {
+    return f.role === 'guidon' ? 'guidon' : f.rider === 'hussar' ? 'sabre' : f.rider === 'lancer' ? 'lance' : 'carbine';
   }
 
   private footKitFor(B: BatchSet, f: Figure, w: FootWeapon | null, lod: Lod) {
@@ -1016,8 +1215,16 @@ export class RegimentVisual {
   }
 
   private emitGun(f: Figure, root: THREE.Matrix4, B: BatchSet, lod: Lod, sink: Sink) {
-    const n = this.nation;
-    sink(B.get(`gun:${n}:${lod}`, () => buildGun(n, lod), 12), root);
+    const n = this.nation, rockets = this.type === 'rockets';
+    if (rockets) {
+      sink(B.get(`rocket-car:${n}:${lod}`, () => buildRocketCar(n, lod), 4), root);
+      // Rockets leave the rack one by one, and the troughs are filled again from right to left.
+      const { fires, until } = this.salvo, now = this.now;
+      if (!f.dying) RACK.x.forEach((x, i) => {
+        if (now >= (fires[i] ?? Infinity) && now < until - (RACK.x.length - 1 - i) * 0.35) return;
+        sink(B.get(`w-rocket:${n}:${lod}`, () => buildRocket(lod), 48), _m3.multiplyMatrices(root, _m2.makeRotationX(-RACK.tilt).setPosition(x, RACK.y, RACK.z)));
+      });
+    } else sink(B.get(`gun:${n}:${lod}`, () => buildGun(n, lod), 12), root);
     for (const side of [1, -1]) {
       if (f.dying && side < 0) {
         // A wheel is off, flat on the ground beside it.
@@ -1032,7 +1239,7 @@ export class RegimentVisual {
     if (f.kit > 0.02) {
       const s = ease(f.kit);
       _m2.makeRotationY(f.heading).setPosition(f.x, this.ctx.model.ground(f.x, f.z) - 0.004, f.z).multiply(_m3.makeScale(s, s, s));
-      sink(B.get(`kit:${n}:${lod}`, () => buildBatteryKit(n, lod), 12), _m2);
+      sink(rockets ? B.get(`rocket-kit:${n}:${lod}`, () => buildRocketKit(n, lod), 4) : B.get(`kit:${n}:${lod}`, () => buildBatteryKit(n, lod), 12), _m2);
     }
   }
 
@@ -1058,11 +1265,15 @@ export class RegimentVisual {
 
     if (f.rider) {
       ctx.contact.push(f.x, gy, f.z, f.heading, 0.34, 0.78, sl.x, sl.z);
-      const w: RiderWeapon = f.role === 'guidon' ? 'guidon' : f.rider === 'hussar' ? 'sabre' : 'carbine';
+      const w = this.riderWeapon(f);
       const space = pushRider(root, p, { phase: f.phase, pace: f.dying ? 0 : f.speed / 3.6, time: now, seed: f.seed, fold: smoothstep(0, 0.7, fell) }, this.riderKitFor(ctx.batches, f, w, lod), this.sink, { weapon: !f.dropped });
       if (w === 'guidon' && this.flag && !f.dying) onWeapon(space, p, [0, 0, GUIDON_HANG], this.flag.position);
       if (f.fireAt >= 0 && now >= f.fireAt && !f.dying) this.discharge(f, space, 0.62, 0.92);
       const c = f.cuts[0];
+      if (c && w === 'lance' && !c.struck && !f.dying && now - c.at > CUT.bite - 0.02) {
+        c.struck = true;
+        if (Math.random() < 0.5) ctx.effects.clash(onWeapon(space, p, [0, 0, LANCE_TIP], _v), _dir.set(Math.sin(f.heading), 0.2, Math.cos(f.heading)), 0.8);
+      }
       if (c && w === 'sabre' && !f.dying) {
         const t = now - c.at;
         if (t > CUT.swing - 0.03 && t < CUT.bite + 0.09) {
@@ -1090,10 +1301,21 @@ export class RegimentVisual {
       if (p.l.on < 0.5 && f.foot !== 'drummer') p.l.at.z -= sw;
       const space = pushFoot(root, p, { phase: f.phase, amp, sprawl: smoothstep(0, 0.8, fell), seed: f.seed }, this.footKitFor(ctx.batches, f, w, lod), this.sink, !f.dropped);
       p.l.at.z = lz; p.r.at.z = rz;
-      if (f.foot === 'bearer' && this.flag && !f.dying) onWeapon(space, p, [0, 0, COLOUR_HANG], this.flag.position);
+      if ((f.foot === 'bearer' || f.foot === 'grenadierBearer' || f.foot === 'marineBearer') && this.flag && !f.dying) onWeapon(space, p, [0, 0, COLOUR_HANG], this.flag.position);
       if (f.fireAt >= 0 && now >= f.fireAt && !f.dying) {
-        if (f.foot === 'gunner') f.fireAt = -1;
-        else this.discharge(f, space, w === 'rifle' && this.nation === 'british' ? 0.76 : 1, 1);
+        if (f.foot === 'gunner' || f.foot === 'rocketeer') f.fireAt = -1;
+        else this.discharge(f, space, w === 'rifle' && FOOT_KIT[this.nation].rifles ? 0.76 : 1, 1);
+      }
+      if (f.throwAt >= 0 && !f.dying) {
+        if (f.throwTo) {
+          const hand = weaponPoint(p, p.r, new THREE.Vector3()).applyMatrix4(space);
+          hand.y += 0.012;
+          if (now < f.throwAt) ctx.effects.holdGrenade(hand);
+          else {
+            ctx.effects.grenade(hand, f.throwTo, 0.72, at => { ctx.audio.grenade(at); ctx.shake(at, 0.035); this.onBurst?.(at); });
+            f.throwTo = null;
+          }
+        } else if (now > f.throwAt + 0.24) f.throwAt = -1;
       }
       const c = f.cuts[0];
       if (c && !c.struck && now > c.at + 0.13 && !f.dying) {
@@ -1116,7 +1338,7 @@ export class RegimentVisual {
 
   private emitDropped(f: Figure, B: BatchSet, lod: Lod, t: number, sink: Sink) {
     const d = f.dropped!;
-    const kit = f.rider ? this.riderKitFor(B, f, f.rider === 'hussar' ? 'sabre' : 'carbine', lod) : this.footKitFor(B, f, this.weaponOf(f), lod);
+    const kit = f.rider ? this.riderKitFor(B, f, this.riderWeapon(f), lod) : this.footKitFor(B, f, this.weaponOf(f), lod);
     if (!kit.weapon) return;
     const p = d.p0.clone().lerp(d.p1, t);
     p.y += Math.sin(t * Math.PI) * 0.05;
@@ -1130,7 +1352,7 @@ export class RegimentVisual {
       x: f.x, y: this.ctx.model.ground(f.x, f.z), z: f.z, seed: f.seed,
       emit: (B, lod, sink) => {
         if (f.gun) this.emitGun(f, root, B, lod, sink);
-        else if (f.rider) pushRider(root, f.pose, { phase: 0, pace: 0, time: 0, seed: f.seed, fold: 1 }, this.riderKitFor(B, f, f.role === 'guidon' ? 'guidon' : f.rider === 'hussar' ? 'sabre' : 'carbine', lod), sink, { weapon: !f.dropped });
+        else if (f.rider) pushRider(root, f.pose, { phase: 0, pace: 0, time: 0, seed: f.seed, fold: 1 }, this.riderKitFor(B, f, this.riderWeapon(f), lod), sink, { weapon: !f.dropped });
         else pushFoot(root, f.pose, { phase: 0, amp: 0, sprawl: 1, seed: f.seed }, this.footKitFor(B, f, this.weaponOf(f), lod), sink, !f.dropped);
         if (f.dropped) this.emitDropped(f, B, lod, 1, sink);
       },
@@ -1162,7 +1384,7 @@ export class RegimentVisual {
       this.worksT = clamp(this.worksT + (wantWorks ? dt * 0.8 : -dt * 1.2), 0, 1);
       const h = this.heading;
       // A battery needs room for its crew behind the bank.
-      const out = this.type === 'cannon' ? 0.24 : 0, sx = Math.sin(h), cz = Math.cos(h);
+      const out = isArtillery(d) ? 0.24 : 0, sx = Math.sin(h), cz = Math.cos(h);
       this.works.position.set(this.anchor.x + sx * out, this.ctx.model.ground(this.anchor.x + sx * (0.36 + out), this.anchor.y + cz * (0.36 + out)) - 0.03, this.anchor.y + cz * out);
       this.works.rotation.y = h;
       this.works.scale.set(1, Math.max(0.001, ease(this.worksT)), 1);
@@ -1210,7 +1432,7 @@ export class RegimentVisual {
       : `<div class="rg-row"><span class="rg-ico">${GLYPH[d.type]}</span>${idHtml(d.id)}${status ? `<span class="rg-st">${status}</span>` : ''}</div>` +
         `<div class="rg-bar"><i style="width:${pct}%"></i></div>` +
         `<div class="rg-sub"><span>${d.men}</span><span>${mp}/${d.maxMp} MP${d.hasAttacked ? ' · fired' : ''}</span></div>`;
-    this.labelEl.title = `${d.name} — ${d.type.replace('_', ' ')}`;
+    this.labelEl.title = `${d.name} — ${UNIT_LABELS[d.type]}`;
   }
 
   /** Axis-aligned pick box around the formation. */

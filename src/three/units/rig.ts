@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Lod, V3 } from '../core/GeoBuilder';
-import { Nation } from '../../game/types';
+import { Faction } from '../../game/types';
 import { clamp } from '../core/constants';
 import { Batch, BatchSet } from './batches';
 import {
@@ -129,6 +129,10 @@ export const FOOT = {
   // Charge bayonets, and the thrust.
   level: pose({ w: [-0.066, 0.262, 0.036], dir: [0.12, 0.16, 1], up: [0, 1, 0], r: -0.012, l: 0.092, re: [-0.8, -0.1, -0.9], le: [0.4, -1, 0.1], torso: [-0.55, 0.12, 0], head: [0.5, -0.06, 0] }),
   thrust: pose({ w: [-0.05, 0.292, 0.128], dir: [0.1, 0.12, 1], up: [0, 1, 0], r: -0.012, l: 0.075, re: [-0.8, 0.2, -0.7], le: [0.5, -1, 0], torso: [-0.35, 0.3, 0], head: [0.32, -0.16, 0] }),
+  // A grenade: the match blown on, the arm drawn back, and the throw; the musket waits in the left hand.
+  light: pose({ w: [0.08, 0.262, 0.05], dir: [0.12, 1, -0.02], up: [0.2, 0, 1], l: 0.01, r: [-0.034, 0.33, 0.112], le: [0.9, -0.3, -0.5], re: [-1, -0.6, 0], head: [-0.1, 0.24, 0] }),
+  windup: pose({ w: [0.074, 0.268, 0.082], dir: [0.2, 1, 0.12], up: [0.2, 0, 1], l: 0.01, r: [-0.15, 0.425, -0.105], le: [0.9, -0.4, -0.3], re: [-0.8, -0.2, -0.7], torso: [-0.62, -0.16, -0.08], head: [0.5, -0.06, 0] }),
+  hurl: pose({ w: [0.092, 0.262, 0.02], dir: [0.16, 1, -0.1], up: [0.2, 0, 1], l: 0.01, r: [-0.035, 0.425, 0.15], le: [0.9, -0.3, -0.6], re: [-0.9, 0.1, 0.2], torso: [0.42, 0.34, 0.06], head: [-0.3, -0.14, 0] }),
   // Prepare to receive cavalry: the front rank kneels with the butt braced on the ground.
   brace: pose({ w: [-0.052, 0.166, 0.062], dir: [0.06, 0.72, 0.78], up: [0, 0.78, -0.72], r: 0.0, l: 0.105, re: [-1, -0.2, -0.4], le: [0.6, -0.8, 0.2], torso: [-0.35, 0.08, 0], head: [0.32, -0.02, 0], kneel: 1 }),
   guard: pose({ w: [-0.052, 0.268, 0.072], dir: [0.2, 0.62, 0.9], up: [0, 0.9, -0.6], r: -0.01, l: 0.115, re: [-1, -0.2, -0.5], le: [0.5, -0.9, 0.1], torso: [-0.45, 0.04, 0], head: [0.42, 0, 0] }),
@@ -152,6 +156,9 @@ export const STAFF = {
   heave: pose({ w: [-0.03, 0.196, 0.13], dir: [0.1, -0.55, 0.8], up: [0, 1, 0], r: -0.06, l: 0.035, re: [-1, 0, -0.4], le: [1, 0, -0.4], torso: [0, 0.55, 0], head: [0, -0.3, 0] }),
   // The loader, a cartridge in the crook of his hands.
   shot: pose({ w: [-0.004, 0.268, 0.076], dir: [1, 0, 0.05], up: [0, 1, 0], l: [0.022, 0.256, 0.084], r: [-0.04, 0.254, 0.08], le: [0.9, -0.5, -0.4], re: [-0.9, -0.5, -0.4], head: [0, 0.1, 0] }),
+  // A rocket carried upright by its stick, and laid down in its trough.
+  rocket: pose({ w: [-0.086, 0.292, 0.054], dir: [0.06, 1, -0.05], up: [0, 0.05, 1], r: -0.1, l: [0.078, 0.19, 0.012], re: [-0.8, -0.3, -0.5] }),
+  rocketLay: pose({ w: [-0.03, 0.262, 0.118], dir: [0.5, 0.22, 0.8], up: [0, 1, 0], r: -0.1, l: 0.03, re: [-1, -0.2, -0.5], le: [0.8, -0.8, 0], torso: [0, 0.26, 0], head: [0, 0.1, 0] }),
   // Turning from the blast, hands to the ears.
   ears: pose({ w: [-0.1, 0.06, 0.05], dir: [0, 1, 0], up: [0, 0, 1], l: [0.04, 0.408, 0.006], r: [-0.04, 0.408, 0.006], le: [1, 0.1, 0], re: [-1, 0.1, 0], torso: [0.2, 0.2, 0], head: [0.2, 0.2, 0] }),
 } as const;
@@ -169,6 +176,11 @@ export const MOUNTED = {
   carbine: pose({ w: [-0.086, 0.466, 0.074], dir: [0.06, 1, 0.22], up: [0, 0.2, 1], r: 0, l: [0.018, 0.455, 0.104], re: [-0.7, -0.4, -0.7], le: [0.9, -0.5, -0.3] }),
   present: pose({ w: [-0.036, 0.568, 0.074], dir: [0.05, -0.02, 1], up: [0, 1, 0], r: -0.012, l: 0.075, re: [-1, 0.2, -0.2], le: [0.3, -1, 0], torso: [-0.6, 0.06, 0], head: [0.5, 0.12, -0.22] }),
   recoil: pose({ w: [-0.04, 0.578, 0.05], dir: [0.05, 0.16, 1], up: [0, 1, 0], r: -0.012, l: 0.075, re: [-1, 0.2, -0.2], le: [0.3, -1, 0], torso: [-0.64, -0.1, 0], head: [0.5, 0.04, -0.2] }),
+  // A lance carried upright from the stirrup, then couched under the arm, drawn back and driven home.
+  lance: pose({ w: [-0.1, 0.468, 0.062], dir: [-0.04, 1, -0.09], up: [0, -0.09, -1], r: 0, l: [0.018, 0.455, 0.104], re: [-0.8, -0.3, -0.6], le: [0.9, -0.5, -0.3] }),
+  couch: pose({ w: [-0.076, 0.494, 0.07], dir: [0.05, -0.035, 1], up: [0, -1, 0], r: 0, l: [0.02, 0.46, 0.13], re: [-0.8, 0.2, -0.9], le: [0.9, -0.5, -0.3], torso: [0.1, 0.34, 0], head: [-0.06, -0.28, 0] }),
+  lanceBack: pose({ w: [-0.108, 0.53, -0.012], dir: [0.07, -0.075, 1], up: [0, -1, 0], r: 0, l: [0.02, 0.46, 0.12], re: [-0.7, 0.35, -1], le: [0.9, -0.5, -0.3], torso: [-0.3, 0.12, 0], head: [0.28, -0.06, 0] }),
+  lanceHome: pose({ w: [-0.052, 0.51, 0.168], dir: [0.03, -0.13, 1], up: [0, -1, 0], r: 0, l: [0.02, 0.46, 0.14], re: [-0.9, 0.1, -0.5], le: [0.9, -0.5, -0.3], torso: [0.34, 0.44, 0], head: [-0.24, -0.3, 0] }),
   guidon: pose({ w: [-0.092, 0.452, 0.07], dir: [0.02, 1, 0.1], up: [0, -0.1, 1], r: 0.02, l: [0.018, 0.455, 0.104], re: [-0.8, -0.4, -0.6], le: [0.9, -0.5, -0.3] }),
   limp: pose({ w: [-0.2, 0.3, 0.1], dir: [0.3, 0.1, 1], up: [0, 1, 0], l: [0.15, 0.5, 0.06], r: [-0.15, 0.56, 0.05], le: [0.4, 0, -0.8], re: [-0.4, 0, -0.8], torso: [0.1, -0.3, 0.2], head: [0.3, -0.4, 0.3] }),
 } as const;
@@ -183,8 +195,8 @@ export interface RiderKit extends HumanKit {
   legs: { frontUpper: Batch; frontLower: Batch; hindUpper: Batch; hindLower: Batch };
 }
 
-export const footKit = (B: BatchSet, kind: FootKind, weapon: FootWeapon | null, n: Nation, lod: Lod): FootKit => {
-  const many = kind === 'line' ? 192 : 48;
+export const footKit = (B: BatchSet, kind: FootKind, weapon: FootWeapon | null, n: Faction, lod: Lod): FootKit => {
+  const many = kind === 'line' || kind === 'grenadier' ? 192 : kind === 'youngGuard' || kind === 'marine' ? 96 : 48;
   const k = `${kind}:${n}:${lod}`;
   return {
     body: B.get(`f-body:${k}`, () => buildFootBody(kind, n, lod), many),
@@ -197,7 +209,7 @@ export const footKit = (B: BatchSet, kind: FootKind, weapon: FootWeapon | null, 
   };
 };
 
-export const riderKit = (B: BatchSet, body: RiderBody, weapon: RiderWeapon, coat: number, n: Nation, lod: Lod): RiderKit => {
+export const riderKit = (B: BatchSet, body: RiderBody, weapon: RiderWeapon, coat: number, n: Faction, lod: Lod): RiderKit => {
   const k = `${body}:${n}:${lod}`, h = `${coat}:${lod}`;
   return {
     body: B.get(`r-body:${k}`, () => buildRiderBody(body, n, lod), 32),
@@ -255,7 +267,8 @@ const pushArm = (root: THREE.Matrix4, shoulder: THREE.Vector3, hand: THREE.Vecto
   sink(kit.fore, _c.multiplyMatrices(root, limbMatrix(_E, _H, hinge, _a)));
 };
 
-const weaponPoint = (p: Pose, h: Hand, out: THREE.Vector3) => {
+/** Where a hand is, in the space the pose lives in. */
+export const weaponPoint = (p: Pose, h: Hand, out: THREE.Vector3) => {
   out.set(0, 0, h.z).applyQuaternion(p.q).add(p.w);
   return h.on > 0.999 ? out : out.lerp(h.at, 1 - h.on);
 };

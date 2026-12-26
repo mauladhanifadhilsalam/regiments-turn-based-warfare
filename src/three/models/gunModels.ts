@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GeoBuilder, Lod, Paint, V3 } from '../core/GeoBuilder';
 import type { Surface } from '../materials/surfaces';
-import { Nation } from '../../game/types';
+import { Faction } from '../../game/types';
 import { BRASS, IRON } from './soldierModels';
 import { CARRIAGE } from './uniforms';
 
@@ -24,8 +24,8 @@ const BRONZE = '#b08a45';
 const BRONZE_DARK = '#8f6d34';
 
 /** Half-profile of a 6- or 8-pounder from muzzle face to cascable: [radius, distance from the trunnions]. */
-const barrel = (n: Nation): [number, number, Paint?, Surface?][] => {
-  const k = n === 'french' ? 1.04 : 1;
+const barrel = (n: Faction): [number, number, Paint?, Surface?][] => {
+  const k = n === 'french' ? 1.04 : n === 'russian' ? 1.07 : 1;
   return ([
     [0.0135, 0.2915], [0.0262, 0.2915], [0.0285, 0.288], [0.0292, 0.28], [0.0268, 0.268], [0.0232, 0.254], [0.0248, 0.2505], [0.0248, 0.2465], [0.0225, 0.243],
     [0.0232, 0.18], [0.0243, 0.12], [0.0272, 0.117], [0.0274, 0.11], [0.0258, 0.1075], [0.0272, 0.045], [0.0282, -0.005], [0.031, -0.008], [0.0312, -0.0165], [0.0292, -0.019],
@@ -33,7 +33,7 @@ const barrel = (n: Nation): [number, number, Paint?, Surface?][] => {
   ] as [number, number][]).map(([r, z]) => [r * k, z]);
 };
 
-export const buildGun = (n: Nation, lod: Lod = 0) => {
+export const buildGun = (n: Faction, lod: Lod = 0) => {
   const b = new GeoBuilder(lod);
   const c = CARRIAGE[n];
   const strap = '#3f4146';
@@ -66,7 +66,7 @@ export const buildGun = (n: Nation, lod: Lod = 0) => {
       { c: [s * 0.0355, 0.212, 0.075], a: 0.0085, b: 0.016, n: 6 }, { c: [s * 0.0355, 0.214, 0.03], a: 0.0095, b: 0.03, n: 6 }, { c: [s * 0.0355, 0.206, -0.035], a: 0.0095, b: 0.032, n: 6 }, { c: [s * 0.0325, 0.18, -0.12], a: 0.0085, b: 0.022, n: 6 },
     ], 8, c, { ref: [0, 1, 0], caps: true });
   } else {
-    // Gribeauval bracket trail: two long cheeks joined by transoms.
+    // Bracket trail, of Gribeauval's pattern: two long cheeks joined by transoms.
     for (const s of [-1, 1]) b.loft([
       { c: [s * 0.0365, 0.212, 0.08], a: 0.0092, b: 0.017, n: 6 }, { c: [s * 0.037, 0.21, 0.03], a: 0.0095, b: 0.034, n: 6 }, { c: [s * 0.0375, 0.196, -0.05], a: 0.0095, b: 0.036, n: 6 },
       { c: [s * 0.039, 0.15, -0.17], a: 0.0092, b: 0.028, n: 6 }, { c: [s * 0.041, 0.082, -0.33], a: 0.009, b: 0.023, n: 6 }, { c: [s * 0.042, 0.036, -0.44], a: 0.009, b: 0.0205, n: 6 }, { c: [s * 0.042, 0.022, -0.475], a: 0.008, b: 0.011, n: 6 },
@@ -76,7 +76,7 @@ export const buildGun = (n: Nation, lod: Lod = 0) => {
   // Ammunition chest riding between the cheeks.
   if (n === 'french') {
     b.surf('paint', 'x').box(0.066, 0.044, 0.085, c, { p: [0, 0.165, -0.245], r: [0.4, 0, 0] }).prism(0.074, 0.018, 0.094, c, { p: [0, 0.186, -0.254], r: [0.4, 0, 0] });
-  } else {
+  } else if (n === 'british') {
     for (const s of [-1, 1]) b.surf('paint', 'x').box(0.05, 0.05, 0.07, c, { p: [s * 0.078, 0.193, 0.0] }).surf('leather').box(0.053, 0.006, 0.074, '#33302c', { p: [s * 0.078, 0.2205, 0] });
   }
   // Axle-tree, elevating screw, ironwork.
@@ -90,7 +90,7 @@ export const buildGun = (n: Nation, lod: Lod = 0) => {
       b.box(0.0225, 0.07, 0.0075, strap, { p: [s * 0.0365, 0.208, 0.045] }).box(0.0225, 0.07, 0.0075, strap, { p: [s * 0.0368, 0.2, -0.028] });
       b.ball(0.0042, strap, { p: [s * 0.0365, 0.2535, 0.012] }, 0);
       // Trail handles for running the gun up.
-      b.add(new THREE.TorusGeometry(0.015, 0.0024, 4, 10, Math.PI), strap, { p: [s * (n === 'french' ? 0.0525 : 0.0225), 0.06, -0.375], r: [0, s * Math.PI / 2, -s * Math.PI / 2] });
+      b.add(new THREE.TorusGeometry(0.015, 0.0024, 4, 10, Math.PI), strap, { p: [s * (n === 'british' ? 0.0225 : 0.0525), 0.06, -0.375], r: [0, s * Math.PI / 2, -s * Math.PI / 2] });
     }
     b.add(new THREE.TorusGeometry(0.017, 0.0036, 5, 12), strap, { p: [0, 0.018, -0.485], r: [Math.PI / 2, 0, 0] }); // towing eye
     // Sponge bucket slung under the axle, drag chain, spare rammer along the trail.
@@ -104,8 +104,51 @@ export const buildGun = (n: Nation, lod: Lod = 0) => {
   return b.build();
 };
 
+/** The Rocket Troop's launching rack: where its five rockets lie, and how steeply they are laid. */
+export const RACK = { x: [-0.066, -0.033, 0, 0.033, 0.066], y: 0.262, z: 0.02, tilt: 0.48 } as const;
+
+/** A light two-wheeled car carrying a rack of rocket troughs: rails, rungs and a slim pole trail, and no barrel at all. */
+export const buildRocketCar = (n: Faction, lod: Lod = 0) => {
+  const b = new GeoBuilder(lod), c = CARRIAGE[n];
+  const lay = (x: number, y: number, z: number): V3 => [x, RACK.y + y * Math.cos(RACK.tilt) + z * Math.sin(RACK.tilt), RACK.z - y * Math.sin(RACK.tilt) + z * Math.cos(RACK.tilt)];
+  // Rails and rungs, and a trough of sheet iron under each rocket.
+  b.surf('paint', 'z');
+  for (const s of [-1, 1]) b.limb(lay(s * 0.089, -0.022, -0.3), lay(s * 0.089, -0.022, 0.2), 0.013, 0.02, c);
+  for (const z of lod === 2 ? [-0.27, 0.17] : [-0.28, -0.16, -0.04, 0.08, 0.185]) b.surf('paint', 'x').limb(lay(-0.092, -0.027, z), lay(0.092, -0.027, z), 0.0115, 0.0115, c);
+  if (lod < 2) for (const x of RACK.x) b.surf('iron').limb(lay(x, -0.0195, -0.27), lay(x, -0.0195, 0.19), 0.019, 0.0028, '#5d6067');
+  // Uprights from the axle, a prop in front, and the pole trail.
+  b.surf('paint', 'y');
+  for (const s of [-1, 1]) b.limb([s * 0.086, WHEEL_R, 0], lay(s * 0.086, -0.03, 0.02), 0.014, 0.018, c).limb([s * 0.082, WHEEL_R, 0.012], lay(s * 0.086, -0.03, 0.15), 0.009, 0.011, c);
+  b.surf('paint', 'z').limb([0, WHEEL_R - 0.004, 0.02], [0, 0.026, -0.42], 0.027, 0.027, c, 0.006).limb([-0.082, WHEEL_R - 0.004, 0], [0, 0.092, -0.21], 0.012, 0.014, c).limb([0.082, WHEEL_R - 0.004, 0], [0, 0.092, -0.21], 0.012, 0.014, c);
+  b.surf('paint', 'x').box(WHEEL_X * 2 - 0.03, 0.027, 0.027, c, { p: [0, WHEEL_R, 0] });
+  b.surf('iron').rod([-WHEEL_X - 0.026, WHEEL_R, 0], [WHEEL_X + 0.026, WHEEL_R, 0], 0.0082, IRON, b.seg(9));
+  if (lod < 2) {
+    b.box(0.03, 0.02, 0.05, '#3f4146', { p: [0, 0.028, -0.405], r: [0.29, 0, 0] });
+    b.add(new THREE.TorusGeometry(0.015, 0.0034, 5, 12), '#3f4146', { p: [0, 0.02, -0.448], r: [Math.PI / 2, 0, 0] });
+    // Spare sticks lashed along the trail.
+    for (const [x, y] of [[-0.02, 0.012], [0.02, 0.012], [0, 0.026]]) b.surf('wood', 'z').rod([x, WHEEL_R + y - 0.01, -0.02], [x, 0.045 + y, -0.4], 0.0046, '#a57b48', 5);
+  }
+  b.stain('#7f6a48', (_x, y) => Math.max(0, 0.075 - y) * 5);
+  b.shade((_x, y, _z, _nx, ny) => (0.88 + 0.12 * ny) * (y < 0.05 ? 0.85 : 1));
+  return b.build();
+};
+
+/** What the Rocket Troop sets down beside its car: a chest of rocket cases and a stack of guide sticks. */
+export const buildRocketKit = (n: Faction, lod: Lod = 0) => {
+  const b = new GeoBuilder(lod), c = CARRIAGE[n];
+  b.surf('paint', 'x').box(0.14, 0.062, 0.085, c, { p: [-0.3, 0.034, -0.36], r: [0, 0.3, 0] }).box(0.144, 0.008, 0.087, c, { p: [-0.312, 0.094, -0.404], r: [-1.05, 0.3, 0] });
+  if (lod < 2) for (let i = 0; i < 5; i++) b.surf('iron').rod([-0.3 + (i - 2) * 0.025, 0.066, -0.36 + (i - 2) * -0.0077], [-0.3 + (i - 2) * 0.025, 0.108, -0.36 + (i - 2) * -0.0077], 0.0112, '#55585f', 8, 0.004);
+  b.surf('wood', 'z');
+  const rows = lod === 2 ? [4, 2] : [5, 4, 3, 2];
+  rows.forEach((k, r) => { for (let i = 0; i < k; i++) { const x = 0.33 + (i - (k - 1) / 2) * 0.0125; b.rod([x, 0.008 + r * 0.0105, -0.36 + i * 0.006], [x + 0.03, 0.008 + r * 0.0105, 0.12 + r * 0.008], 0.0055, i % 2 ? '#a57b48' : '#94683a', 5); } });
+  if (lod < 2) for (const z of [-0.26, 0.02]) b.surf('linen').box(0.072, 0.047, 0.007, '#cbbd9c', { p: [0.338 + (z + 0.36) * 0.06, 0.022, z] });
+  b.stain('#7f6a48', (_x, y) => Math.max(0, 0.03 - y) * 8);
+  b.shade((_x, _y, _z, _nx, ny) => 0.86 + 0.14 * ny);
+  return b.build();
+};
+
 /** A dished, fourteen-spoke field-gun wheel with an iron tyre; authored for the left (+X) side. */
-export const buildWheel = (n: Nation, lod: Lod = 0) => {
+export const buildWheel = (n: Faction, lod: Lod = 0) => {
   const c = CARRIAGE[n];
   const b = new GeoBuilder(lod);
   const seg = lod === 0 ? 28 : lod === 1 ? 18 : 12;
@@ -141,7 +184,7 @@ export const buildWheel = (n: Nation, lod: Lod = 0) => {
 };
 
 /** What a crew sets down beside its gun when it comes into action: shot, chest and water. */
-export const buildBatteryKit = (n: Nation, lod: Lod = 0) => {
+export const buildBatteryKit = (n: Faction, lod: Lod = 0) => {
   const b = new GeoBuilder(lod);
   const c = CARRIAGE[n];
   const r = 0.0165;

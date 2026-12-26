@@ -315,6 +315,33 @@ export class BattleAudio {
     this.crackleBurst(bus, t0 + 0.1, 0.7, 0.25, 2500);
   }
 
+  /** A hand grenade: a flat, hard bang close to the ground, iron whirring off, earth pattering down. */
+  grenade(pos: THREE.Vector3, delay = 0) {
+    if (!this.ready) return;
+    const t0 = this.ctx!.currentTime + delay;
+    const bus = this.bus(pos, 1.2, delay + 2.2);
+    const gritty = this.drive(bus);
+    this.burst(bus, t0, 0.03, 'highpass', 2600, 0.7, 1.2, 0.0004);
+    this.burst(gritty, t0, 0.22, 'bandpass', rand(620, 900), 0.7, 1.0, 0.001);
+    this.tone(bus, t0, 'sine', rand(105, 130), 34, 0.34, 0.75, 0.002);
+    this.burst(bus, t0 + 0.01, 0.8, 'lowpass', 260, 0.6, 0.5, 0.004);
+    this.sweep(bus, t0 + 0.03, rand(0.16, 0.3), rand(3200, 4200), rand(1400, 2000), 5, 0.12);
+    this.crackleBurst(bus, t0 + 0.08, 0.5, 0.25, 2200);
+  }
+
+  /** A rocket leaving its trough: the hiss and roar of the case burning, sliding in pitch as it goes. */
+  rocket(pos: THREE.Vector3, flight: number, delay = 0) {
+    if (!this.ready) return;
+    const t0 = this.ctx!.currentTime + delay, dur = Math.min(2.2, flight + 0.25);
+    const bus = this.bus(pos, 0.95, delay + dur + 1);
+    const gritty = this.drive(bus);
+    this.burst(gritty, t0, 0.12, 'bandpass', 900, 0.7, 0.8, 0.004);
+    this.burst(gritty, t0, dur, 'bandpass', rand(1300, 1900), 0.6, 0.55, 0.05);
+    this.burst(bus, t0, dur, 'lowpass', 420, 0.6, 0.45, 0.06);
+    this.sweep(bus, t0 + 0.02, dur, rand(1500, 2100), rand(2900, 4200), 6, 0.3);
+    this.crackleBurst(bus, t0 + 0.03, dur, 0.3, 2400);
+  }
+
   // -- movement ------------------------------------------------------------------
 
   private footsteps(dest: AudioNode, t0: number, duration: number, pace: number, feet: number, jitter: number, peak: number) {
