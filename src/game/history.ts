@@ -5,7 +5,7 @@ import { AiProvider, ArmyDoctrine, GameMode, GameState, Nation, ThinkingLevelSet
 /** Who commanded a side: a person, or an AI general with its provider, model and thinking level. */
 export interface GeneralInfo {
   kind: 'human' | 'ai';
-  /** For display, e.g. "Claude Sonnet 5.5 · medium" or "You". */
+  /** For display, e.g. "Claude Sonnet 5.6 · medium" or "You". */
   label: string;
   provider?: AiProvider;
   model?: string;

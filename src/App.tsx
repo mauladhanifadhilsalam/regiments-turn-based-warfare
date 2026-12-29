@@ -643,9 +643,14 @@ const AiConfigModal = ({
                   }}
                   className="w-full p-2 bg-white border border-[#141414] font-mono text-xs focus:ring-1 focus:ring-[#141414] outline-none"
                 >
-                  {AI_MODELS[ai.provider].map(m => (
+                  {AI_MODELS[ai.provider].filter(m => !m.earlier).map(m => (
                     <option key={m.id} value={m.id}>{m.label}</option>
                   ))}
+                  <optgroup label="Earlier versions">
+                    {AI_MODELS[ai.provider].filter(m => m.earlier).map(m => (
+                      <option key={m.id} value={m.id}>{m.label}</option>
+                    ))}
+                  </optgroup>
                   {ai.provider === 'openrouter' && <option value={CUSTOM_MODEL}>Another OpenRouter model…</option>}
                 </select>
                 {customModel && (

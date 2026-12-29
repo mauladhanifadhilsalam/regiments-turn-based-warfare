@@ -1,12 +1,12 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { DEFAULT_THINKING_LEVEL } from './models';
-import { AiSession, AiSessionOptions } from './session';
+import { AiSession, AiSessionOptions, outOfTokens, shortReason } from './session';
 
 /**
  * Models whose declined requests Anthropic can re-run on another model, server
  * side, in the same call. Claude Haiku 5.5 has no server-side fallback.
  */
-const SERVER_FALLBACK = new Set(['claude-sonnet-5-5', 'claude-opus-5-5']);
+const SERVER_FALLBACK = new Set(['claude-sonnet-5-6', 'claude-opus-5-6', 'claude-sonnet-5-5', 'claude-opus-5-5']);
 
 /**
  * A Claude conversation, straight from the browser with the player's own key.
@@ -22,7 +22,8 @@ export const startClaudeSession = ({ apiKey, model, thinkingLevel, systemInstruc
       const turn: Anthropic.Beta.BetaMessageParam = { role: 'user', content: message };
       const response = await client.beta.messages.stream({
         model,
-        max_tokens: 16000,
+        // Thinking counts against this, and at a high level it can be most of a reply.
+        max_tokens: 32000,
         // The instructions and the turn so far are resent every iteration; caching makes the repeats cheap.
         cache_control: { type: 'ephemeral' },
         system: systemInstruction,
@@ -37,9 +38,16 @@ export const startClaudeSession = ({ apiKey, model, thinkingLevel, systemInstruc
       if (response.stop_reason === 'refusal') {
         return { text: '', refusal: { category: response.stop_details?.category ?? null } };
       }
-      return { text: response.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join('\n') };
+      const text = response.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join('\n');
+      if (!text && response.stop_reason === 'max_tokens') throw new Error(outOfTokens);
+      return { text };
     },
     isRateLimit: error =>
       error instanceof Anthropic.RateLimitError || (error instanceof Anthropic.APIError && error.status === 529),
+    explain: error => {
+      // The SDK's message is the whole reply as JSON; what went wrong is the message inside.
+      const inner = error instanceof Anthropic.APIError ? (error.error as { error?: { message?: string } } | undefined)?.error?.message : undefined;
+      return error instanceof Error ? shortReason(inner ?? error.message) : undefined;
+    },
   };
 };

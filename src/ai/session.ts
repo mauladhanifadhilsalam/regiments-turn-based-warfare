@@ -38,4 +38,7 @@ export const startAiSession = async (options: AiSessionOptions): Promise<AiSessi
 
 /** An error message cut down for the battlefield log, with anything that looks like a key masked. */
 export const shortReason = (message: string) =>
-  message.replace(/\b(sk|or|key)-[\w*.-]{6,}/gi, '$1-…').replace(/\s+/g, ' ').trim().slice(0, 160);
+  message.replace(/\b(sk-|or-|key-|api_key:|AIza)[\w*.-]{6,}/gi, '$1…').replace(/\s+/g, ' ').trim().slice(0, 160);
+
+/** The error for a reply cut off at the output cap before any orders. */
+export const outOfTokens = 'The model used all its output tokens reasoning and gave no orders.';

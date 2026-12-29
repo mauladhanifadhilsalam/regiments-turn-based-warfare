@@ -83,9 +83,8 @@ export interface GameAnimation {
 export type AiProvider = 'gemini' | 'claude' | 'openai' | 'openrouter';
 
 /**
- * How much the model reasons before answering. Sent as Gemini's thinking level
- * (Gemini 3.8 Flash requires one), as Claude's effort, or as the reasoning effort
- * of OpenAI and OpenRouter models.
+ * How much the model reasons before answering. Sent as Gemini's thinking level, as
+ * Claude's effort, or as the reasoning effort of OpenAI and OpenRouter models.
  */
 export type ThinkingLevelSetting = 'low' | 'medium' | 'high';
 
@@ -104,7 +103,7 @@ export interface AiConfig {
   openaiModel?: string;
   /** OpenRouter API key, from openrouter.ai; one key for many makers' models. */
   openrouterApiKey?: string;
-  /** An OpenRouter model ID such as "z-ai/glm-5.3": one of the suggested models, or any other. */
+  /** An OpenRouter model ID such as "z-ai/glm-5.4": one of the suggested models, or any other. */
   openrouterModel?: string;
   thinkingLevel?: ThinkingLevelSetting;
   /** Play in character: know both commanders' names and write in the voice of its army. On unless false. */

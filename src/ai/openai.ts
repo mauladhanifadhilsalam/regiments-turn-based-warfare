@@ -1,7 +1,7 @@
 import OpenAI from 'openai';
 import { toResponseInputItem } from 'openai/lib/responses/ResponseInputItems';
 import type { ResponseInputItem, ResponseOutputItem } from 'openai/resources/responses/responses';
-import { AiSession, AiSessionOptions, shortReason } from './session';
+import { AiSession, AiSessionOptions, outOfTokens, shortReason } from './session';
 
 /** The output items to send back next time (the reply and its encrypted reasoning), skipping any the SDK cannot replay. */
 const replayable = (output: ResponseOutputItem[]) =>
@@ -43,7 +43,7 @@ export const startOpenAiSession = ({ apiKey, model, thinkingLevel, systemInstruc
         return { text: '', refusal: { category: refused ? null : 'content filter' } };
       }
       if (!response.output_text && response.incomplete_details?.reason === 'max_output_tokens') {
-        throw new Error('The model used all its output tokens reasoning and gave no orders.');
+        throw new Error(outOfTokens);
       }
       return { text: response.output_text };
     },
