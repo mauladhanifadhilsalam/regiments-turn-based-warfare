@@ -1,5 +1,5 @@
 import { effortFor, modelInfo } from './models';
-import { AiSession, AiSessionOptions, shortReason } from './session';
+import { AiSession, AiSessionOptions, outOfTokens, shortReason } from './session';
 
 const ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
 
@@ -74,7 +74,7 @@ export const startOpenRouterSession = ({ apiKey, model, thinkingLevel, systemIns
         return { text: '', refusal: { category: reply.refusal ? null : 'content filter' } };
       }
       if (!text && choice.finish_reason === 'length') {
-        throw new OpenRouterError('The model used all its output tokens reasoning and gave no orders.', 200);
+        throw new OpenRouterError(outOfTokens, 200);
       }
       return { text };
     },

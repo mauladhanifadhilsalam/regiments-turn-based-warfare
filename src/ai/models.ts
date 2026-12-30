@@ -9,7 +9,7 @@ export const AI_PROVIDERS: Record<AiProvider, { label: string; vendor: string; k
     label: 'Gemini',
     vendor: 'Google',
     keyPlaceholder: 'Paste your key here...',
-    keyHint: 'Get a key at aistudio.google.com',
+    keyHint: 'Get a key at aistudio.google.com; a free one runs Gemini Helium, but not Neon or Carbon',
   },
   claude: {
     label: 'Claude',
@@ -47,45 +47,59 @@ export interface AiModel {
   efforts?: string[];
   /** The output cap (reasoning included) asked of OpenRouter, within what the model's providers allow. */
   maxTokens?: number;
+  /** An earlier version, still served: listed below the current models, to set old generals against new. */
+  earlier?: boolean;
 }
 
 /**
- * Models each provider's generals can run on; the first is the default. The OpenRouter list
- * is a selection of capable models from several makers, most of them open weights (October
- * 2026); any other OpenRouter model can be named by its ID.
+ * Models each provider's generals can run on; the first is the default (December 2026). The
+ * OpenRouter list is a selection of capable models from several makers, most of them open
+ * weights; any other OpenRouter model can be named by its ID.
  */
 export const AI_MODELS: Record<AiProvider, AiModel[]> = {
   gemini: [
-    { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
+    // The default is the one of the three current models that Google also serves to free keys.
+    { id: 'gemini-helium', label: 'Gemini Helium' },
+    { id: 'gemini-4-neon', label: 'Gemini 4 Neon (paid key)' },
+    { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon (paid key, strongest, slower)' },
+    { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', earlier: true },
   ],
   claude: [
-    { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
-    { id: 'claude-opus-5-5', label: 'Claude Opus 5.5 (strongest, slower)' },
+    { id: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6' },
+    { id: 'claude-opus-5-6', label: 'Claude Opus 5.6 (strongest, slower)' },
     { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (fastest, cheapest)' },
+    { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', earlier: true },
+    { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', earlier: true },
   ],
   openai: [
-    { id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol' },
-    { id: 'gpt-6-astra', label: 'GPT-6 Astra (strongest, slower)' },
+    { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' },
+    { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra (strongest, slower)' },
     { id: 'gpt-6-luna', label: 'GPT-6 Luna (fastest, cheapest)' },
+    { id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol', earlier: true },
+    { id: 'gpt-6-astra', label: 'GPT-6 Astra', earlier: true },
   ],
   openrouter: [
-    { id: 'z-ai/glm-5.3', label: 'GLM 5.3 (Z.ai, open weights)', maker: 'zai', efforts: ['max', 'high', 'low'], maxTokens: 32000 },
+    { id: 'z-ai/glm-5.4', label: 'GLM 5.4 (Z.ai, open weights)', maker: 'zai', efforts: ['max', 'high', 'low'], maxTokens: 32000 },
     { id: 'meta-llama/llama-4-maverick', label: 'Llama 4 Maverick (Meta, open weights, no reasoning)', maker: 'meta', reasoning: 'none', maxTokens: 16384 },
     { id: 'meta/muse-spark-1.3', label: 'Muse Spark 1.3 (Meta)', maker: 'meta', maxTokens: 32000 },
     { id: 'google/gemma-4-31b-it', label: 'Gemma 4 31B (Google, open weights)', maker: 'gemma', reasoning: 'on', maxTokens: 16384 },
     { id: 'deepseek/deepseek-v4-pro-0813', label: 'DeepSeek V4 Pro (open weights)', maker: 'deepseek', efforts: ['max', 'high', 'low'], maxTokens: 32000 },
-    { id: 'qwen/qwen3.8-max-0902', label: 'Qwen3.8 Max (Alibaba)', maker: 'qwen', maxTokens: 32000 },
-    { id: 'moonshotai/kimi-k3', label: 'Kimi K3 (Moonshot AI, open weights)', maker: 'kimi', efforts: ['max', 'high', 'low'], maxTokens: 32000 },
-    { id: 'mistralai/mistral-large-4-0', label: 'Mistral Large 4 (Mistral AI)', maker: 'mistral', efforts: ['high', 'none'], maxTokens: 32000 },
+    { id: 'qwen/qwen4-max', label: 'Qwen4 Max (Alibaba)', maker: 'qwen', efforts: ['xhigh', 'high', 'low'], maxTokens: 32000 },
+    { id: 'moonshotai/kimi-k3.1-pro', label: 'Kimi K3.1 Pro (Moonshot AI, open weights)', maker: 'kimi', efforts: ['max', 'high', 'low'], maxTokens: 32000 },
+    { id: 'mistralai/mistral-large-4-0', label: 'Mistral Large 4 (Mistral AI, open weights)', maker: 'mistral', efforts: ['high', 'none'], maxTokens: 32000 },
     { id: 'openai/gpt-oss-120b', label: 'gpt-oss-120b (OpenAI, open weights)', maker: 'openai', maxTokens: 32000 },
     { id: 'nvidia/nemotron-3-ultra-550b-a55b', label: 'Nemotron 3 Ultra (NVIDIA, open weights)', maker: 'nvidia', efforts: ['high', 'medium'], maxTokens: 32000 },
     { id: 'x-ai/grok-4.7', label: 'Grok 4.7 (xAI)', maker: 'xai', maxTokens: 32000 },
-    { id: 'minimax/minimax-m3', label: 'MiniMax M3 (open weights)', maker: 'minimax', reasoning: 'on', maxTokens: 32000 },
+    { id: 'minimax/minimax-m4', label: 'MiniMax M4', maker: 'minimax', maxTokens: 32000 },
+    { id: 'z-ai/glm-5.3', label: 'GLM 5.3 (Z.ai, open weights)', maker: 'zai', efforts: ['max', 'high', 'low'], maxTokens: 32000, earlier: true },
+    { id: 'qwen/qwen3.8-max-0902', label: 'Qwen3.8 Max (Alibaba)', maker: 'qwen', maxTokens: 32000, earlier: true },
+    { id: 'moonshotai/kimi-k3', label: 'Kimi K3 (Moonshot AI, open weights)', maker: 'kimi', efforts: ['max', 'high', 'low'], maxTokens: 32000, earlier: true },
+    { id: 'minimax/minimax-m3', label: 'MiniMax M3 (open weights)', maker: 'minimax', reasoning: 'on', maxTokens: 32000, earlier: true },
   ],
 };
 export const DEFAULT_MODELS = Object.fromEntries(PROVIDERS.map(p => [p, AI_MODELS[p][0].id])) as Record<AiProvider, string>;
 
-/** A thinking level is always sent where the model takes one: Gemini 3.8 Flash rejects an empty thinking config. */
+/** A thinking level is always sent where the model takes one: the models' own defaults differ, and Gemini 3.8 Flash rejects an empty thinking config. */
 export const THINKING_LEVELS: { id: ThinkingLevelSetting; label: string; hint: string }[] = [
   { id: 'low', label: 'Low', hint: 'Fastest replies, least deliberation' },
   { id: 'medium', label: 'Medium', hint: 'Balanced (default)' },
@@ -99,7 +113,7 @@ const MODEL_FIELD = { gemini: 'model', claude: 'claudeModel', openai: 'openaiMod
 export const keyPatch = (provider: AiProvider, key: string): Partial<AiConfig> => ({ [KEY_FIELD[provider]]: key });
 export const modelPatch = (provider: AiProvider, model: string): Partial<AiConfig> => ({ [MODEL_FIELD[provider]]: model });
 
-/** Any OpenRouter model ID: "z-ai/glm-5.3", "google/gemma-4-31b-it:free", "~openai/gpt-astra-latest"… */
+/** Any OpenRouter model ID: "z-ai/glm-5.4", "google/gemma-4-31b-it:free", "~openai/gpt-astra-latest"… */
 export const isOpenRouterId = (id: string) => id.length <= 100 && /^~?[a-z0-9][\w.-]*\/[\w.:-]+$/i.test(id);
 
 /** Makers by the first part of an OpenRouter ID, for the logo of a model that is not in the list. */
@@ -133,7 +147,7 @@ export const effortFor = (m: AiModel, level: ThinkingLevelSetting): string => {
 
 /**
  * A level as the model will take it: of the levels sent as the same effort, the one named
- * after it, else the highest. So medium on GLM 5.3 (efforts low, high and max) counts as high.
+ * after it, else the highest. So medium on GLM 5.4 (efforts low, high and max) counts as high.
  */
 const effectiveLevel = (m: AiModel, level: ThinkingLevelSetting): ThinkingLevelSetting => {
   const effort = effortFor(m, level);
@@ -166,10 +180,10 @@ export const resolveAiModel = (config: AiConfig) => {
   };
 };
 
-/** Just the model's name, e.g. "Claude Sonnet 5.5", or an unlisted OpenRouter model's ID. */
+/** Just the model's name, e.g. "Claude Sonnet 5.6", or an unlisted OpenRouter model's ID. */
 export const modelName = (config: AiConfig) => resolveAiModel(config).info.label.replace(/ \(.*\)$/, '');
 
-/** A general's model and thinking level for display, e.g. "Claude Sonnet 5.5 · medium". */
+/** A general's model and thinking level for display, e.g. "Claude Sonnet 5.6 · medium". */
 export const describeModel = (config: AiConfig) => {
   const level = resolveAiModel(config).thinkingLevel;
   return level ? `${modelName(config)} · ${level}` : modelName(config);
