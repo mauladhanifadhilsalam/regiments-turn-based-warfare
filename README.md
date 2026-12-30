@@ -187,7 +187,7 @@ The number of figures tracks each regiment's strength. Shakos, crossbelts, lapel
   - sabres whistling and clashing in a charge, and a bayonet charge going in with a cheer
   - bugle calls when the capture point or a depot changes hands, a flare-up as each capture-point brazier is lit, and a victory fanfare
 
-**Playing in 3D.** Hovering a tile shows its terrain, MP cost and defence, plus a march path or an "engage" hint. The selected regiment's march range, dangerous gaps in the enemy line, firing arc and attackable targets are painted on the ground. Clicking a distant reachable tile marches there using the same `mv` command the CLI and the AI use. At every turn change the camera swings round behind the army whose turn it is. The **Follow** camera (on by default in AI mode) flies to the action, and a minimap shows where you are looking.
+**Playing in 3D.** Hovering a tile shows its terrain, MP cost and defence, plus a march path or an "engage" hint. The selected regiment's march range, dangerous gaps in the enemy line, firing arc and attackable targets are painted on the ground. Clicking any tile in reach marches there, here and in 2D; a corner tile is two steps away. An order the rules refuse is explained over the map. At every turn change the camera swings round behind the army whose turn it is. The **Follow** camera (on by default in AI mode) flies to the action, and a minimap shows where you are looking.
 
 | Input | Action |
 | :--- | :--- |
@@ -205,6 +205,16 @@ The 3D code lives in `src/three/`, and three.js is code-split so the 2D view sta
 - `models/`: procedural soldiers, horses, guns, flags, trees and buildings.
 - `units/`: formations, the jointed rig and its poses, and per-figure animation.
 - `scene/`: the renderer, camera, effects, bloom and grading, audio and overlays.
+
+# Rules and Tests
+Every order goes through one rulebook, `src/game/orders.ts`, whether it comes from a click, a button, a typed command or an AI general, so all of them can do the same things at the same price. Beneath it, `src/game/engine.ts` holds the map, movement and combat; above it, `src/game/commands.ts` turns typed commands into orders.
+
+```bash
+npm test       # the rules, in a few seconds
+npm run lint   # the types
+```
+
+The tests check every order and every reason to refuse one, and replay 26 recorded battles in which all thirteen armies fight on both sides. Each must end exactly as recorded. After a change that is meant to change battles, `RECORD=1 npm test` records the new endings; raise `RULES_VERSION` in `src/game/engine.ts` with it.
 
 # Deploy to Google Cloud (Cloud Run)
 Regiments is a static single-page app, so it deploys as a small nginx container on [Cloud Run](https://cloud.google.com/run). Cloud Run scales to zero, so you only pay while someone is playing. The repo includes:

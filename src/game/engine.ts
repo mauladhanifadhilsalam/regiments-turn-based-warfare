@@ -1,4 +1,4 @@
-import { Regiment, UnitType, Tile, GameAnimation, GameState, Facing, Nation, SideTally, TurnSnapshot, ArmyDoctrine } from './types';
+import { Regiment, UnitType, Tile, GameEvent, Battle, GameState, Facing, Nation, SideTally, TurnSnapshot, ArmyDoctrine } from './types';
 import { DEFAULT_MODELS, DEFAULT_THINKING_LEVEL } from '../ai/models';
 import { ArrivalPlace, UNITS, UNIT_TYPES, charges, isAfloat, isArtillery, isCavalry, isHeavyInfantry, isInfantry, isLightInfantry, isShockCavalry, mayField, severalOf } from './units';
 
@@ -10,8 +10,12 @@ const MAP_SIZE = 20;
  * flank cones, and the Human vs AI roll call. 2: grenadiers, and the Guard corps.
  * 3: the national regiments and corps, and typed attacks need a movement point.
  * 4: the Prussian and Russian national regiments and corps. 5: those of the other nine armies.
+ * 6: clicks follow the rules of typed orders, so a corner tile is two steps for everyone.
  */
-export const RULES_VERSION = 5;
+export const RULES_VERSION = 6;
+
+/** Where chance comes from: numbers from 0 up to 1, like `Math.random`. Dice that can be thrown again the same way (`seededRandom`) replay a battle exactly. */
+export type Dice = () => number;
 
 // -- Map codes -----------------------------------------------------------------
 
@@ -573,7 +577,7 @@ const generateRegimentName = (type: UnitType, nation: Nation, index: number): st
   return round ? `${getOrdinal(round + 1)} ${name.slice(1)}` : name.slice(1);
 };
 
-const generateStandardColor = (rand: () => number = Math.random) => {
+const generateStandardColor = (rand: Dice) => {
   const colors = ["#b22222", "#4682b4", "#556b2f", "#daa520", "#4b0082", "#2f4f4f", "#8b4513", "#2e8b57"];
   return colors[Math.floor(rand() * colors.length)];
 };
@@ -683,9 +687,9 @@ export const reinforcementProblem = (state: Pick<GameState, 'map' | 'regiments' 
 
 /**
  * Calls up a reinforcement for the player whose turn it is: beside the Command Center, or at
- * `at` for those that choose. Shared by the buttons and the `spawn` command.
+ * `at` for those that choose.
  */
-export const raiseRegiment = (state: GameState, type: UnitType, at?: { x: number; y: number }): { error: string } | { state: GameState; regiment: Regiment } => {
+export const raiseRegiment = <S extends Battle>(state: S, type: UnitType, at?: { x: number; y: number }, roll: Dice = Math.random): { error: string } | { state: S; regiment: Regiment } => {
   const owner = state.currentPlayer, { label, cost } = UNITS[type];
   const problem = reinforcementProblem(state, owner, type);
   if (problem) return { error: problem };
@@ -697,7 +701,7 @@ export const raiseRegiment = (state: GameState, type: UnitType, at?: { x: number
   const { id, idCounters } = nextRegimentId(state, owner, type);
   const index = state.regiments.filter(r => r.owner === owner && r.type === type).length;
   // Reinforcements cannot move or attack on the turn they arrive.
-  const regiment: Regiment = { ...createInitialRegiment(id, type, owner, tile.x, tile.y, index, undefined, nationOf(state, owner)), mp: 0, hasAttacked: true };
+  const regiment: Regiment = { ...createInitialRegiment(id, type, owner, tile.x, tile.y, index, undefined, nationOf(state, owner), roll), mp: 0, hasAttacked: true };
   return {
     regiment,
     state: {
@@ -718,7 +722,8 @@ export const createInitialRegiment = (
   y: number,
   index: number,
   facing: Facing = owner === 1 ? 'north' : 'south',
-  nation: Nation = DEFAULT_NATIONS[owner] ?? 'british'
+  nation: Nation = DEFAULT_NATIONS[owner] ?? 'british',
+  roll: Dice = Math.random,
 ): Regiment => {
   const { men, attack, defense, mp, range, standard } = UNITS[type];
 
@@ -727,7 +732,7 @@ export const createInitialRegiment = (
     name: generateRegimentName(type, nation, index),
     type,
     owner,
-    standardColor: standard ?? generateStandardColor(),
+    standardColor: standard ?? generateStandardColor(roll),
     x,
     y,
     facing,
@@ -847,13 +852,7 @@ export const stepsFrom = (x: number, y: number, unit: Pick<Regiment, 'type'>, ma
   return steps;
 };
 
-/** What it costs a regiment to step to a tile at a click, corners included, or null if one step does not lead there. */
-export const stepCost = (unit: Pick<Regiment, 'type' | 'x' | 'y'>, x: number, y: number, map: Tile[][]): number | null => {
-  if (!isAfloat(unit)) return Math.max(Math.abs(unit.x - x), Math.abs(unit.y - y)) === 1 ? getTerrainMpCost(map[y][x].terrain, unit) : null;
-  const there = stepsFrom(unit.x, unit.y, unit, map).filter(s => s.x === x && s.y === y);
-  return there.length ? Math.min(...there.map(s => s.mp)) : null;
-};
-
+/** The cheapest way to a tile, whatever it costs, or null if there is none: round every other regiment, and through no gap that is closed to this one. */
 export const findPath = (
   start: { x: number, y: number },
   end: { x: number, y: number },
@@ -909,6 +908,32 @@ export const findPath = (
   return bestPath;
 };
 
+/** A tile's place in the map, counted row by row. */
+export const tileKey = (x: number, y: number) => y * MAP_SIZE + x;
+
+/**
+ * The tiles a regiment can march to with the movement points it has left, and what each costs,
+ * by `tileKey`: those that `findPath` leads to for no more than that.
+ */
+export const reachOf = (unit: Regiment, { map, regiments }: Pick<GameState, 'map' | 'regiments'>): Map<number, number> => {
+  const start = tileKey(unit.x, unit.y), cost = new Map([[start, 0]]);
+  const taken = new Set(regiments.filter(r => r.id !== unit.id).map(r => tileKey(r.x, r.y)));
+  const open = [{ x: unit.x, y: unit.y }];
+  const spent = (t: { x: number; y: number }) => cost.get(tileKey(t.x, t.y))!;
+  while (open.length) {
+    open.sort((a, b) => spent(a) - spent(b));
+    const from = open.shift()!;
+    for (const { x, y, mp } of stepsFrom(from.x, from.y, unit, map)) {
+      const k = tileKey(x, y), total = spent(from) + mp;
+      if (total > unit.mp || total >= (cost.get(k) ?? Infinity) || taken.has(k) || !getZoCStatus(x, y, unit, regiments).canPass) continue;
+      cost.set(k, total);
+      open.push({ x, y });
+    }
+  }
+  cost.delete(start);
+  return cost;
+};
+
 /** What cover a tile gives the regiment on it, as a share of the damage it is spared; below 0 it suffers more. */
 export const getTerrainDefenseBonus = (terrain: Tile['terrain'], unit?: Pick<Regiment, 'type'> | null): number => {
   const own = unit && UNITS[unit.type].ground?.[terrain]?.cover;
@@ -938,7 +963,7 @@ export const getTerrainMpCost = (terrain: Tile['terrain'], unit?: Pick<Regiment,
   }
 };
 
-/** The way a regiment faces after a step: along it, or to the side when it goes from corner to corner. */
+/** The way a regiment faces after a step: along it, or to the side when a boat goes from corner to corner. */
 export const facingAfter = (from: { x: number; y: number }, to: { x: number; y: number }, facing: Facing): Facing => {
   const dx = to.x - from.x, dy = to.y - from.y;
   if (Math.abs(dy) > Math.abs(dx)) return dy > 0 ? 'south' : 'north';
@@ -1186,6 +1211,7 @@ export const inAmbush = (r: Pick<Regiment, 'type' | 'x' | 'y'>, map: Tile[][]) =
  */
 export const calculateDamage = (
   attacker: Regiment, defender: Regiment, defenderTerrain: Tile['terrain'], melee?: 'charge' | 'grenades' | 'reply', aided = false, escorted = false,
+  roll: Dice = Math.random,
 ): number => {
   const dist = Math.max(Math.abs(attacker.x - defender.x), Math.abs(attacker.y - defender.y));
   let terrainBonus = getTerrainDefenseBonus(defenderTerrain, defender);
@@ -1252,7 +1278,7 @@ export const calculateDamage = (
   // Most strike with the men they have left; the steadfast do not weaken until many are gone.
   const strength = own.steadfast ? Math.min(attacker.maxMen, attacker.men / own.steadfast) : attacker.men;
   const rawDamage = (strength * attack * bonus) * (1 - effectiveDefense);
-  const variance = own.spread ? Math.random() * own.spread : 0.9 + Math.random() * 0.2;
+  const variance = own.spread ? roll() * own.spread : 0.9 + roll() * 0.2;
   return Math.floor(rawDamage * variance);
 };
 
@@ -1273,9 +1299,8 @@ export interface Fight {
  * fire, after the special rules for bayonet charges, skirmishers, charging horse,
  * squares and each army's own regiments. `regiments` is everyone on the field, for the
  * help of those standing by.
- * Shared by click-to-attack and the `eg` command so they can never disagree.
  */
-export const resolveAttack = (attacker: Regiment, defender: Regiment, map: Tile[][], regiments: Regiment[]): Fight => {
+export const resolveAttack = (attacker: Regiment, defender: Regiment, map: Tile[][], regiments: Regiment[], roll: Dice = Math.random): Fight => {
   const attackerAided = hasJaegerAid(attacker, regiments), defenderAided = hasJaegerAid(defender, regiments);
   const attackerEscorted = isEscorted(attacker, regiments), defenderEscorted = isEscorted(defender, regiments);
   const ambush = inAmbush(attacker, map);
@@ -1284,10 +1309,10 @@ export const resolveAttack = (attacker: Regiment, defender: Regiment, map: Tile[
     // the flank or rear (a square has none) fights back at half strength.
     const caughtInFlank = !defender.isBoxFormation && !defenderEscorted && isFlankAttack(defender, attacker.x, attacker.y);
     const grenades = !!UNITS[attacker.type].grenades;
-    const damage = Math.min(defender.men, calculateDamage(attacker, defender, map[defender.y][defender.x].terrain, grenades ? 'grenades' : 'charge', attackerAided, defenderEscorted));
+    const damage = Math.min(defender.men, calculateDamage(attacker, defender, map[defender.y][defender.x].terrain, grenades ? 'grenades' : 'charge', attackerAided, defenderEscorted, roll));
     // Grenades burst before the lines meet, so only the men still standing fight back.
     const standing = grenades ? { ...defender, men: defender.men - damage } : defender;
-    const reply = calculateDamage(standing, attacker, map[attacker.y][attacker.x].terrain, 'reply', defenderAided, attackerEscorted);
+    const reply = calculateDamage(standing, attacker, map[attacker.y][attacker.x].terrain, 'reply', defenderAided, attackerEscorted, roll);
     return {
       damage,
       counterDamage: ambush ? 0 : Math.floor(Math.min(attacker.men, caughtInFlank ? reply * 0.5 : reply)),
@@ -1297,10 +1322,10 @@ export const resolveAttack = (attacker: Regiment, defender: Regiment, map: Tile[
     };
   }
 
-  const damage = calculateDamage(attacker, defender, map[defender.y][defender.x].terrain, undefined, attackerAided, defenderEscorted);
+  const damage = calculateDamage(attacker, defender, map[defender.y][defender.x].terrain, undefined, attackerAided, defenderEscorted, roll);
   const dist = Math.max(Math.abs(attacker.x - defender.x), Math.abs(attacker.y - defender.y));
   let counterDamage = (rangeAt(defender, map) >= dist && isTargetInFiringLine(defender, attacker.x, attacker.y) && canStrike(defender, attacker))
-    ? calculateDamage(defender, attacker, map[attacker.y][attacker.x].terrain, undefined, defenderAided, attackerEscorted)
+    ? calculateDamage(defender, attacker, map[attacker.y][attacker.x].terrain, undefined, defenderAided, attackerEscorted, roll)
     : 0;
 
   // Skirmishers (light infantry, Volunteer Jäger and chasseurs) harass heavy infantry without
@@ -1361,10 +1386,10 @@ export const fightNotes = (attacker: Regiment, defender: Regiment, fight: Fight)
 };
 
 /** A fight as both views of the field play it: the attack, what it costs each side, and a word for whatever is out of the ordinary. */
-export const fightEvents = (attacker: Regiment, defender: Regiment, fight: Fight): Omit<GameAnimation, 'id' | 'timestamp'>[] => {
+export const fightEvents = (attacker: Regiment, defender: Regiment, fight: Fight): GameEvent[] => {
   const at = (r: Regiment) => ({ fromX: r.x, fromY: r.y });
   const { damage, counterDamage, bayonet, grenades, prisoners, ambush } = fight;
-  const events: Omit<GameAnimation, 'id' | 'timestamp'>[] = [
+  const events: GameEvent[] = [
     { type: 'attack', ...at(attacker), toX: defender.x, toY: defender.y, unitType: attacker.type, bayonet, grenades },
     { type: 'damage', ...at(defender), damage },
   ];
@@ -1380,9 +1405,9 @@ export const fightEvents = (attacker: Regiment, defender: Regiment, fight: Fight
 /**
  * The field once an attack is over: both sides' losses taken off, the attacker's movement point and
  * its attack for this turn spent, captured guns paid for, and the battle won if an army has nobody
- * left. Clicks and the `eg` command both go through here.
+ * left.
  */
-export const applyAttack = (state: GameState, attackerId: string, defenderId: string, fight: Fight): GameState => {
+export const applyAttack = <S extends Battle>(state: S, attackerId: string, defenderId: string, fight: Fight): S => {
   const attacker = state.regiments.find(r => r.id === attackerId), defender = state.regiments.find(r => r.id === defenderId);
   if (!attacker || !defender) return state;
   const regiments = state.regiments.map(r => {

@@ -218,9 +218,8 @@ export class UnitManager {
     }
   }
 
-  /** Mirrors the route the engine's `mv` took so units march the real path. */
+  /** The way the regiment marched by the rules, tile by tile. */
   private pathFor(old: Regiment, r: Regiment, state: GameState) {
-    if (Math.abs(old.x - r.x) <= 1 && Math.abs(old.y - r.y) <= 1) return [{ x: r.x, y: r.y }];
     const others = state.regiments.filter(o => o.id !== r.id);
     const res = findPath({ x: old.x, y: old.y }, { x: r.x, y: r.y }, { ...r, x: old.x, y: old.y }, others, state.map);
     return res && res.path.length ? res.path : [{ x: r.x, y: r.y }];

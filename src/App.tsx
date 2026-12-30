@@ -78,9 +78,11 @@ import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
 import { Client } from "langsmith";
-import { Regiment, Tile, GameState, GameMode, UnitType, Facing, GameAnimation, AiConfig, Nation, ThinkingLevelSetting, ArmyDoctrine } from './game/types';
-import { getInitialState, getTerrainMpCost, isTargetInFiringLine, getZoCStatus, getTerrainDefenseBonus, advantages, rangeAt, canStrike, stepCost, facingAfter, fightEvents, fightNotes, raiderOf, supplyIncome, arrivalPlace, arrivalRule, arrivalTiles, choosesArrival, describeArrivals, hasJaegerAid, raiseRegiment, reinforcementProblem, atUnitLimit, SUPPLY_NODE_BONUS, findPath, resolveAttack, applyAttack, NATIONS, nationOf, DEFAULT_NATIONS, NATION_LIST, chooseNation, doctrinesFor, isNation, isAiPlayer, aiPlayerOf, humanPlayerOf, VERSUS_AI_PLAYER, idleRegiments, describeIdle, COMMANDERS, DEFAULT_COMMANDERS, normalizeCommander, commanderOf, DOCTRINES, doctrineOf, isDoctrine, bumpTally, snapshot, sideStats, victoryReason, randomSeed, normalizeSeed } from './game/engine';
-import { UNITS, isAfloat, isCavalry, isGuns, isHeavyInfantry, mayField, parseUnitType, unitTypesFor } from './game/units';
+import { Regiment, Tile, GameState, GameMode, UnitType, GameEvent, GameAnimation, AiConfig, Nation, ThinkingLevelSetting, ArmyDoctrine } from './game/types';
+import { getInitialState, getTerrainMpCost, isTargetInFiringLine, getZoCStatus, getTerrainDefenseBonus, advantages, rangeAt, canStrike, raiderOf, arrivalPlace, arrivalRule, arrivalTiles, choosesArrival, describeArrivals, hasJaegerAid, reinforcementProblem, atUnitLimit, SUPPLY_NODE_BONUS, reachOf, tileKey, NATIONS, nationOf, DEFAULT_NATIONS, NATION_LIST, chooseNation, doctrinesFor, isNation, isAiPlayer, aiPlayerOf, humanPlayerOf, VERSUS_AI_PLAYER, idleRegiments, describeIdle, COMMANDERS, DEFAULT_COMMANDERS, normalizeCommander, commanderOf, DOCTRINES, doctrineOf, isDoctrine, sideStats, victoryReason, randomSeed, normalizeSeed } from './game/engine';
+import { Order, withLog } from './game/orders';
+import { INFO_COMMANDS, givesOrders, orderOnScreen, runCommands } from './game/commands';
+import { UNITS, isAfloat, isCavalry, isGuns, isHeavyInfantry, mayField, unitTypesFor } from './game/units';
 import { AI_MODELS, AI_PROVIDERS, PROVIDERS, THINKING_LEVELS, describeModel, isOpenRouterId, keyPatch, modelPatch, resolveAiModel, thinkingLevelsFor } from './ai/models';
 import { AiSession, startAiSession } from './ai/session';
 import { Markdown, plainText } from './ui/Markdown';
@@ -169,8 +171,14 @@ function cn(...inputs: ClassValue[]) {
 
 const TILE_SIZE = 48;
 
-/** An event for the views to play, marked so that each is played once. */
-const stamped = (anim: Omit<GameAnimation, 'id' | 'timestamp'>): GameAnimation => ({ ...anim, id: Math.random().toString(36).substr(2, 9), timestamp: Date.now() });
+/** How long the views have to play an event, in milliseconds. */
+const EVENT_MS = 1000;
+
+/** A battle with new events for the views to play, each marked so that it plays once, beside those still playing. */
+const playing = (state: GameState, events: GameEvent[]): GameState => {
+  const timestamp = Date.now(), fresh = events.map(e => ({ ...e, id: Math.random().toString(36).slice(2, 11), timestamp }));
+  return { ...state, animations: [...state.animations.filter(a => timestamp - a.timestamp < EVENT_MS), ...fresh] };
+};
 
 const GameAnimations = ({ animations, mapRotation }: { animations: GameAnimation[], mapRotation: number }) => {
   return (
@@ -785,7 +793,6 @@ In this battle your opponent is a human general, who will punish any regiment yo
 - Do not forget your cavalry. Horse of every kind have 6 MP or more: every turn, send them round the flanks, after enemy light infantry and cannon, into the flank of line infantry, or toward the enemy Command Center.
 - Reinforcements count too: from the turn after they arrive, march them to the fight.`;
 
-/** CLI commands that only show information, so they also work on an AI general's turn. */
 /** Human vs AI: the AI general's regiments not yet used this turn, shown with every reply. */
 const rollCall = (state: GameState, lastIteration: boolean) => {
   const idle = idleRegiments(state, state.currentPlayer);
@@ -795,14 +802,19 @@ const rollCall = (state: GameState, lastIteration: boolean) => {
     '\n' + idle.map(r => `- ${describeIdle(state, r)}`).join('\n');
 };
 
-const READ_ONLY_COMMANDS = new Set(['help', 'status', 'whoami', 'ls', 'idle', 'export', 'clear']);
-
 export default function App() {
   const [gameState, setGameState] = useState<GameState>(getInitialState());
   const [hoveredTile, setHoveredTile] = useState<Tile | null>(null);
   const [mapRotation, setMapRotation] = useState(0);
   const [commandInput, setCommandInput] = useState('');
   const [commandError, setCommandError] = useState<string | null>(null);
+  /** Why the last click or button was refused. Only this screen is told, for a while: the log is for what happened, and both armies read it. */
+  const [refusal, setRefusal] = useState<string | null>(null);
+  useEffect(() => {
+    if (!refusal) return;
+    const timer = setTimeout(() => setRefusal(null), 6000);
+    return () => clearTimeout(timer);
+  }, [refusal]);
   // On a phone the side panels float over the map, so they start closed there.
   const compact = useCompact();
   const [isLeftSidebarOpen, setIsLeftSidebarOpen] = useState(() => !startsCompact());
@@ -912,6 +924,7 @@ export default function App() {
     setAiPaused(false);
     setAiStalled(false);
     setReportHidden(false);
+    setRefusal(null);
     const seed = opts.seed ?? (normalizeSeed(seedInput) || randomSeed());
     const aiPlayer = mode === 'versus' ? opts.aiPlayer ?? versusAiPlayer : undefined;
     const nations = opts.nations ?? chosenNations;
@@ -998,30 +1011,13 @@ export default function App() {
     return stateStr;
   }, [gameState]);
 
-  const addBattlefieldLog = (msg: string) => {
-    setGameState(prev => ({
-      ...prev,
-      battlefieldLogs: [msg, ...prev.battlefieldLogs].slice(0, 20)
-    }));
-  };
-
-  const addCliOutput = (msg: string) => {
-    setGameState(prev => ({
-      ...prev,
-      cliHistory: [msg, ...prev.cliHistory].slice(0, 50)
-    }));
-  };
-
-  const addAnimation = (anim: Omit<GameAnimation, 'id' | 'timestamp'>) => {
-    const event = stamped(anim);
-    setGameState(prev => ({ ...prev, animations: [...prev.animations, event] }));
-  };
+  const addBattlefieldLog = (msg: string) => setGameState(prev => withLog(prev, [msg]));
 
   useEffect(() => {
     const interval = setInterval(() => {
       const now = Date.now();
       setGameState(prev => {
-        const filtered = prev.animations.filter(a => now - a.timestamp < 1000);
+        const filtered = prev.animations.filter(a => now - a.timestamp < EVENT_MS);
         if (filtered.length === prev.animations.length) return prev;
         return { ...prev, animations: filtered };
       });
@@ -1034,11 +1030,24 @@ export default function App() {
     addBattlefieldLog("Adjusting tactical view perspective.");
   };
 
+  // The battle as it is at this moment, for orders to start from. A panel sliding off the screen still
+  // has the buttons of an earlier moment, and pressing one must not take the battle back to it.
+  const latest = useRef(gameState);
+  latest.current = gameState;
+
   const selectedUnit = gameState.regiments.find(r => r.id === gameState.selectedUnitId);
   const latestDispatch = gameState.monologueHistory[gameState.monologueHistory.length - 1];
-  // On an AI general's turn a person can look over the field, but not give orders.
+  // On an AI general's turn, and once the battle is won, a person can look over the field but not give orders.
   const humanTurn = !isAiPlayer(gameState, gameState.currentPlayer);
-  const commandable = (r: Regiment | undefined): r is Regiment => !!r && humanTurn && r.owner === gameState.currentPlayer;
+  const mayOrder = humanTurn && !gameState.winner;
+  const commandable = (r: Regiment | undefined): r is Regiment => !!r && mayOrder && r.owner === gameState.currentPlayer;
+
+  // The tiles the selected regiment can march to and what each costs, once it is free to: not dug in, in square or palisaded.
+  const reach = useMemo(
+    () => (commandable(selectedUnit) ? reachOf(selectedUnit, gameState) : null),
+    [selectedUnit, gameState.map, gameState.regiments, gameState.currentPlayer, mayOrder], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const freeToMarch = !!selectedUnit && !selectedUnit.isEntrenched && !selectedUnit.isBoxFormation && !selectedUnit.isPalisaded;
 
   // Reinforcements waiting to be told where to arrive, and the last tile that would not do.
   const [placing, setPlacing] = useState<{ type: UnitType; refused: { x: number; y: number } | null } | null>(null);
@@ -1081,6 +1090,21 @@ export default function App() {
     setIsRightSidebarOpen(false);
   };
 
+  /** Gives an order as a click or a button does. */
+  const order = (o: Order) => {
+    const now = latest.current;
+    if (isAiPlayer(now, now.currentPlayer)) return;
+    const done = orderOnScreen(now, o);
+    if ('error' in done) return setRefusal(done.error);
+    setRefusal(null);
+    setGameState(playing(done.state, done.events));
+  };
+
+  /**
+   * A click on a tile, in either view. With one of your regiments selected, an enemy its weapons
+   * reach is attacked, and open ground it can reach this turn is marched to. Any other click only
+   * selects the regiment there, or lets go of the selected one.
+   */
   const handleTileClick = (x: number, y: number) => {
     if (gameState.winner) return;
 
@@ -1092,272 +1116,37 @@ export default function App() {
       return;
     }
 
-    const unitAtTile = gameState.regiments.find(r => r.x === x && r.y === y);
-
+    const there = gameState.regiments.find(r => r.x === x && r.y === y);
     if (commandable(selectedUnit)) {
-      if (unitAtTile && unitAtTile.owner !== gameState.currentPlayer) {
-        const dist = Math.max(Math.abs(selectedUnit.x - x), Math.abs(selectedUnit.y - y));
-        const inFiringLine = isTargetInFiringLine(selectedUnit, x, y);
-        
-        if (dist <= rangeAt(selectedUnit, gameState.map) && !selectedUnit.hasAttacked && selectedUnit.mp >= 1) {
-          if (!canStrike(selectedUnit, unitAtTile)) {
-            addBattlefieldLog(`[${selectedUnit.id}] ${selectedUnit.name} cannot ride out to ${unitAtTile.name}: only fire reaches a boat.`);
-            return;
-          }
-          if (!inFiringLine) {
-            if (selectedUnit.isPalisaded) {
-              addBattlefieldLog("Palisaded cannons have a limited firing arc!");
-            } else {
-              addBattlefieldLog("Line Infantry can only shoot straight!");
-            }
-            return;
-          }
-          performAttack(selectedUnit, unitAtTile);
-          return;
-        }
+      const unit = selectedUnit.id, away = Math.max(Math.abs(selectedUnit.x - x), Math.abs(selectedUnit.y - y));
+      const canFight = !selectedUnit.hasAttacked && selectedUnit.mp >= 1;
+      if (there && there.owner !== selectedUnit.owner && canFight && away <= rangeAt(selectedUnit, gameState.map)) {
+        order({ type: 'eg', unit, target: there.id });
+        return;
       }
-
-      if (!unitAtTile) {
-        if (selectedUnit.isBoxFormation) {
-          addBattlefieldLog("Line Infantry cannot move while in Box Formation!");
-          return;
-        }
-        if (selectedUnit.isEntrenched) {
-          addBattlefieldLog("Entrenched troops must leave their earthworks before they can move!");
-          return;
-        }
-        const cost = stepCost(selectedUnit, x, y, gameState.map);
-        if (cost == null && isAfloat(selectedUnit) && Math.max(Math.abs(selectedUnit.x - x), Math.abs(selectedUnit.y - y)) === 1) {
-          addBattlefieldLog(`[${selectedUnit.id}] ${selectedUnit.name} cannot leave the river!`);
-          return;
-        }
-
-        if (cost != null && selectedUnit.mp >= cost) {
-          const zocStatus = getZoCStatus(x, y, selectedUnit, gameState.regiments);
-          if (!zocStatus.canPass) {
-            addBattlefieldLog("Infantry cannot bypass enemy line formation!");
-            return;
-          }
-          performMove(selectedUnit, x, y, cost);
-          return;
-        }
+      // Within its reach or right beside it the click is surely meant as a march, so if the rules refuse it
+      // (it is dug in, say, or a corner takes more than it has) they say why. A spent regiment is let go of.
+      if (!there && (reach?.has(tileKey(x, y)) || (away <= 1 && selectedUnit.mp > 0))) {
+        order({ type: 'mv', unit, to: { x, y } });
+        return;
       }
     }
-
-    if (unitAtTile) {
-      setGameState(prev => ({ ...prev, selectedUnitId: unitAtTile.id }));
-    } else {
-      setGameState(prev => ({ ...prev, selectedUnitId: null }));
-    }
+    setRefusal(null);
+    setGameState(prev => ({ ...prev, selectedUnitId: there?.id ?? null }));
   };
 
-  // In 3D, clicking a distant reachable tile marches there via the engine's `mv`
-  // command (same pathfinding and MP rules the CLI and AI generals use).
-  const handleTileClick3D = (x: number, y: number) => {
-    if (!gameState.winner && !placing && commandable(selectedUnit)) {
-      const occupied = gameState.regiments.some(r => r.x === x && r.y === y);
-      const dist = Math.max(Math.abs(selectedUnit.x - x), Math.abs(selectedUnit.y - y));
-      if (!occupied && dist > 1 && !selectedUnit.isBoxFormation && !selectedUnit.isPalisaded && !selectedUnit.isEntrenched) {
-        const route = findPath({ x: selectedUnit.x, y: selectedUnit.y }, { x, y }, selectedUnit, gameState.regiments, gameState.map);
-        if (route && route.cost <= selectedUnit.mp) {
-          executeCommand(`mv ${selectedUnit.id} ${x}:${y}`);
-          return;
-        }
-      }
-    }
-    handleTileClick(x, y);
+  /** The orders on the selected regiment's panel and on a phone's command bar. */
+  const turnSelected = (facing: 'left' | 'right') => {
+    if (commandable(selectedUnit)) order({ type: 'face', unit: selectedUnit.id, facing });
+  };
+  const changeSelected = (type: 'ent' | 'box' | 'pal') => {
+    if (commandable(selectedUnit)) order({ type, unit: selectedUnit.id });
   };
 
-  const performMove = (unit: Regiment, x: number, y: number, cost: number) => {
-    if (unit.isPalisaded) {
-      addBattlefieldLog(`[${unit.id}] ${unit.name} cannot move while palisaded!`);
-      return;
-    }
-    if (unit.isEntrenched) {
-      addBattlefieldLog(`[${unit.id}] ${unit.name} must leave its earthworks before it can move!`);
-      return;
-    }
-    const newFacing = facingAfter(unit, { x, y }, unit.facing);
-
-    const zocStatus = getZoCStatus(x, y, unit, gameState.regiments);
-    let damageTaken = 0;
-    if (zocStatus.takesDamage) {
-      damageTaken = Math.floor(unit.men * 0.15);
-      addBattlefieldLog(`[${unit.id}] ${unit.name} took fire while bypassing enemy line! (-${damageTaken} men)`);
-      addAnimation({ type: 'gauntlet', fromX: unit.x, fromY: unit.y, toX: x, toY: y, damage: damageTaken, unitType: unit.type, shooters: zocStatus.shooters });
-      if (damageTaken >= unit.men) {
-        addBattlefieldLog(`[${unit.id}] ${unit.name} has been routed!`);
-      }
-    }
-
-    setGameState(prev => {
-      const newRegiments = prev.regiments.map(r => 
-        r.id === unit.id ? { ...r, x, y, men: Math.max(0, r.men - damageTaken), mp: r.mp - cost, isEntrenched: false, facing: newFacing } : r
-      ).filter(r => r.men > 0);
-
-      const isUnitAlive = newRegiments.some(r => r.id === unit.id);
-      const targetTile = prev.map[y][x];
-      let winner = prev.winner;
-      let newMap = prev.map;
-      let capturePointOwner = prev.capturePointOwner;
-      let capturePointTurns = prev.capturePointTurns;
-
-      if (isUnitAlive && targetTile.terrain === 'command_center' && targetTile.owner !== unit.owner) {
-        winner = unit.owner;
-      }
-
-      if (isUnitAlive && targetTile.terrain === 'supply_node' && targetTile.owner !== unit.owner) {
-        newMap = prev.map.map((row, ty) => row.map((tile, tx) => {
-          if (tx === x && ty === y) return { ...tile, owner: unit.owner };
-          return tile;
-        }));
-      }
-
-      if (isUnitAlive && targetTile.terrain === 'capture_point' && targetTile.owner !== unit.owner) {
-        newMap = prev.map.map((row, ty) => row.map((tile, tx) => {
-          if (tx === x && ty === y) return { ...tile, owner: unit.owner };
-          return tile;
-        }));
-        capturePointOwner = unit.owner;
-        capturePointTurns = 0; // Reset progress on capture
-      }
-
-      return {
-        ...prev,
-        map: newMap,
-        regiments: newRegiments,
-        winner,
-        capturePointOwner,
-        capturePointTurns
-      };
-    });
-    addAnimation({ type: 'move', fromX: unit.x, fromY: unit.y, toX: x, toY: y, unitType: unit.type });
-    addBattlefieldLog(`[${unit.id}] ${unit.name} moved to (${x}, ${y}).`);
-    
-    const targetTile = gameState.map[y][x];
-    if (targetTile.terrain === 'command_center' && targetTile.owner !== unit.owner) {
-      addBattlefieldLog(`[${unit.id}] ${unit.name} has captured the enemy Command Center!`);
-    } else if (targetTile.terrain === 'supply_node' && targetTile.owner !== unit.owner) {
-      addBattlefieldLog(`[${unit.id}] ${unit.name} has captured a Supply Node!`);
-    } else if (targetTile.terrain === 'capture_point' && targetTile.owner !== unit.owner) {
-      addBattlefieldLog(`[${unit.id}] ${unit.name} has captured the central Capture Point!`);
-    }
-  };
-
-  const handleRotate = (direction: 'cw' | 'ccw' = 'cw') => {
-    if (!commandable(selectedUnit) || selectedUnit.mp < 1) return;
-    if (selectedUnit.isPalisaded) {
-      addBattlefieldLog(`[${selectedUnit.id}] ${selectedUnit.name} cannot rotate while palisaded!`);
-      return;
-    }
-    
-    const facings: Facing[] = ['north', 'east', 'south', 'west'];
-    const currentIndex = facings.indexOf(selectedUnit.facing);
-    const nextIndex = direction === 'cw' ? (currentIndex + 1) % 4 : (currentIndex + 3) % 4;
-    const nextFacing = facings[nextIndex];
-
-    setGameState(prev => ({
-      ...prev,
-      regiments: prev.regiments.map(r => 
-        r.id === selectedUnit.id ? { ...r, facing: nextFacing, mp: r.mp - 1 } : r
-      )
-    }));
-    addBattlefieldLog(`[${selectedUnit.id}] ${selectedUnit.name} rotated ${direction === 'cw' ? 'clockwise' : 'counter-clockwise'} to face ${nextFacing}.`);
-  };
-
-  const performAttack = (attacker: Regiment, defender: Regiment) => {
-    const fight = resolveAttack(attacker, defender, gameState.map, gameState.regiments);
-    const { damage: actualDamage, counterDamage: actualCounterDamage, bayonet, grenades } = fight;
-    setGameState(prev => applyAttack(prev, attacker.id, defender.id, fight));
-
-    fightEvents(attacker, defender, fight).forEach(addAnimation);
-
-    addBattlefieldLog(bayonet
-      ? `[${attacker.id}] ${attacker.name} charged [${defender.id}] ${defender.name} with ${grenades ? 'grenades and ' : ''}${UNITS[attacker.type].steel ?? 'the bayonet'}!`
-      : `[${attacker.id}] ${attacker.name} engaged [${defender.id}] ${defender.name}.`);
-    addBattlefieldLog(`Casualties - Enemy: ${actualDamage}, Own: ${actualCounterDamage}`);
-    
-    if (defender.isBoxFormation && isCavalry(attacker)) {
-      addBattlefieldLog(UNITS[attacker.type].breaksSquares
-        ? `[${attacker.id}] ${attacker.name}' lances reach over the bayonets of ${defender.name}'s square!`
-        : `[${defender.id}] ${defender.name}'s square holds firm against the cavalry!`);
-    }
-    fightNotes(attacker, defender, fight).forEach(addBattlefieldLog);
-    if (defender.men <= actualDamage && !fight.prisoners) {
-      addBattlefieldLog(`[${defender.id}] ${defender.name} has been routed!`);
-    }
-    if (attacker.men <= actualCounterDamage) {
-      addBattlefieldLog(`[${attacker.id}] ${attacker.name} has been routed!`);
-    }
-  };
-
-  const handleEntrench = () => {
-    if (!commandable(selectedUnit) || selectedUnit.mp < 1 || isAfloat(selectedUnit)) return;
-    if (selectedUnit.isEntrenched) {
-      // Leaving the earthworks costs 1 MP; the regiment can march on with what is left.
-      setGameState(prev => ({
-        ...prev,
-        regiments: prev.regiments.map(r => r.id === selectedUnit.id ? { ...r, isEntrenched: false, mp: r.mp - 1 } : r)
-      }));
-      addBattlefieldLog(`[${selectedUnit.id}] ${selectedUnit.name} has left its earthworks.`);
-      return;
-    }
-    if (gameState.map[selectedUnit.y][selectedUnit.x].terrain === 'capture_point') {
-      addBattlefieldLog("Cannot entrench on the Strategic Point.");
-      return;
-    }
-
-    setGameState(prev => ({
-      ...prev,
-      regiments: prev.regiments.map(r => 
-        r.id === selectedUnit.id ? { ...r, isEntrenched: true, mp: 0 } : r
-      )
-    }));
-    addAnimation({ type: 'entrench', fromX: selectedUnit.x, fromY: selectedUnit.y });
-    addBattlefieldLog(`[${selectedUnit.id}] ${selectedUnit.name} has entrenched.`);
-  };
-
-  const handleToggleBox = () => {
-    if (!commandable(selectedUnit) || selectedUnit.mp < 1 || !isHeavyInfantry(selectedUnit)) return;
-
-    setGameState(prev => ({
-      ...prev,
-      regiments: prev.regiments.map(r => 
-        r.id === selectedUnit.id ? { ...r, isBoxFormation: !r.isBoxFormation, mp: r.mp - 1 } : r
-      )
-    }));
-    addAnimation({ type: 'box_formation', fromX: selectedUnit.x, fromY: selectedUnit.y });
-    addBattlefieldLog(`[${selectedUnit.id}] ${selectedUnit.name} has ${selectedUnit.isBoxFormation ? 'disbanded' : 'formed'} Box Formation.`);
-  };
-
-  const handleTogglePalisade = () => {
-    if (!commandable(selectedUnit) || selectedUnit.mp < 1 || !isGuns(selectedUnit)) return;
-
-    setGameState(prev => ({
-      ...prev,
-      regiments: prev.regiments.map(r => 
-        r.id === selectedUnit.id ? { ...r, isPalisaded: !r.isPalisaded, mp: 0 } : r
-      )
-    }));
-    addAnimation({ type: 'palisade', fromX: selectedUnit.x, fromY: selectedUnit.y, unitType: selectedUnit.type });
-    addBattlefieldLog(`[${selectedUnit.id}] ${selectedUnit.name} has ${selectedUnit.isPalisaded ? 'removed' : 'erected'} palisades.`);
-  };
-
-  const raise = (type: UnitType, at?: { x: number; y: number }) => {
-    const res = raiseRegiment(gameState, type, at);
-    if ('error' in res) {
-      addBattlefieldLog(res.error);
-      return;
-    }
-    setGameState(prev => {
-      const next = raiseRegiment(prev, type, at);
-      return 'error' in next ? prev : next.state;
-    });
-    addBattlefieldLog(`Reinforcements arrived: ${res.regiment.name} at (${res.regiment.x}, ${res.regiment.y}).`);
-  };
+  const raise = (kind: UnitType, at?: { x: number; y: number }) => order({ type: 'spawn', kind, at });
 
   const handleReinforce = (type: UnitType) => {
-    if (!humanTurn || gameState.winner) return;
+    if (!mayOrder) return;
     if (!choosesArrival(type)) {
       setPlacing(null);
       raise(type);
@@ -1368,453 +1157,32 @@ export default function App() {
       return;
     }
     const problem = reinforcementProblem(gameState, gameState.currentPlayer, type);
-    if (problem) {
-      addBattlefieldLog(problem);
-      return;
-    }
+    setRefusal(problem);
+    if (problem) return;
     // The map takes the next click, so a phone's panels and any selection step aside.
     setPlacing({ type, refused: null });
     setGameState(prev => ({ ...prev, selectedUnitId: null }));
     if (compact) closePanels();
   };
 
-  const processEndTurn = (prev: GameState): GameState => {
-    const nextPlayer = prev.currentPlayer === 1 ? 2 : 1;
-    const isNewTurn = prev.currentPlayer === 2;
-    
-    // Capture Point Logic
-    let newCapturePointTurns = prev.capturePointTurns;
-    let winner = prev.winner;
-    
-    if (prev.capturePointOwner === prev.currentPlayer) {
-      newCapturePointTurns += 1;
-      if (newCapturePointTurns >= 5) {
-        winner = prev.currentPlayer;
-      }
-    }
-
-    // The next player's Command Center and supply nodes pay, some of it perhaps to the enemy.
-    const { gained, taken, raids } = supplyIncome(prev, nextPlayer);
-    let tally = bumpTally(prev.tally, nextPlayer, { supplyEarned: gained });
-    if (taken) tally = bumpTally(tally, prev.currentPlayer, { supplyEarned: taken });
-    if (newCapturePointTurns > prev.capturePointTurns) tally = bumpTally(tally, prev.currentPlayer, { capturePointTurns: 1 });
-
-    return {
-      ...prev,
-      tally,
-      timeline: [...prev.timeline, snapshot(prev, prev.turn, prev.currentPlayer)],
-      currentPlayer: nextPlayer,
-      turn: isNewTurn ? prev.turn + 1 : prev.turn,
-      selectedUnitId: null,
-      winner,
-      capturePointTurns: newCapturePointTurns,
-      supply: {
-        [nextPlayer]: prev.supply[nextPlayer] + gained,
-        [prev.currentPlayer]: prev.supply[prev.currentPlayer] + taken
-      },
-      animations: [...prev.animations, ...[...raids].map(([r, supply]) => stamped({ type: 'notice', fromX: r.x, fromY: r.y, text: `+${supply} supply` }))],
-      battlefieldLogs: taken ? [`Player ${prev.currentPlayer} waylaid ${taken} supply on its way to Player ${nextPlayer}.`, ...prev.battlefieldLogs].slice(0, 20) : prev.battlefieldLogs,
-      regiments: prev.regiments.map(r => ({
-        ...r,
-        mp: r.maxMp,
-        hasAttacked: false,
-        ...(r.attacksMade && { attacksMade: 0 }),
-        holding: false
-      })),
-      cliHistory: []
-    };
-  };
-
   const endTurn = () => {
-    setGameState(prev => {
-      const nextState = processEndTurn(prev);
-      return {
-        ...nextState,
-        battlefieldLogs: [`Turn ${nextState.turn}: Player ${nextState.currentPlayer}'s turn.`, ...nextState.battlefieldLogs].slice(0, 20)
-      };
-    });
-  };
-
-  /**
-   * Runs CLI commands against a state. `finalIteration` tells it an AI general is on its
-   * last reply of the turn, when its `end` always goes through.
-   */
-  const applyCommands = (state: GameState, cmd: string, opts: { finalIteration?: boolean } = {}): { newState: GameState, logs: string[], cli: string[], error: string | null } => {
-    let currentState = { ...state, animations: [] };
-    const commander = state.currentPlayer;
-    let logsToAdd: string[] = [];
-    let cliToAdd: string[] = [];
-    let error: string | null = null;
-
-    const localAddBattlefieldLog = (msg: string) => {
-      logsToAdd = [msg, ...logsToAdd];
-    };
-
-    const localAddCliOutput = (msg: string) => {
-      cliToAdd = [msg, ...cliToAdd];
-    };
-
-    const lines = cmd.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#'));
-    
-    for (const line of lines) {
-      if (error) break;
-      const cleanLine = line.split('#')[0].trim();
-      if (!cleanLine) continue;
-      
-      const parts = cleanLine.toLowerCase().split(' ');
-      const action = parts[0];
-
-      localAddCliOutput(`> ${cleanLine}`);
-
-      if (action === 'end') {
-        // Against a human, the AI general may not end its turn with regiments forgotten:
-        // it gets the roll call back and uses its next reply to give them orders (or `hold`).
-        const idle = currentState.gameMode === 'versus' && isAiPlayer(currentState, currentState.currentPlayer) && !opts.finalIteration
-          ? idleRegiments(currentState, currentState.currentPlayer)
-          : [];
-        if (idle.length) {
-          localAddCliOutput(`TURN NOT ENDED: ${idle.length} regiment${idle.length === 1 ? ' has' : 's have'} neither moved nor fought this turn. Give each an order (march, attack, turn, entrench, square), or \`hold <id>\` to keep it in place on purpose, then \`end\` again:`);
-          idle.forEach(r => localAddCliOutput(`- ${describeIdle(currentState, r)}`));
-          break;
-        }
-        currentState = processEndTurn(currentState);
-        currentState.battlefieldLogs = [`Turn ${currentState.turn}: Player ${currentState.currentPlayer}'s turn.`, ...currentState.battlefieldLogs].slice(0, 20);
-        localAddCliOutput("Turn ended by command.");
-        break;
-      }
-
-      if (action === 'help') {
-        const choosy = unitTypesFor(nationOf(currentState, currentState.currentPlayer)).filter(choosesArrival).map(t => UNITS[t].label);
-        localAddCliOutput(`Commands: ls [all|idle|types|map|supply|info <id>|tile <x>:<y>|costs], whoami, status, mv <id> <x>:<y>, eg <id> <targetId>, ent <id>, rtr <id>, rtl <id>, rlt <id>, box <id>, pal <id>, hold <id>, sel <id>, spawn <type>${choosy.length ? ` [<x>:<y> for ${choosy.join(' and ')}]` : ''}, end, clear, help, export`);
-        continue;
-      }
-
-      if (action === 'export') {
-        exportLogs();
-        localAddCliOutput("Logs exported to file.");
-        continue;
-      }
-
-      if (action === 'whoami') {
-        localAddCliOutput(`You are Player ${currentState.currentPlayer} (${NATIONS[nationOf(currentState, currentState.currentPlayer)].adjective}). Supply: ${currentState.supply[currentState.currentPlayer]}`);
-        continue;
-      }
-
-      if (action === 'status') {
-        localAddCliOutput(`Turn: ${currentState.turn} | Player: ${currentState.currentPlayer} | Supply: ${currentState.supply[currentState.currentPlayer]}`);
-        if (currentState.capturePointOwner) {
-          localAddCliOutput(`Capture Point: Player ${currentState.capturePointOwner} (${currentState.capturePointTurns}/5)`);
-        } else {
-          localAddCliOutput("Capture Point: Neutral");
-        }
-        continue;
-      }
-
-      if (action === 'clear') {
-        currentState.cliHistory = [];
-        currentState.battlefieldLogs = [];
-        continue;
-      }
-
-      if (action === 'idle' || (action === 'ls' && parts[1] === 'idle')) {
-        const idle = idleRegiments(currentState, currentState.currentPlayer);
-        if (!idle.length) {
-          localAddCliOutput("Every regiment has moved, fought, dug in, formed square or been told to hold.");
-        } else {
-          localAddCliOutput(`--- Regiments not yet used this turn (${idle.length}) ---`);
-          idle.forEach(r => localAddCliOutput(describeIdle(currentState, r)));
-        }
-        continue;
-      }
-
-      if (action === 'ls') {
-        const sub = parts[1];
-        if (sub === 'all') {
-          localAddCliOutput("--- All Regiments ---");
-          currentState.regiments.forEach(r => localAddCliOutput(`[${r.id}] ${r.name} (P${r.owner}) at (${r.x},${r.y})`));
-        } else if (sub === 'types') {
-          localAddCliOutput(`Unit Types: ${unitTypesFor(nationOf(currentState, currentState.currentPlayer)).join(', ')}`);
-        } else if (sub === 'map') {
-          localAddCliOutput("--- Strategic Map ---");
-          currentState.map.forEach(row => row.forEach(tile => {
-            if (tile.terrain === 'command_center' || tile.terrain === 'supply_node' || tile.terrain === 'capture_point') {
-              localAddCliOutput(`${tile.terrain.replace('_', ' ')} at (${tile.x},${tile.y}) Owner: P${tile.owner || 0}`);
-            }
-          }));
-        } else if (sub === 'supply') {
-          localAddCliOutput(`Supply - P1: ${currentState.supply[1]} | P2: ${currentState.supply[2]}`);
-        } else if (sub === 'info') {
-          const targetId = parts[2];
-          const target = currentState.regiments.find(r => r.id.toLowerCase() === targetId);
-          if (!target) { error = `Unit "${targetId}" not found.`; break; }
-          localAddCliOutput(`--- Unit Info: ${target.id} ---`);
-          localAddCliOutput(`${target.name} (${UNITS[target.type].label})`);
-          localAddCliOutput(`Pos: (${target.x},${target.y}) | Men: ${target.men} | MP: ${target.mp}/${target.maxMp}`);
-          localAddCliOutput(`Atk: ${target.attack} | Range: ${rangeAt(target, currentState.map)} | Facing: ${target.facing}`);
-          advantages(currentState, target).forEach(a => localAddCliOutput(a));
-        } else if (sub === 'tile') {
-          const coords = parts[2]?.split(':');
-          if (!coords || coords.length !== 2) { error = 'Usage: ls tile <x>:<y>'; break; }
-          const x = parseInt(coords[0]), y = parseInt(coords[1]);
-          const tile = currentState.map[y]?.[x];
-          if (!tile) { error = `Tile (${x},${y}) not found.`; break; }
-          localAddCliOutput(`--- Tile Info: (${x},${y}) ---`);
-          localAddCliOutput(`Terrain: ${tile.terrain.replace('_', ' ')}`);
-          if (tile.owner) localAddCliOutput(`Owner: P${tile.owner}`);
-        } else if (sub === 'costs') {
-          localAddCliOutput("--- Unit Costs ---");
-          unitTypesFor(nationOf(currentState, currentState.currentPlayer)).forEach(type => localAddCliOutput(`${UNITS[type].label}: ${UNITS[type].cost} supply${UNITS[type].limit ? ` (at most ${UNITS[type].limit} in the field at once)` : ''}`));
-        } else {
-          localAddCliOutput("--- Your Regiments ---");
-          currentState.regiments.filter(r => r.owner === currentState.currentPlayer).forEach(r => localAddCliOutput(`[${r.id}] ${r.name} (${UNITS[r.type].label}) at (${r.x},${r.y}) MP:${r.mp}`));
-        }
-        continue;
-      }
-
-      if (action === 'spawn') {
-        const words = parts.slice(1).filter(Boolean);
-        const spot = words.length > 1 ? words[words.length - 1].match(/^(\d+):(\d+)$/) : null;
-        const typeInput = (spot ? words.slice(0, -1) : words).join('_');
-        const type = parseUnitType(typeInput, nationOf(currentState, currentState.currentPlayer));
-        if (!type) { error = `Invalid unit type: ${typeInput}. Use: ${unitTypesFor(nationOf(currentState, currentState.currentPlayer)).join(', ').replace(/, ([^,]*)$/, ' or $1')}.`; break; }
-        const res = raiseRegiment(currentState, type, spot ? { x: +spot[1], y: +spot[2] } : undefined);
-        if ('error' in res) { error = res.error; break; }
-        currentState = res.state;
-        localAddBattlefieldLog(`Reinforcements arrived: ${res.regiment.name} at (${res.regiment.x}, ${res.regiment.y}).`);
-        continue;
-      }
-
-      const unitId = parts[1];
-      const unit = currentState.regiments.find(r => r.id.toLowerCase() === unitId);
-      if (!unit) { error = `Unit "${unitId}" not found.`; break; }
-      if (unit.owner !== currentState.currentPlayer) { error = `Unit "${unitId}" belongs to P${unit.owner}.`; break; }
-
-      switch (action) {
-        case 'sel':
-          currentState.selectedUnitId = unit.id;
-          localAddCliOutput(`Selected [${unit.id}] ${unit.name}.`);
-          break;
-        case 'hold':
-          // A deliberate choice to keep a regiment where it is; it still may fight this turn.
-          currentState.regiments = currentState.regiments.map(r => r.id === unit.id ? { ...r, holding: true } : r);
-          localAddCliOutput(`[${unit.id}] holds its ground this turn.`);
-          break;
-        case 'mv': {
-          const coords = parts[2]?.split(':');
-          if (!coords || coords.length !== 2) { error = "Invalid coords."; break; }
-          const x = parseInt(coords[0]), y = parseInt(coords[1]);
-          
-          if (unit.isPalisaded) { error = "Unit is palisaded."; break; }
-          if (unit.isBoxFormation) { error = "Unit is in box formation."; break; }
-          if (unit.isEntrenched) { error = "Unit is entrenched. Leave the earthworks first with 'ent' (1 MP)."; break; }
-
-          const pathResult = findPath({ x: unit.x, y: unit.y }, { x, y }, unit, currentState.regiments, currentState.map);
-          if (!pathResult) { error = isAfloat(unit) ? "No way there by water. Boats move only along the river (~) and cannot stop under a bridge." : "No valid path found."; break; }
-          if (unit.mp < pathResult.cost) { error = `Insufficient MP. Need ${pathResult.cost}, have ${unit.mp}.`; break; }
-
-          // Apply movement step by step to handle ZoC damage
-          let currentX = unit.x;
-          let currentY = unit.y;
-          let currentMp = unit.mp;
-          let currentMen = unit.men;
-          let currentFacing = unit.facing;
-          const gauntlets: GameAnimation[] = [];
-
-          for (const step of pathResult.path) {
-            currentFacing = facingAfter({ x: currentX, y: currentY }, step, currentFacing);
-            const zocStatus = getZoCStatus(step.x, step.y, unit, currentState.regiments);
-            
-            let stepDamage = 0;
-            if (zocStatus.takesDamage) {
-              stepDamage = Math.floor(currentMen * 0.15);
-              localAddBattlefieldLog(`[${unit.id}] took fire while bypassing enemy line at (${step.x}, ${step.y})! (-${stepDamage} men)`);
-              gauntlets.push({ id: Math.random().toString(36).substr(2, 9), timestamp: Date.now(), type: 'gauntlet', fromX: unit.x, fromY: unit.y, toX: step.x, toY: step.y, damage: stepDamage, unitType: unit.type, shooters: zocStatus.shooters });
-            }
-
-            currentX = step.x;
-            currentY = step.y;
-            currentMp -= step.mp;
-            currentMen = Math.max(0, currentMen - stepDamage);
-
-            if (currentMen <= 0) {
-              localAddBattlefieldLog(`[${unit.id}] ${unit.name} has been routed during movement!`);
-              break;
-            }
-          }
-
-          currentState.regiments = currentState.regiments.map(r => 
-            r.id === unit.id ? { ...r, x: currentX, y: currentY, men: currentMen, mp: currentMp, isEntrenched: false, facing: currentFacing } : r
-          ).filter(r => r.men > 0);
-          currentState.animations = [...currentState.animations, ...gauntlets];
-
-          if (currentMen > 0) {
-            const targetTile = currentState.map[currentY][currentX];
-            if (targetTile.terrain === 'command_center' && targetTile.owner !== unit.owner) {
-              currentState.winner = unit.owner;
-              localAddBattlefieldLog(`[${unit.id}] ${unit.name} has captured the enemy Command Center!`);
-            } else if (targetTile.terrain === 'supply_node' && targetTile.owner !== unit.owner) {
-              currentState.map = currentState.map.map((row, ty) => row.map((tile, tx) => {
-                if (tx === currentX && ty === currentY) return { ...tile, owner: unit.owner };
-                return tile;
-              }));
-              localAddBattlefieldLog(`[${unit.id}] ${unit.name} has captured a Supply Node!`);
-            } else if (targetTile.terrain === 'capture_point' && targetTile.owner !== unit.owner) {
-              currentState.map = currentState.map.map((row, ty) => row.map((tile, tx) => {
-                if (tx === currentX && ty === currentY) return { ...tile, owner: unit.owner };
-                return tile;
-              }));
-              currentState.capturePointOwner = unit.owner;
-              currentState.capturePointTurns = 0;
-              localAddBattlefieldLog(`[${unit.id}] ${unit.name} has captured the Strategic Point!`);
-            }
-
-            // Add movement animation
-            currentState.animations = [
-              ...currentState.animations,
-              { id: Math.random().toString(36).substr(2, 9), timestamp: Date.now(), type: 'move', fromX: unit.x, fromY: unit.y, toX: currentX, toY: currentY, unitType: unit.type }
-            ];
-
-            localAddBattlefieldLog(`[${unit.id}] ${unit.name} moved to (${currentX}, ${currentY}).`);
-            localAddCliOutput(`Moved [${unit.id}] to (${currentX},${currentY}). Cost: ${pathResult.cost} MP.`);
-          } else {
-            localAddCliOutput(`[${unit.id}] ${unit.name} was routed.`);
-          }
-          break;
-        }
-        case 'eg': {
-          const targetId = parts[2];
-          const target = currentState.regiments.find(r => r.id.toLowerCase() === targetId);
-          if (!target) { error = "Target not found."; break; }
-          if (target.owner === unit.owner) { error = "Cannot attack friendly."; break; }
-          if (unit.hasAttacked) { error = "Already attacked."; break; }
-          if (unit.mp < 1) { error = "Insufficient MP. Attacking costs 1, and this regiment has none left."; break; }
-          const dist = Math.max(Math.abs(unit.x - target.x), Math.abs(unit.y - target.y));
-          if (dist > rangeAt(unit, currentState.map)) { error = "Out of range."; break; }
-          if (!canStrike(unit, target)) { error = "Out of reach: cavalry that charges with cold steel cannot ride out to a boat."; break; }
-          if (!isTargetInFiringLine(unit, target.x, target.y)) { error = "Not in firing line."; break; }
-          
-          const fight = resolveAttack(unit, target, currentState.map, currentState.regiments);
-          const { damage: actualDamage, counterDamage: actualCounterDamage, bayonet, grenades } = fight;
-          const steel = `with ${grenades ? 'grenades and ' : ''}${UNITS[unit.type].steel ?? 'the bayonet'}`;
-          currentState = applyAttack(currentState, unit.id, target.id, fight);
-
-          currentState.animations = [...currentState.animations, ...fightEvents(unit, target, fight).map(stamped)];
-
-          localAddBattlefieldLog(`[${unit.id}] ${bayonet ? 'charged' : 'engaged'} [${target.id}]${bayonet ? ` ${steel}` : ''}. Casualties: Enemy ${actualDamage}, Own ${actualCounterDamage}`);
-          fightNotes(unit, target, fight).forEach(localAddBattlefieldLog);
-          if (target.isBoxFormation && isCavalry(unit)) {
-            localAddBattlefieldLog(UNITS[unit.type].breaksSquares ? `[${unit.id}]'s lances reach over the bayonets of [${target.id}]'s square!` : `[${target.id}]'s square holds firm against the cavalry!`);
-          }
-          localAddCliOutput(bayonet ? `[${unit.id}] charged [${target.id}] ${steel}.` : `Attacked [${target.id}] with [${unit.id}].`);
-          break;
-        }
-        case 'ent': {
-          if (isAfloat(unit)) { error = "A boat cannot dig in."; break; }
-          const tile = currentState.map[unit.y][unit.x];
-          if (unit.isEntrenched) {
-            // Leaving the earthworks costs 1 MP; the regiment can march on with what is left.
-            if (unit.mp < 1) { error = "Leaving the earthworks costs 1 MP."; break; }
-            currentState.regiments = currentState.regiments.map(r => r.id === unit.id ? { ...r, isEntrenched: false, mp: r.mp - 1 } : r);
-            localAddBattlefieldLog(`[${unit.id}] left its earthworks.`);
-            localAddCliOutput(`[${unit.id}] left its earthworks.`);
-            break;
-          }
-          if (unit.mp < 1 || tile.terrain === 'capture_point') { 
-            error = tile.terrain === 'capture_point' ? "Cannot entrench on Strategic Point." : "Cannot entrench."; 
-            break; 
-          }
-          currentState.regiments = currentState.regiments.map(r => r.id === unit.id ? { ...r, isEntrenched: true, mp: 0 } : r);
-          currentState.animations = [
-            ...currentState.animations,
-            { id: Math.random().toString(36).substr(2, 9), timestamp: Date.now(), type: 'entrench', fromX: unit.x, fromY: unit.y }
-          ];
-          localAddBattlefieldLog(`[${unit.id}] entrenched.`);
-          localAddCliOutput(`[${unit.id}] entrenched.`);
-          break;
-        }
-        case 'rtr':
-        case 'rtl':
-        case 'rlt':
-        case 'rtn':
-        case 'rte':
-        case 'rts':
-        case 'rtw': {
-          if (unit.mp < 1) { error = "Insufficient MP."; break; }
-          if (unit.isPalisaded) { error = "Unit is palisaded and cannot rotate."; break; }
-          const directions: Facing[] = ['north', 'east', 'south', 'west'];
-          const currentIndex = directions.indexOf(unit.facing);
-          let newFacing: Facing;
-          
-          if (action === 'rtn') newFacing = 'north';
-          else if (action === 'rte') newFacing = 'east';
-          else if (action === 'rts') newFacing = 'south';
-          else if (action === 'rtw') newFacing = 'west';
-          else {
-            const nextIndex = (action === 'rtr') ? (currentIndex + 1) % 4 : (currentIndex + 3) % 4;
-            newFacing = directions[nextIndex];
-          }
-
-          if (newFacing === unit.facing) {
-            localAddCliOutput(`[${unit.id}] is already facing ${newFacing}.`);
-            break;
-          }
-
-          currentState.regiments = currentState.regiments.map(r => r.id === unit.id ? { ...r, facing: newFacing, mp: r.mp - 1 } : r);
-          localAddCliOutput(`[${unit.id}] rotated to face ${newFacing}.`);
-          break;
-        }
-        case 'box':
-          if (!isHeavyInfantry(unit) || unit.mp < 1) { error = "Cannot form Box."; break; }
-          currentState.regiments = currentState.regiments.map(r => r.id === unit.id ? { ...r, isBoxFormation: !r.isBoxFormation, mp: r.mp - 1 } : r);
-          currentState.animations = [
-            ...currentState.animations,
-            { id: Math.random().toString(36).substr(2, 9), timestamp: Date.now(), type: 'box_formation', fromX: unit.x, fromY: unit.y }
-          ];
-          localAddCliOutput(`[${unit.id}] toggled Box Formation.`);
-          break;
-        case 'pal':
-          if (!isGuns(unit) || unit.mp < 1) { error = "Cannot build Palisades."; break; }
-          currentState.regiments = currentState.regiments.map(r => r.id === unit.id ? { ...r, isPalisaded: !r.isPalisaded, mp: 0 } : r);
-          currentState.animations = [
-            ...currentState.animations,
-            { id: Math.random().toString(36).substr(2, 9), timestamp: Date.now(), type: 'palisade', fromX: unit.x, fromY: unit.y }
-          ];
-          localAddCliOutput(`[${unit.id}] toggled Palisades.`);
-          break;
-        default:
-          error = `Unknown command: ${action}`;
-      }
-    }
-
-    if (error) currentState.tally = bumpTally(currentState.tally, commander, { ordersRejected: 1 });
-
-    return {
-      newState: {
-        ...currentState,
-        battlefieldLogs: [...logsToAdd, ...currentState.battlefieldLogs].slice(0, 20),
-        cliHistory: [...cliToAdd, ...currentState.cliHistory].slice(0, 50)
-      },
-      logs: logsToAdd,
-      cli: cliToAdd,
-      error
-    };
+    if (!mayOrder) return;
+    order({ type: 'end' });
+    setCommandInput('');
+    setCommandError(null);
   };
 
   const executeCommand = (cmd: string) => {
-    setCommandError(null);
-    setGameState(prev => {
-      if (isAiPlayer(prev, prev.currentPlayer)) {
-        const orders = cmd.split('\n').map(l => l.split('#')[0].trim().toLowerCase().split(/\s+/)[0]).filter(a => a && !READ_ONLY_COMMANDS.has(a));
-        if (orders.length) {
-          setCommandError(`The AI general commands Player ${prev.currentPlayer} this turn. Only information commands (${[...READ_ONLY_COMMANDS].join(', ')}) work until it ends.`);
-          return prev;
-        }
-      }
-      const { newState, error } = applyCommands(prev, cmd);
-      if (error) setCommandError(error);
-      return newState;
-    });
     setCommandInput('');
+    setRefusal(null);
+    const now = latest.current;
+    if (isAiPlayer(now, now.currentPlayer) && givesOrders(cmd)) {
+      setCommandError(`The AI general commands Player ${now.currentPlayer} this turn. Only information commands (${INFO_COMMANDS.join(', ')}) work until it ends.`);
+      return;
+    }
+    const { state, events, error } = runCommands(now, cmd, { exportLogs });
+    setCommandError(error);
+    setGameState(playing(state, events));
   };
 
   const runAiTurn = useCallback(async () => {
@@ -1859,7 +1227,8 @@ export default function App() {
     };
 
     try {
-      let currentGameState = gameState;
+      // Nothing a person typed before its turn reaches the general.
+      let currentGameState: GameState = { ...gameState, cliHistory: [] };
       let turnEnded = false;
       let iteration = 0;
       let turnOutput = "";
@@ -1963,7 +1332,7 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
           // The note goes into this turn's state, so the forced 'end' below keeps it.
           const why = response.refusal.category ? ` (${response.refusal.category})` : '';
           const note = `AI Player ${currentGameState.currentPlayer}'s model declined to answer${why}. Ending its turn.`;
-          currentGameState = { ...currentGameState, battlefieldLogs: [note, ...currentGameState.battlefieldLogs].slice(0, 20) };
+          currentGameState = withLog(currentGameState, [note]);
           setGameState(currentGameState);
           break;
         }
@@ -2008,8 +1377,8 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
         if (commands.length > 0) {
           addBattlefieldLog(`AI Player ${currentGameState.currentPlayer} (${model}, ${thinkingLevel} thinking) is executing commands...`);
           
-          let iterationLogs: string[] = [];
-          let iterationCli: string[] = [];
+          const iterationLogs: string[] = [];
+          const iterationCli: string[] = [];
 
           for (const cmd of commands) {
             if (!live()) break;
@@ -2018,22 +1387,19 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
 
             // Execute one command
             const before = currentGameState;
-            const { newState, logs, cli, error } = applyCommands(currentGameState, trimmedCmd, { finalIteration: lastIteration });
+            const { state, log, cli, events, error } = runCommands(currentGameState, trimmedCmd, { finalIteration: lastIteration, exportLogs });
             
-            currentGameState = newState;
-            setGameState(newState); // Update UI immediately
+            currentGameState = playing(state, events);
+            setGameState(currentGameState); // Update UI immediately
             
-            iterationLogs = [...logs, ...iterationLogs];
-            iterationCli = [...cli, ...iterationCli];
-            
-            if (error) {
-              iterationCli = [`ERROR: ${error} (cmd: ${trimmedCmd})`, ...iterationCli];
-              // Continue to next command instead of breaking
-            }
+            iterationLogs.push(...log);
+            iterationCli.push(...cli);
+            // A refused order does not stop the ones after it.
+            if (error) iterationCli.push(`ERROR: ${error} (cmd: ${trimmedCmd})`);
 
             // The turn is over once play passes (or the battle is won). An `end` the game
             // postponed (regiments left idle against a human) closes this reply instead.
-            if (newState.currentPlayer !== before.currentPlayer || newState.turn !== before.turn || newState.winner) {
+            if (state.currentPlayer !== before.currentPlayer || state.turn !== before.turn || state.winner) {
               turnEnded = true;
               break;
             }
@@ -2044,7 +1410,7 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
 
           // Collect output for AI's next iteration
           turnOutput += `\n--- Iteration ${iteration + 1} Results ---\n`;
-          turnOutput += iterationCli.reverse().join('\n') + '\n' + iterationLogs.reverse().join('\n') + '\n';
+          turnOutput += iterationCli.join('\n') + '\n' + iterationLogs.join('\n') + '\n';
         } else {
           // No commands found, assume AI is done or confused
           turnEnded = true;
@@ -2062,8 +1428,8 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
       // This prevents the game from getting stuck if the AI fails to issue 'end'
       if (live() && currentGameState.currentPlayer === gameState.currentPlayer && !currentGameState.winner) {
         addBattlefieldLog(`AI Player ${currentGameState.currentPlayer} turn timed out. Forcing end.`);
-        const { newState } = applyCommands(currentGameState, 'end', { finalIteration: true });
-        setGameState(newState);
+        const { state, events } = runCommands(currentGameState, 'end', { finalIteration: true });
+        setGameState(playing(state, events));
       }
 
       // Update LangSmith parent run with end time
@@ -2094,7 +1460,7 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
     } finally {
       if (live()) setIsAiThinking(false);
     }
-  }, [aiInstructions, getGameStateString, gameState, executeCommand]);
+  }, [aiInstructions, getGameStateString, gameState]);
 
   useEffect(() => {
     if (isAiPlayer({ gameMode: gameState.gameMode, aiPlayer: gameState.aiPlayer }, gameState.currentPlayer) && !gameState.winner && !isAiThinking && !aiPaused && !aiStalled) {
@@ -2756,7 +2122,7 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
                           <div className="grid grid-cols-2 gap-2">
                             <div className="grid grid-cols-2 gap-1">
                               <button 
-                                onClick={() => handleRotate('ccw')}
+                                onClick={() => turnSelected('left')}
                                 disabled={selectedUnit.mp < 1 || !commandable(selectedUnit)}
                                 className="py-3 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] disabled:opacity-30 transition-all flex items-center justify-center"
                                 title="Rotate CCW (1 MP)"
@@ -2764,7 +2130,7 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
                                 <RotateCcw size={14} />
                               </button>
                               <button 
-                                onClick={() => handleRotate('cw')}
+                                onClick={() => turnSelected('right')}
                                 disabled={selectedUnit.mp < 1 || !commandable(selectedUnit)}
                                 className="py-3 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] disabled:opacity-30 transition-all flex items-center justify-center"
                                 title="Rotate CW (1 MP)"
@@ -2773,7 +2139,7 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
                               </button>
                             </div>
                             <button 
-                              onClick={handleEntrench}
+                              onClick={() => changeSelected('ent')}
                               disabled={selectedUnit.mp < 1 || !commandable(selectedUnit) || isAfloat(selectedUnit)}
                               className={cn(
                                 "py-3 border border-[#141414] uppercase text-[10px] font-bold tracking-widest disabled:opacity-30 transition-all flex items-center justify-center gap-2",
@@ -2786,7 +2152,7 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
 
                           {isHeavyInfantry(selectedUnit) && (
                             <button 
-                              onClick={handleToggleBox}
+                              onClick={() => changeSelected('box')}
                               disabled={selectedUnit.mp < 1 || !commandable(selectedUnit)}
                               className={cn(
                                 "w-full py-3 border border-[#141414] uppercase text-[10px] font-bold tracking-widest transition-all flex items-center justify-center gap-2",
@@ -2799,14 +2165,14 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
 
                           {isGuns(selectedUnit) && (
                             <button 
-                              onClick={handleTogglePalisade}
+                              onClick={() => changeSelected('pal')}
                               disabled={selectedUnit.mp < 1 || !commandable(selectedUnit)}
                               className={cn(
                                 "w-full py-3 border border-[#141414] uppercase text-[10px] font-bold tracking-widest transition-all flex items-center justify-center gap-2",
                                 selectedUnit.isPalisaded ? "bg-[#141414] text-[#E4E3E0]" : "hover:bg-[#141414] hover:text-[#E4E3E0]"
                               )}
                             >
-                              <Fence size={14} /> {selectedUnit.isPalisaded ? 'Remove Palisades' : 'Erect Palisades'} (1 MP)
+                              <Fence size={14} /> {selectedUnit.isPalisaded ? 'Remove Palisades' : 'Erect Palisades'} (All MP)
                             </button>
                           )}
                       </motion.div>
@@ -2831,7 +2197,7 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
                       <button
                         key={type}
                         onClick={() => handleReinforce(type)}
-                        disabled={!humanTurn || gameState.supply[gameState.currentPlayer] < UNITS[type].cost || atUnitLimit(gameState.regiments, gameState.currentPlayer, type)}
+                        disabled={!mayOrder || gameState.supply[gameState.currentPlayer] < UNITS[type].cost || atUnitLimit(gameState.regiments, gameState.currentPlayer, type)}
                         title={[traitDetail(type), UNITS[type].limit && `At most ${UNITS[type].limit} in the field at once.`].filter(Boolean).join(' ') || undefined}
                         aria-pressed={choosesArrival(type) ? placingType === type : undefined}
                         className={cn("p-2 border border-[#141414] text-[10px] uppercase font-bold flex justify-between items-center hover:bg-[#141414] hover:text-[#E4E3E0] disabled:opacity-30 transition-all", placingType === type && "bg-[#141414] text-[#E4E3E0]")}
@@ -2886,7 +2252,7 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
                 aiMode={!humanTurn}
                 compact={compact}
                 arrivals={arrivals}
-                onTileClick={handleTileClick3D}
+                onTileClick={handleTileClick}
                 onTileHover={setHoveredTile}
               />
             </Suspense>
@@ -2906,17 +2272,15 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
                 const unit = gameState.regiments.find(r => r.x === x && r.y === y);
                 const isSelected = selectedUnit?.id === unit?.id;
                 const isHovered = hoveredTile?.x === x && hoveredTile?.y === y;
-                const zocStatus = selectedUnit && !unit ? getZoCStatus(x, y, selectedUnit, gameState.regiments) : { canPass: true, takesDamage: false };
                 const dx = selectedUnit ? Math.abs(selectedUnit.x - x) : 0;
                 const dy = selectedUnit ? Math.abs(selectedUnit.y - y) : 0;
                 const dist = Math.max(dx, dy);
                 
                 const range = selectedUnit ? rangeAt(selectedUnit, gameState.map) : 0;
-                const step = commandable(selectedUnit) && !unit && dist <= 2 ? stepCost(selectedUnit, x, y, gameState.map) : null;
-                const canMoveTo = step != null && selectedUnit!.mp >= step && zocStatus.canPass;
+                const canMoveTo = freeToMarch && !!reach?.has(tileKey(x, y));
                 const canAttack = commandable(selectedUnit) && unit && unit.owner !== gameState.currentPlayer && dist <= range && !selectedUnit.hasAttacked && selectedUnit.mp >= 1 && isTargetInFiringLine(selectedUnit, x, y) && canStrike(selectedUnit, unit);
 
-                const isDangerous = zocStatus.takesDamage;
+                const isDangerous = canMoveTo && getZoCStatus(x, y, selectedUnit!, gameState.regiments).takesDamage;
 
                 const canArrive = !!arrivals?.some(t => t.x === x && t.y === y);
                 const isInFiringRange = selectedUnit && dist > 0 && dist <= range && isTargetInFiringLine(selectedUnit, x, y);
@@ -3158,6 +2522,9 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
                              hoveredTile.terrain}
                           </p>
                           <p className="text-[10px] font-mono opacity-70">{(cost => (Number.isFinite(cost) ? `MP Cost: ${cost}` : 'Out of reach by boat'))(getTerrainMpCost(hoveredTile.terrain, commandable(selectedUnit) ? selectedUnit : null))}</p>
+                          {freeToMarch && reach?.has(tileKey(hoveredTile.x, hoveredTile.y)) && (
+                            <p className="text-[10px] font-mono font-bold uppercase text-blue-800">March here · {reach.get(tileKey(hoveredTile.x, hoveredTile.y))} MP</p>
+                          )}
                         </div>
                       ) : (
                         <p className="text-xs font-mono opacity-30 mt-2 italic">Hover over map...</p>
@@ -3259,13 +2626,8 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
                     <p className="text-[8px] opacity-30 font-mono mt-1 italic">Type 'help' for commands</p>
                   </div>
                   <button 
-                    onClick={() => {
-                      if (!humanTurn) return;
-                      endTurn();
-                      setCommandInput('');
-                      setCommandError(null);
-                    }}
-                    disabled={!humanTurn}
+                    onClick={endTurn}
+                    disabled={!mayOrder}
                     className="w-full py-6 bg-[#141414] text-[#E4E3E0] uppercase font-bold tracking-[0.2em] hover:bg-[#2a2a2a] disabled:opacity-40 disabled:hover:bg-[#141414] transition-all flex items-center justify-center gap-3 group"
                   >
                     {humanTurn ? (
@@ -3296,6 +2658,10 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
         </div>
       )}
 
+      {refusal && !placing && (
+        <p className="fixed left-1/2 -translate-x-1/2 top-32 z-[70] w-max max-w-[min(26rem,calc(100vw-1rem))] pointer-events-none bg-[#E4E3E0] border-2 border-[#141414] shadow-2xl px-3 py-2 text-[11px] leading-snug text-red-800" role="status">{refusal}</p>
+      )}
+
       {/* Phone command bar: the panels, the selected regiment's orders and End Turn, within thumb's reach */}
       {compact && (
         <nav className="border-t border-[#141414] bg-[#E4E3E0] flex flex-wrap sm:flex-nowrap items-center gap-1.5 px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] z-[80]" aria-label="Commands">
@@ -3315,11 +2681,11 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
                 {commandable(selectedUnit) && (
                   <div className="flex items-center gap-1 shrink-0">
                     {[
-                      { key: 'ccw', icon: <RotateCcw size={16} />, label: 'Turn left (1 MP)', on: false, run: () => handleRotate('ccw'), show: true },
-                      { key: 'cw', icon: <RotateCw size={16} />, label: 'Turn right (1 MP)', on: false, run: () => handleRotate('cw'), show: true },
-                      { key: 'ent', icon: <Shield size={16} />, label: selectedUnit.isEntrenched ? 'Leave earthworks (1 MP)' : 'Entrench (all MP)', on: selectedUnit.isEntrenched, run: handleEntrench, show: true },
-                      { key: 'box', icon: <Square size={16} />, label: selectedUnit.isBoxFormation ? 'Disband square (1 MP)' : 'Form square (1 MP)', on: selectedUnit.isBoxFormation, run: handleToggleBox, show: isHeavyInfantry(selectedUnit) },
-                      { key: 'pal', icon: <Fence size={16} />, label: selectedUnit.isPalisaded ? 'Remove palisades' : 'Erect palisades', on: selectedUnit.isPalisaded, run: handleTogglePalisade, show: isGuns(selectedUnit) },
+                      { key: 'ccw', icon: <RotateCcw size={16} />, label: 'Turn left (1 MP)', on: false, run: () => turnSelected('left'), show: true },
+                      { key: 'cw', icon: <RotateCw size={16} />, label: 'Turn right (1 MP)', on: false, run: () => turnSelected('right'), show: true },
+                      { key: 'ent', icon: <Shield size={16} />, label: selectedUnit.isEntrenched ? 'Leave earthworks (1 MP)' : 'Entrench (all MP)', on: selectedUnit.isEntrenched, run: () => changeSelected('ent'), show: true },
+                      { key: 'box', icon: <Square size={16} />, label: selectedUnit.isBoxFormation ? 'Disband square (1 MP)' : 'Form square (1 MP)', on: selectedUnit.isBoxFormation, run: () => changeSelected('box'), show: isHeavyInfantry(selectedUnit) },
+                      { key: 'pal', icon: <Fence size={16} />, label: selectedUnit.isPalisaded ? 'Remove palisades (all MP)' : 'Erect palisades (all MP)', on: selectedUnit.isPalisaded, run: () => changeSelected('pal'), show: isGuns(selectedUnit) },
                     ].filter(b => b.show).map(b => (
                       <button
                         key={b.key}
@@ -3357,13 +2723,8 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
             <Terminal size={14} /> HUD
           </button>
           <button
-            onClick={() => {
-              if (!humanTurn || gameState.winner) return;
-              endTurn();
-              setCommandInput('');
-              setCommandError(null);
-            }}
-            disabled={!humanTurn || !!gameState.winner}
+            onClick={endTurn}
+            disabled={!mayOrder}
             className="h-10 px-4 ml-auto sm:ml-0 bg-[#141414] text-[#E4E3E0] text-[10px] uppercase font-bold tracking-widest flex items-center gap-1.5 disabled:opacity-40"
           >
             {humanTurn ? <>End turn <ChevronRight size={14} /></> : <><Cpu size={14} /> AI's turn</>}

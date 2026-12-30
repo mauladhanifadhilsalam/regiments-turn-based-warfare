@@ -127,6 +127,8 @@ Movement Points (MP) are consumed based on the terrain type:
 | **Capture Point** | 1 | -30% | Exposed: hold the ground around it rather than the tile. |
 | **Command Center** | 1 | +60% | No cover from the Real Africano. |
 
+*   **Marching**: A regiment marches north, south, east or west, by the cheapest path to the tile you send it to, and never through an occupied tile. A corner tile is therefore two steps away and costs both. Only Gunboats move from corner to corner.
+
 ---
 
 ## ⚙️ Combat Mechanics
