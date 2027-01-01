@@ -232,7 +232,6 @@ function Arranging({ view, line, armyFor, onArmy, notice }: { view: View; line: 
             : mine.ready ? `Waiting for ${foe.army.commander}.`
             : foe.ready ? `${foe.army.commander} is ready and waits for you.` : ''}
         </p>
-        <p className={SMALL + ' text-center'}>The match server keeps this battle and both generals' names, and deletes them a week after the last order.</p>
       </div>
     </fieldset>
   );

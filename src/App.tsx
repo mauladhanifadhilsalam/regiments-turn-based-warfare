@@ -1098,6 +1098,13 @@ export default function App() {
     return () => window.removeEventListener('keydown', cancel);
   }, [placingType]);
 
+  // A flat map larger than the screen opens on its near side, where the player's own army stands.
+  const mapArea = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const area = mapArea.current;
+    if (area && viewMode === '2d') area.scrollTo((area.scrollWidth - area.clientWidth) / 2, area.scrollHeight);
+  }, [gameState.battleId, gameState.gameMode, viewMode]);
+
   // Becoming compact (a phone rotated, a window narrowed) closes the panels, which would cover the map.
   useEffect(() => {
     if (!compact) return;
@@ -2256,7 +2263,7 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
         </AnimatePresence>
 
         {/* Game Map */}
-        <section className={cn(
+        <section ref={mapArea} className={cn(
           "flex-1 relative",
           viewMode === '3d' ? "overflow-hidden bg-[#c9d2c6]" : cn("bg-[#D1D0CC] overflow-auto flex flex-col items-start", compact ? "p-4" : "p-12")
         )}>
