@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { GameState } from '../../game/types';
-import { humanPlayerOf, nationOf } from '../../game/engine';
+import { humanPlayerOf, playerHere, nationOf } from '../../game/engine';
 import { MAP_N, TILE, inMap, tileCenter } from '../core/constants';
 import { flagUniforms } from '../models/flags';
 import { ActionEvent, UnitManager } from '../units/UnitManager';
@@ -205,12 +205,12 @@ export class Battlefield {
     else this.rig.rotateTo((deg * Math.PI) / 180);
   }
 
-  /** The army the camera sits behind: in Human vs AI always the person's, otherwise whoever is to move. */
+  /** The army the camera sits behind: against an AI or online always that of the person at this screen, otherwise whoever is to move. */
   private viewPlayer(state: GameState) {
-    return state.gameMode === 'versus' ? humanPlayerOf(state) : state.currentPlayer;
+    return state.gameMode === 'versus' ? humanPlayerOf(state) : playerHere(state);
   }
 
-  /** New turn: swing round behind the army whose turn it is (or the person's, against an AI), looking towards the enemy. */
+  /** New turn: swing round behind the army whose turn it is (or the person's, against an AI or online), looking towards the enemy. */
   private turnCamera(state: GameState) {
     const player = this.viewPlayer(state);
     const mine = state.regiments.filter(r => r.owner === player);

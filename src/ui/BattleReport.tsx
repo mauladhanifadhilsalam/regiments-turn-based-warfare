@@ -63,11 +63,11 @@ const TERRAIN_FILL: Record<Tile['terrain'], string> = {
   road: '#9E9E9E', command_center: '#F5F5F5', supply_node: '#FFD54F', capture_point: '#f4b4b4',
 };
 
-/** A thumbnail of a battlefield with each army's starting regiments, for picking a map code. */
+/** A thumbnail of a battlefield with each army's starting regiments, for picking a map code. Just the field while it is open who starts where. */
 export function MapPreview({ map, regiments, nations, size = 140 }: {
   map: Tile[][];
   regiments: Regiment[];
-  nations: { [player: number]: Nation };
+  nations?: { [player: number]: Nation };
   size?: number;
 }) {
   const n = map.length;
@@ -77,7 +77,7 @@ export function MapPreview({ map, regiments, nations, size = 140 }: {
         <rect key={`${t.x}-${t.y}`} x={t.x} y={t.y} width="1.02" height="1.02" fill={TERRAIN_FILL[t.terrain]} />
       ))}
       {map.flat().filter(t => t.terrain === 'command_center').map(t => (
-        <rect key={`cc${t.x}-${t.y}`} x={t.x + 0.1} y={t.y + 0.1} width="0.8" height="0.8" fill="none" stroke={TEAM[nations[t.owner ?? 1]].onPale} strokeWidth="0.2" />
+        <rect key={`cc${t.x}-${t.y}`} x={t.x + 0.1} y={t.y + 0.1} width="0.8" height="0.8" fill="none" stroke={nations ? TEAM[nations[t.owner ?? 1]].onPale : '#141414'} strokeWidth="0.2" />
       ))}
       {regiments.map(r => (
         <rect key={r.id} x={r.x + 0.2} y={r.y + 0.2} width="0.6" height="0.6" fill={TEAM[nations[r.owner]].hex} stroke={TEAM[nations[r.owner]].ink} strokeWidth="0.1" />
@@ -97,7 +97,8 @@ const Stat = ({ value, note }: { value: string; note?: string }) => (
 export function BattleReport({ state, history, onRematch, onExport, onViewField, onNewCampaign, onOpenRecords }: {
   state: GameState;
   history: BattleRecord[];
-  onRematch: (swapSides: boolean) => void;
+  /** Fights the battle again. Not for battles online, which are not among the records either. */
+  onRematch?: (swapSides: boolean) => void;
   onExport: () => void;
   onViewField: () => void;
   onNewCampaign: () => void;
@@ -122,7 +123,8 @@ export function BattleReport({ state, history, onRematch, onExport, onViewField,
     { label: 'Attacks', cell: s => <Stat value={fmt(s.attacks)} note={s.charges ? `(${s.charges} bayonet charge${s.charges === 1 ? '' : 's'})` : undefined} /> },
     { label: 'Supply earned', cell: s => <Stat value={fmt(s.supplyEarned)} /> },
     { label: 'Turns holding the Capture Point', cell: s => <Stat value={fmt(s.capturePointTurns)} /> },
-    { label: 'Orders rejected', cell: s => <Stat value={fmt(s.ordersRejected)} /> },
+    // The match server answers those who ask for what cannot be, but keeps no count.
+    ...(state.gameMode === 'online' ? [] : [{ label: 'Orders rejected', cell: s => <Stat value={fmt(s.ordersRejected)} /> }]),
   ];
 
   return (
@@ -178,52 +180,58 @@ export function BattleReport({ state, history, onRematch, onExport, onViewField,
           <StrengthChart state={state} />
         </section>
 
-        <section className="p-4 sm:p-6 border-b border-[#141414]/20">
-          <h3 className="text-[11px] uppercase tracking-widest font-serif italic text-[#141414]/60 mb-3">Battles on map {state.seed}</h3>
-          {onThisMap.length > 1 ? (
-            <div className="overflow-x-auto">
-              <table className="w-full text-[10px] font-mono tabular-nums">
-                <thead className="text-[#141414]/55 uppercase">
-                  <tr>
-                    <th className="text-left font-normal pb-1">Ended</th>
-                    <th className="text-left font-normal pb-1">Player 1 · south</th>
-                    <th className="text-left font-normal pb-1">Player 2 · north</th>
-                    <th className="text-left font-normal pb-1">Result</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {onThisMap.map(b => (
-                    <tr key={b.battleId} className={b.battleId === state.battleId ? 'border-t border-[#141414]/10 bg-white/70' : 'border-t border-[#141414]/10'}>
-                      <td className="py-1.5 pr-2 whitespace-nowrap">{new Date(b.endedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
-                      {[1, 2].map(p => (
-                        <td key={p} className="py-1.5 pr-2">
-                          <span className="flex items-center gap-1.5 font-bold uppercase"><LineKey nation={b.sides[p].nation} />{NATIONS[b.sides[p].nation].adjective}{armyOf(b, p) && <span className="font-normal text-[#141414]/60">· {armyOf(b, p)}</span>}</span>
-                          <span className="block text-[#141414]/60">{b.sides[p].commander ? `${b.sides[p].commander} · ` : ''}{b.sides[p].general} · lost {fmt(b.sides[p].lostMen)} men</span>
-                        </td>
-                      ))}
-                      <td className="py-1.5">
-                        <span className="font-bold">{NATIONS[b.sides[b.winner].nation].people} won</span>
-                        <span className="block text-[#141414]/60">{REASON_TEXT[b.reason]}, turn {b.turns}</span>
-                      </td>
+        {onRematch && (
+          <section className="p-4 sm:p-6 border-b border-[#141414]/20">
+            <h3 className="text-[11px] uppercase tracking-widest font-serif italic text-[#141414]/60 mb-3">Battles on map {state.seed}</h3>
+            {onThisMap.length > 1 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-[10px] font-mono tabular-nums">
+                  <thead className="text-[#141414]/55 uppercase">
+                    <tr>
+                      <th className="text-left font-normal pb-1">Ended</th>
+                      <th className="text-left font-normal pb-1">Player 1 · south</th>
+                      <th className="text-left font-normal pb-1">Player 2 · north</th>
+                      <th className="text-left font-normal pb-1">Result</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p className="text-xs text-[#141414]/70">
-              The first battle recorded on this map. Rematch with sides swapped to see how each general fares from the other end of the field, moving {winner === 1 ? 'second' : 'first'} instead.
-            </p>
-          )}
-        </section>
+                  </thead>
+                  <tbody>
+                    {onThisMap.map(b => (
+                      <tr key={b.battleId} className={b.battleId === state.battleId ? 'border-t border-[#141414]/10 bg-white/70' : 'border-t border-[#141414]/10'}>
+                        <td className="py-1.5 pr-2 whitespace-nowrap">{new Date(b.endedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
+                        {[1, 2].map(p => (
+                          <td key={p} className="py-1.5 pr-2">
+                            <span className="flex items-center gap-1.5 font-bold uppercase"><LineKey nation={b.sides[p].nation} />{NATIONS[b.sides[p].nation].adjective}{armyOf(b, p) && <span className="font-normal text-[#141414]/60">· {armyOf(b, p)}</span>}</span>
+                            <span className="block text-[#141414]/60">{b.sides[p].commander ? `${b.sides[p].commander} · ` : ''}{b.sides[p].general} · lost {fmt(b.sides[p].lostMen)} men</span>
+                          </td>
+                        ))}
+                        <td className="py-1.5">
+                          <span className="font-bold">{NATIONS[b.sides[b.winner].nation].people} won</span>
+                          <span className="block text-[#141414]/60">{REASON_TEXT[b.reason]}, turn {b.turns}</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="text-xs text-[#141414]/70">
+                The first battle recorded on this map. Rematch with sides swapped to see how each general fares from the other end of the field, moving {winner === 1 ? 'second' : 'first'} instead.
+              </p>
+            )}
+          </section>
+        )}
 
         <footer className="p-4 sm:p-6 flex flex-wrap gap-2">
-          <button onClick={() => onRematch(true)} className="px-4 py-2.5 bg-[#141414] text-[#E4E3E0] text-[10px] font-bold uppercase tracking-widest flex items-center gap-2 hover:bg-[#2a2a2a]" title="Same map; each general takes the other army's starting position and turn order">
-            <Shuffle size={14} /> Rematch, swap sides
-          </button>
-          <button onClick={() => onRematch(false)} className="px-4 py-2.5 border border-[#141414] text-[10px] font-bold uppercase tracking-widest flex items-center gap-2 hover:bg-[#141414] hover:text-[#E4E3E0]" title="Same map, same sides">
-            <Repeat size={14} /> Rematch
-          </button>
+          {onRematch && (
+            <>
+              <button onClick={() => onRematch(true)} className="px-4 py-2.5 bg-[#141414] text-[#E4E3E0] text-[10px] font-bold uppercase tracking-widest flex items-center gap-2 hover:bg-[#2a2a2a]" title="Same map; each general takes the other army's starting position and turn order">
+                <Shuffle size={14} /> Rematch, swap sides
+              </button>
+              <button onClick={() => onRematch(false)} className="px-4 py-2.5 border border-[#141414] text-[10px] font-bold uppercase tracking-widest flex items-center gap-2 hover:bg-[#141414] hover:text-[#E4E3E0]" title="Same map, same sides">
+                <Repeat size={14} /> Rematch
+              </button>
+            </>
+          )}
           <button onClick={onExport} className="px-4 py-2.5 border border-[#141414] text-[10px] font-bold uppercase tracking-widest flex items-center gap-2 hover:bg-[#141414] hover:text-[#E4E3E0]" title="Download this report, the turn-by-turn strength and the generals' dispatches as JSON">
             <Download size={14} /> Export report
           </button>

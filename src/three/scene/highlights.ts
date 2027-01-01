@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GameState } from '../../game/types';
-import { canStrike, findPath, getZoCStatus, isAiPlayer, isTargetInFiringLine, rangeAt, reachOf, tileKey } from '../../game/engine';
+import { canStrike, commandsHere, findPath, getZoCStatus, isTargetInFiringLine, rangeAt, reachOf, tileKey } from '../../game/engine';
 import { MAP_N } from '../core/constants';
 
 const COLORS = {
@@ -59,7 +59,7 @@ export const paintOverlay = (
   if (arrivals) for (const t of arrivals) set(t.x, t.y, COLORS.arrival, hover?.x === t.x && hover?.y === t.y ? 0.92 : 0.66);
   if (!sel) return { hover: hoverInfo, reachCache: null };
 
-  const mine = sel.owner === state.currentPlayer && !state.winner && !isAiPlayer(state, state.currentPlayer);
+  const mine = sel.owner === state.currentPlayer && !state.winner && commandsHere(state, state.currentPlayer);
   const occupiedBy = new Map(state.regiments.map(r => [tileKey(r.x, r.y), r]));
 
   // Firing arc (shown for any selected unit so you can read enemy threats too).

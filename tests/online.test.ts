@@ -9,6 +9,7 @@ import { commandsIn } from '../src/game/commands';
 import { Order } from '../src/game/orders';
 import { Answer, View, newKey, openMatch } from '../src/net/client';
 import { Army, Seat } from '../src/net/protocol';
+import { typedOnline } from '../src/net/typed';
 import { firestoreStore } from '../server/firestore';
 import { Saved } from '../server/match';
 import { Options, startServer } from '../server/server';
@@ -245,6 +246,27 @@ describe('an order', { concurrency: true }, () => {
     assert.match(error(await host.order({ type: 'mv', unit: mine(host)[0].id, to: { x: 0, y: 0 } }))!, /./);
     assert.deepEqual([...host.seen.refusals, ...guest.seen.refusals], []);
     assert.deepEqual(guest.seen.battle!.battlefieldLogs, host.seen.battle!.battlefieldLogs);
+  });
+
+  test('can be typed, with others after it, which go out one by one up to the first that is refused', async () => {
+    const { host, guest } = await begin((await serve(newStore())).port);
+    const screen = (): GameState => ({ ...getInitialState(), ...host.view().match!.battle!, seat: 1, selectedUnitId: null, cliHistory: ['> ls'] });
+    const [a, b, c] = mine(host).filter(r => r.type === 'line_infantry').map(r => r.id);
+
+    const first = await typedOnline(host, screen(), `status\nent ${a}\nsel ${b}\nrtw ${b}\nmv ${c} 0:0\nent ${c}`);
+    assert.match(first.error!, /^Insufficient MP/);
+    assert.equal(first.state.selectedUnitId, b);
+    assert.deepEqual(first.cli.filter(line => line.startsWith('>')), ['> status', `> ent ${a}`, `> sel ${b}`, `> rtw ${b}`, `> mv ${c} 0:0`]);
+    assert.equal(first.state.cliHistory.at(-1), '> ls');
+    await guest.until('what came of it', v => v.match!.battle!.regiments.find(r => r.id === b)!.facing === 'west');
+    assert.deepEqual([a, c].map(id => guest.seen.battle!.regiments.find(r => r.id === id)!.isEntrenched), [true, false]);
+
+    const second = await typedOnline(host, { ...screen(), selectedUnitId: b }, `clear\nhold ${c}\nend\nent ${b}`);
+    assert.deepEqual([second.error, second.cleared, second.state.selectedUnitId, second.state.currentPlayer], [null, true, null, 2]);
+    assert.ok(!second.state.cliHistory.includes('> ls'));
+    assert.match((await typedOnline(host, screen(), `ent ${b}`)).error!, /^It is not your turn/);
+    host.close();
+    assert.match((await typedOnline(host, screen(), `ent ${b}`)).error!, /^The connection is lost/);
   });
 
   test('is seen and heard by both', async () => {

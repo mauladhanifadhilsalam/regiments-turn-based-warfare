@@ -6,6 +6,7 @@ import { buildLeaderboard } from '../game/leaderboard';
 import { GameMode } from '../game/types';
 import { LineKey } from './LineKey';
 import { ProviderIcon } from './ProviderIcon';
+import { Segmented } from './Segmented';
 import { AI_PROVIDERS } from '../ai/models';
 import { REASON_TEXT } from './BattleReport';
 
@@ -26,22 +27,6 @@ const General = ({ who, sub = true, wrap = false, end = false }: { who: GeneralI
       </span>
     )}
   </span>
-);
-
-const Segmented = <T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) => (
-  <div className="flex border border-[#141414]" role="radiogroup" aria-label={label}>
-    {options.map(([v, text]) => (
-      <button
-        key={v}
-        role="radio"
-        aria-checked={value === v}
-        onClick={() => onChange(v)}
-        className={'px-2.5 py-1.5 text-[10px] uppercase font-bold whitespace-nowrap ' + (value === v ? 'bg-[#141414] text-[#E4E3E0]' : 'bg-white hover:bg-[#141414]/10')}
-      >
-        {text}
-      </button>
-    ))}
-  </div>
 );
 
 /**

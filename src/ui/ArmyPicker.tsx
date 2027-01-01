@@ -5,15 +5,16 @@ import { TEAM } from './teamColors';
 const ORDER: ArmyDoctrine[] = ['balanced', 'national', 'guard', 'cavalry', 'light', 'artillery'];
 
 /** The starting armies one side may choose from, with the chosen one's order of battle. */
-export function ArmyPicker({ nation, player, value, onChange }: {
+export function ArmyPicker({ nation, whose, value, onChange }: {
   nation: Nation;
-  player: number;
+  /** For screen readers: "Player 1's" or "Your". */
+  whose: string;
   value: ArmyDoctrine;
   onChange: (doctrine: ArmyDoctrine) => void;
 }) {
   return (
     <div className="px-2 pb-2 space-y-1.5">
-      <div role="radiogroup" aria-label={`Player ${player}'s order of battle`} className="grid grid-cols-2 gap-1">
+      <div role="radiogroup" aria-label={`${whose} order of battle`} className="grid grid-cols-2 gap-1">
         {ORDER.filter(d => doctrinesFor(nation).includes(d)).map(d => (
           <button
             key={d}

@@ -30,6 +30,8 @@ export interface Reply {
   state: GameState;
   /** What was typed and what the game answered, in order. */
   cli: string[];
+  /** Whether what stood on the command line before is to go. */
+  cleared: boolean;
   /** The new lines of the battle log, in order. */
   log: string[];
   events: GameEvent[];
@@ -58,12 +60,13 @@ export const runCommands = (state: GameState, text: string, { roll, ...opts }: O
  */
 export function* commandsIn(state: GameState, text: string, opts: Options = {}): Generator<{ state: GameState; order: Order }, Reply, Refusal | Outcome<GameState>> {
   const cli: string[] = [], log: string[] = [], events: GameEvent[] = [];
-  let now = state, error: string | null = null;
+  let now = state, cleared = false, error: string | null = null;
 
   for (const { line, action, args } of linesOf(text)) {
     cli.push(`> ${line}`);
     if (action === 'clear') {
       now = { ...now, cliHistory: [], battlefieldLogs: [] };
+      cleared = true;
       cli.length = 0;
       continue;
     }
@@ -97,12 +100,12 @@ export function* commandsIn(state: GameState, text: string, opts: Options = {}):
     events.push(...done.events);
     cli.push(done.note);
     // The next player finds a clean command line, without what this one typed.
-    if (order.type === 'end') return { state: now, cli, log, events, error };
+    if (order.type === 'end') return { state: now, cli, cleared, log, events, error };
     if (now.winner) break;
   }
 
   if (error && !now.winner) now = { ...now, tally: bumpTally(now.tally, now.currentPlayer, { ordersRejected: 1 }) };
-  return { state: withReplies(now, cli), cli, log, events, error };
+  return { state: withReplies(now, cli), cli, cleared, log, events, error };
 }
 
 /** A screen with more on its command line: `lines` in order, the last of them on top. */

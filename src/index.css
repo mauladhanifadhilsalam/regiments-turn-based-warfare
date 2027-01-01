@@ -220,3 +220,24 @@
   80% { opacity: 1; }
   100% { opacity: 0; }
 }
+
+/* ---- Online play ------------------------------------------------------- */
+
+/* Short breaks in the line mend themselves: the strip and the note wait to see whether this is one before they take room. */
+.online-notice {
+  overflow: hidden;
+  animation: online-notice 0.25s 1s ease-out both;
+}
+
+@keyframes online-notice {
+  from { max-height: 0; }
+  to { max-height: 6rem; }
+}
+
+.online-sending {
+  animation: online-sending 0.2s 0.7s both;
+}
+
+@keyframes online-sending {
+  from { opacity: 0; }
+}

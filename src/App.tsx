@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
+import React, { Fragment, useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   Shield, 
@@ -71,23 +71,22 @@ import {
   X,
   Box,
   LayoutGrid,
-  Camera,
+  Handshake,
   type LucideIcon
 } from 'lucide-react';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
 import { Client } from "langsmith";
-import { Regiment, Tile, GameState, GameMode, UnitType, GameEvent, GameAnimation, AiConfig, Nation, ThinkingLevelSetting, ArmyDoctrine } from './game/types';
-import { getInitialState, getTerrainMpCost, isTargetInFiringLine, getZoCStatus, getTerrainDefenseBonus, advantages, rangeAt, canStrike, raiderOf, arrivalPlace, arrivalRule, arrivalTiles, choosesArrival, describeArrivals, hasJaegerAid, reinforcementProblem, atUnitLimit, SUPPLY_NODE_BONUS, reachOf, tileKey, NATIONS, nationOf, DEFAULT_NATIONS, NATION_LIST, chooseNation, doctrinesFor, isNation, isAiPlayer, aiPlayerOf, humanPlayerOf, VERSUS_AI_PLAYER, idleRegiments, describeIdle, COMMANDERS, DEFAULT_COMMANDERS, normalizeCommander, commanderOf, DOCTRINES, doctrineOf, isDoctrine, sideStats, victoryReason, randomSeed, normalizeSeed } from './game/engine';
-import { Order, withLog } from './game/orders';
-import { INFO_COMMANDS, givesOrders, orderOnScreen, runCommands } from './game/commands';
+import { Battle, Regiment, Tile, GameState, GameMode, UnitType, GameEvent, GameAnimation, AiConfig, Nation, ThinkingLevelSetting, ArmyDoctrine } from './game/types';
+import { getInitialState, getTerrainMpCost, isTargetInFiringLine, getZoCStatus, getTerrainDefenseBonus, advantages, rangeAt, canStrike, raiderOf, arrivalPlace, arrivalRule, arrivalTiles, choosesArrival, describeArrivals, hasJaegerAid, reinforcementProblem, atUnitLimit, SUPPLY_NODE_BONUS, reachOf, tileKey, NATIONS, nationOf, DEFAULT_NATIONS, NATION_LIST, chooseNation, doctrinesFor, isNation, isAiPlayer, aiPlayerOf, humanPlayerOf, VERSUS_AI_PLAYER, commandsHere, playerHere, idleRegiments, describeIdle, DEFAULT_COMMANDERS, normalizeCommander, commanderOf, DOCTRINES, doctrineOf, isDoctrine, sideStats, victoryReason, randomSeed, normalizeSeed } from './game/engine';
+import { Order, giveOrder, withLog } from './game/orders';
+import { INFO_COMMANDS, givesOrders, orderOnScreen, runCommands, withReplies } from './game/commands';
 import { UNITS, isAfloat, isCavalry, isGuns, isHeavyInfantry, mayField, unitTypesFor } from './game/units';
 import { AI_MODELS, AI_PROVIDERS, PROVIDERS, THINKING_LEVELS, describeModel, isOpenRouterId, keyPatch, modelPatch, resolveAiModel, thinkingLevelsFor } from './ai/models';
 import { AiSession, startAiSession } from './ai/session';
 import { Markdown, plainText } from './ui/Markdown';
 import { BattleReport, CasualtyPanel, MapPreview } from './ui/BattleReport';
-import { NationFlag } from './ui/NationFlag';
 import { BattleRecord, generalOf, loadBattles, recordBattle, saveBattle } from './game/history';
 import { startsCompact, useCompact } from './ui/useCompact';
 import { RecordsView } from './ui/RecordsView';
@@ -97,33 +96,21 @@ import { nationalBriefing } from './ai/national';
 import { TurnBanner } from './ui/TurnBanner';
 import { DispatchBubble } from './ui/DispatchBubble';
 import { CommanderPortrait } from './ui/CommanderPortrait';
-import { ArmyPicker } from './ui/ArmyPicker';
-import { PortraitEditor } from './ui/PortraitEditor';
-import { useCustomPortraits } from './ui/customPortraits';
+import { ArmyCard } from './ui/ArmyCard';
 import { ProviderIcon } from './ui/ProviderIcon';
 import { TEAM } from './ui/teamColors';
+import { MATCH_SERVER } from './net/address';
+import { Army } from './net/protocol';
+import { typedOnline } from './net/typed';
+import { LeaveBattle, LineNotice, LineOverBattle, TurnClock } from './ui/OnlineBattle';
+import { OnlineLobby } from './ui/OnlineLobby';
+import { useOnline } from './ui/useOnline';
 
 // The 3D battlefield (three.js) is code-split so the 2D view stays light.
 const BattlefieldView = lazy(() => import('./three/BattlefieldView'));
 
 /** The model menu's entry for typing in any OpenRouter model ID. */
 const CUSTOM_MODEL = '__custom';
-
-const NATION_BLURB: Record<Nation, string> = {
-  british: 'Redcoats · Foot Guards · Rifles · Royal Marines · Rocket Troop',
-  french: 'Imperial blue · Old and Young Guard · Voltigeurs · Hussards · Polish Lancers',
-  prussian: 'Prussian blue · Guard Grenadiers · Death\'s Head Hussars · Landwehr · Volunteer Jäger',
-  russian: 'Dark green · Pavlovsky Grenadiers · Yegers · Akhtyrka Hussars · Don Cossacks · Position Battery',
-  austrian: 'White coats · Hungarian Grenadiers · Jäger · Hessen-Homburg Hussars · O\'Reilly\'s Chevauxlegers · Grenzer · Cavalry Battery',
-  polish: 'The Duchy of Warsaw in navy and crimson · Grenadiers · Voltigeurs · 10th Hussars · Mounted Chasseurs · Krakusi · 14th Cuirassiers',
-  spanish: 'White coats of 1808 · Provincial Grenadiers · Volunteers of Catalonia · María Luisa Hussars · King\'s Dragoons · Garrochistas · Guerrilleros',
-  bavarian: 'Cornflower blue under the crested Raupenhelm · Leib Grenadiers · Light battalions · Hussars · Chevaulegers · Taxis Dragoons · Mountain Riflemen',
-  saxon: 'White coats and cocked hats of 1806 · Life Grenadier Guard · Schützen · Hussars · Prince Clemens\'s Chevaulegers · Garde du Corps · Zastrow Cuirassiers',
-  swedish: 'Blue and yellow under tall round hats · Life Grenadiers · Finnish Jägers · Mörner\'s Hussars · Småland Light Dragoons · Finnish Infantry · Wendes Horse Battery',
-  portuguese: 'Dark blue under the tall barretina · Grenadiers · Caçadores in brown · Legion of Light Troops · Alcântara Cavalry · Lusitanian Legion · Ordenança',
-  danish: 'Denmark and Norway in red over dark blue · Royal Foot Guard · Schleswig Jägers · Light-blue Hussars · Funen Light Dragoons · Gunboats · Norwegian Ski Battalion',
-  neapolitan: 'Murat\'s white and amaranth · Guard Grenadiers · Light infantry · Horse Velites · Cavalleggeri · Real Africano · Guards of Honour',
-};
 
 /** How each army's generals sound in character, for the switch in AI settings. */
 const VOICE_HINT: Record<Nation, string> = {
@@ -857,9 +844,6 @@ export default function App() {
   // The army each nation fields, kept per army like the commanders (combined arms by default).
   const [doctrineByNation, setDoctrineByNation] = useState(() =>
     savedByNation<ArmyDoctrine>('regiments.doctrines', (v, n) => (isDoctrine(v) && doctrinesFor(n).includes(v) ? v : 'balanced')));
-  // Generals the player gave a portrait, offered again by name; and whose portrait is being edited.
-  const customPortraits = useCustomPortraits();
-  const [portraitFor, setPortraitFor] = useState<Nation | null>(null);
   const aiTurnRef = useRef<{ turn: number, player: number } | null>(null);
   // Bumped when a battle is abandoned, so an AI turn still in flight stops touching the game.
   const battleRef = useRef(0);
@@ -912,11 +896,8 @@ export default function App() {
   /** The general chosen on the start screen for an army, or its best-known one. */
   const chosenCommander = (n: Nation) => normalizeCommander(commanderNames[n]) || DEFAULT_COMMANDERS[n];
 
-  /**
-   * Fresh battle on the map code from the start screen (or the one given), with the chosen
-   * armies. In Human vs AI the view starts from your side of the field.
-   */
-  const startGame = (mode: GameMode, aiConfigs: { [key: number]: AiConfig }, opts: { seed?: string; nations?: { [player: number]: Nation }; aiPlayer?: number; doctrines?: { [player: number]: ArmyDoctrine } } = {}) => {
+  /** Clears away what the last battle has left on the screen. An AI turn still in flight stops there. */
+  const clearScreen = () => {
     battleRef.current++;
     aiTurnRef.current = null;
     setIsAiThinking(false);
@@ -925,6 +906,14 @@ export default function App() {
     setAiStalled(false);
     setReportHidden(false);
     setRefusal(null);
+  };
+
+  /**
+   * Fresh battle on the map code from the start screen (or the one given), with the chosen
+   * armies. In Human vs AI the view starts from your side of the field.
+   */
+  const startGame = (mode: GameMode, aiConfigs: { [key: number]: AiConfig }, opts: { seed?: string; nations?: { [player: number]: Nation }; aiPlayer?: number; doctrines?: { [player: number]: ArmyDoctrine } } = {}) => {
+    clearScreen();
     const seed = opts.seed ?? (normalizeSeed(seedInput) || randomSeed());
     const aiPlayer = mode === 'versus' ? opts.aiPlayer ?? versusAiPlayer : undefined;
     const nations = opts.nations ?? chosenNations;
@@ -1027,7 +1016,8 @@ export default function App() {
 
   const rotateView = () => {
     setMapRotation(prev => (prev + 90) % 360);
-    addBattlefieldLog("Adjusting tactical view perspective.");
+    // Online the log belongs to both players.
+    if (!duel) addBattlefieldLog("Adjusting tactical view perspective.");
   };
 
   // The battle as it is at this moment, for orders to start from. A panel sliding off the screen still
@@ -1035,10 +1025,54 @@ export default function App() {
   const latest = useRef(gameState);
   latest.current = gameState;
 
+  // -- Online play ---------------------------------------------------------------------
+
+  /** The army a player last chose for a nation, and how the choice is remembered. */
+  const armyFor = (nation: Nation): Army => ({ nation, doctrine: doctrineByNation[nation], commander: chosenCommander(nation) });
+  const rememberArmy = ({ nation, doctrine, commander }: Army) => {
+    setChosenNations(c => chooseNation(c, 1, nation));
+    setDoctrineByNation(c => ({ ...c, [nation]: doctrine }));
+    setCommanderNames(c => ({ ...c, [nation]: commander }));
+  };
+
+  /** News from the match server: how the battle now stands, and what happened on the way. The first of a battle brings it onto the screen. */
+  const heard = (battle: Battle, seat: number, events: GameEvent[]) => {
+    const opens = latest.current.battleId !== battle.battleId;
+    if (opens) {
+      clearScreen();
+      setMapRotation(seat === 2 ? 180 : 0);
+    }
+    // Why the last command was refused may have been whose turn it was.
+    if (battle.currentPlayer !== latest.current.currentPlayer) setCommandError(null);
+    setGameState(s => playing({
+      ...(opens ? { ...getInitialState(), aiConfigs: s.aiConfigs } : s),
+      ...battle,
+      seat,
+      // As at any screen, whoever has ended their turn has nobody selected any more.
+      ...(s.currentPlayer === seat && battle.currentPlayer !== seat && { selectedUnitId: null }),
+    }, events));
+  };
+
+  const online = useOnline({ army: () => armyFor(chosenNations[1]), heard, refused: setRefusal });
+  // Whether the start screen is asked for a battle with a friend, and the battlefield for the way out of one.
+  const [withFriend, setWithFriend] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  /** The line to the opponent and what is known of them, while the battle on the screen is one online. */
+  const duel = gameState.gameMode === 'online' ? online.view : null;
+  // A link opened in the middle of another kind of battle, which would be lost if it gave way at once.
+  useEffect(() => {
+    if (online.invite && gameState.gameMode && !duel) setRefusal('A friend calls you to battle. Leave this one to join.');
+  }, [online.invite]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ------------------------------------------------------------------------------------
+
   const selectedUnit = gameState.regiments.find(r => r.id === gameState.selectedUnitId);
   const latestDispatch = gameState.monologueHistory[gameState.monologueHistory.length - 1];
-  // On an AI general's turn, and once the battle is won, a person can look over the field but not give orders.
-  const humanTurn = !isAiPlayer(gameState, gameState.currentPlayer);
+  // On an AI general's turn or an online opponent's, and once the battle is won, a person can look over the field but not give orders.
+  const aiTurn = isAiPlayer(gameState, gameState.currentPlayer);
+  const humanTurn = commandsHere(gameState, gameState.currentPlayer);
+  // The player whose supply and reinforcements are shown.
+  const here = playerHere(gameState);
   const mayOrder = humanTurn && !gameState.winner;
   const commandable = (r: Regiment | undefined): r is Regiment => !!r && mayOrder && r.owner === gameState.currentPlayer;
 
@@ -1091,9 +1125,16 @@ export default function App() {
   };
 
   /** Gives an order as a click or a button does. */
-  const order = (o: Order) => {
+  const order = async (o: Order) => {
     const now = latest.current;
-    if (isAiPlayer(now, now.currentPlayer)) return;
+    if (!commandsHere(now, now.currentPlayer)) return;
+    if (online.line) {
+      // What the rules forbid is refused on the spot, unless an earlier order is still on its way: then only the server knows how things stand.
+      const tried = online.line.view().sending ? null : giveOrder(now, o);
+      const answer = tried && 'error' in tried ? tried : await online.line.order(o);
+      if (answer) setRefusal('error' in answer ? answer.error : null);
+      return;
+    }
     const done = orderOnScreen(now, o);
     if ('error' in done) return setRefusal(done.error);
     setRefusal(null);
@@ -1172,12 +1213,23 @@ export default function App() {
     setCommandError(null);
   };
 
-  const executeCommand = (cmd: string) => {
+  const executeCommand = async (cmd: string) => {
     setCommandInput('');
     setRefusal(null);
     const now = latest.current;
-    if (isAiPlayer(now, now.currentPlayer) && givesOrders(cmd)) {
-      setCommandError(`The AI general commands Player ${now.currentPlayer} this turn. Only information commands (${INFO_COMMANDS.join(', ')}) work until it ends.`);
+    if (!commandsHere(now, now.currentPlayer) && givesOrders(cmd)) {
+      setCommandError(`${online.line ? 'It is your opponent\'s turn' : `The AI general commands Player ${now.currentPlayer} this turn`}. Only information commands (${INFO_COMMANDS.join(', ')}) work until it ends.`);
+      return;
+    }
+    if (online.line) {
+      // The battle itself has changed as the server told of it. Here it is only what was said and who was selected on the way,
+      // put to the screen as it is by now: the player may have clicked or typed something else meanwhile.
+      const { state: { selectedUnitId }, cli, cleared, error } = await typedOnline(online.line, now, cmd, exportLogs);
+      setCommandError(error);
+      setGameState(s => ({
+        ...withReplies(cleared ? { ...s, cliHistory: [] } : s, cli),
+        ...(selectedUnitId !== now.selectedUnitId && { selectedUnitId }),
+      }));
       return;
     }
     const { state, events, error } = runCommands(now, cmd, { exportLogs });
@@ -1484,27 +1536,25 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
     setAiStalled(false);
   };
 
-  // Abandons the battle and returns to the start screen. An AI turn still in flight stops
-  // there, and the AI settings (keys included) carry over to the next battle.
+  // Leaves the battle for the start screen. The AI settings (keys included) carry over to the next one,
+  // and a battle online that is not over can be returned to.
   const resetGame = () => {
-    battleRef.current++;
-    aiTurnRef.current = null;
-    setIsAiThinking(false);
-    setDispatchClosedAt(0);
-    setAiPaused(false);
-    setAiStalled(false);
-    setReportHidden(false);
+    clearScreen();
+    if (online.line) online.leave();
+    setWithFriend(false);
+    setLeaving(false);
     setSeedInput(randomSeed());
     setGameState(prev => ({ ...getInitialState(), aiConfigs: prev.aiConfigs }));
   };
 
   const abandonBattle = () => {
-    if (window.confirm('Abandon this battle and return to the start screen?')) resetGame();
+    if (duel && !gameState.winner) setLeaving(true);
+    else if (duel || window.confirm('Abandon this battle and return to the start screen?')) resetGame();
   };
 
-  // Each finished battle is recorded once, so rematches on the same map can be compared.
+  // Each finished battle is recorded once, so rematches on the same map can be compared. (Those online are not, so far.)
   useEffect(() => {
-    if (!gameState.winner || battleHistory.some(b => b.battleId === gameState.battleId)) return;
+    if (!gameState.winner || duel || battleHistory.some(b => b.battleId === gameState.battleId)) return;
     const record = recordBattle(gameState);
     if (record) setBattleHistory(saveBattle(record));
   }, [gameState.winner, gameState.battleId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1545,6 +1595,9 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
   };
 
   if (gameState.gameMode === null) {
+    if (withFriend || online.invite || online.line) {
+      return <OnlineLobby online={online} armyFor={armyFor} onArmy={rememberArmy} notice={refusal} onBack={() => { online.leave(); setWithFriend(false); }} />;
+    }
     return (
       <div className="fixed inset-0 bg-[#E4E3E0] flex overflow-y-auto z-50 p-3 sm:p-8">
         {/* m-auto centres the card when it fits and lets it scroll from the top when it does not (a phone held sideways) */}
@@ -1558,92 +1611,28 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {[1, 2].map(player => {
                 const n = chosenNations[player];
-                const roll = () => {
-                  const others = COMMANDERS[n].filter(c => c !== normalizeCommander(commanderNames[n]));
-                  setCommanderNames(c => ({ ...c, [n]: others[Math.floor(Math.random() * others.length)] }));
-                };
+                const rename = (name: string) => setCommanderNames(c => ({ ...c, [n]: name }));
                 return (
-                  <div key={player} className="border border-[#141414]/15">
-                    <div className="p-2 pb-1 space-y-1.5">
-                      <p className="text-[10px] font-mono uppercase opacity-60">Player {player} commands</p>
-                      {/* The first four armies share a row, the rest follow in threes: thirteen leave no gap */}
-                      <div className="grid grid-cols-12 gap-1" role="radiogroup" aria-label={`Player ${player}'s army`}>
-                        {NATION_LIST.map((k, i) => {
-                          const taken = k === chosenNations[3 - player];
-                          return (
-                            <button
-                              key={k}
-                              role="radio"
-                              aria-checked={n === k}
-                              onClick={() => setChosenNations(c => chooseNation(c, player, k))}
-                              title={taken ? `Player ${3 - player} commands the ${NATIONS[k].people}: choose them to swap sides` : `Command the ${NATIONS[k].people}`}
-                              className={cn(
-                                "py-1.5 border-2 flex flex-col items-center gap-1 transition-colors",
-                                i < 4 ? "col-span-3" : "col-span-4",
-                                n === k ? TEAM[k].pick : "border-[#141414]/15 hover:border-[#141414]/60"
-                              )}
-                            >
-                              <NationFlag nation={k} className={taken ? 'opacity-40' : undefined} />
-                              <span className={cn("text-[10px] font-bold uppercase tracking-tight leading-none", taken && "opacity-50")}>{NATIONS[k].adjective}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <p className="text-[9px] font-mono uppercase opacity-60 leading-snug">{NATION_BLURB[n]}</p>
-                    </div>
-                    <div className="flex items-center gap-2 pl-2 pr-1 py-1.5">
-                      <button
-                        onClick={() => setPortraitFor(n)}
-                        className="relative shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#141414] focus-visible:ring-offset-2"
-                        aria-label={`Change ${chosenCommander(n)}'s portrait`}
-                        title="Change the portrait"
-                      >
-                        <CommanderPortrait name={chosenCommander(n)} nation={n} size={36} />
-                        <span className="absolute -bottom-1 -right-1 w-[18px] h-[18px] rounded-full bg-[#141414] text-[#E4E3E0] border-2 border-white flex items-center justify-center" aria-hidden>
-                          <Camera size={9} />
-                        </span>
-                      </button>
-                      <input
-                        list={`commanders-${n}`}
-                        value={commanderNames[n]}
-                        onChange={e => setCommanderNames(c => ({ ...c, [n]: e.target.value.slice(0, 40) }))}
-                        onBlur={() => setCommanderNames(c => ({ ...c, [n]: normalizeCommander(c[n]) || DEFAULT_COMMANDERS[n] }))}
-                        placeholder={DEFAULT_COMMANDERS[n]}
-                        aria-label={`${NATIONS[n].adjective} commander`}
-                        // Smaller type for the longest names, so that they fit the field.
-                        className={cn(
-                          "flex-1 min-w-0 bg-transparent font-serif italic py-1 outline-none focus:underline",
-                          commanderNames[n].length > 21 ? "text-base" : "text-lg",
-                          commanderNames[n].length > 17 && "max-[340px]:text-sm"
-                        )}
-                      />
-                      <datalist id={`commanders-${n}`}>
-                        {[...COMMANDERS[n], ...customPortraits.filter(c => c.nation === n && !COMMANDERS[n].includes(c.name)).map(c => c.name)].map(c => <option key={c} value={c} />)}
-                      </datalist>
-                      <button
-                        onClick={roll}
-                        className="h-9 w-9 shrink-0 flex items-center justify-center hover:bg-[#141414] hover:text-[#E4E3E0] transition-colors"
-                        title={`Another ${NATIONS[n].adjective} commander of the period`}
-                        aria-label={`Another ${NATIONS[n].adjective} commander`}
-                      >
-                        <Shuffle size={14} />
-                      </button>
-                    </div>
-                    <ArmyPicker nation={n} player={player} value={doctrineByNation[n]} onChange={d => setDoctrineByNation(c => ({ ...c, [n]: d }))} />
-                  </div>
+                  <Fragment key={player}>
+                    <ArmyCard
+                      title={`Player ${player} commands`}
+                      whose={`Player ${player}'s`}
+                      nation={n}
+                      taken={{ nation: chosenNations[3 - player], note: people => `Player ${3 - player} commands the ${people}: choose them to swap sides`, open: true }}
+                      onNation={k => setChosenNations(c => chooseNation(c, player, k))}
+                      name={commanderNames[n]}
+                      onName={rename}
+                      onGeneral={rename}
+                      doctrine={doctrineByNation[n]}
+                      onDoctrine={d => setDoctrineByNation(c => ({ ...c, [n]: d }))}
+                    />
+                  </Fragment>
                 );
               })}
             </div>
             <p className="text-[10px] font-mono text-center opacity-50">
               Choosing the other side's army swaps the two. Pick a marshal or general of the period, or type any name and tap the portrait to give them your own. The armies cost about the same; an AI general fights to its army's strengths.
             </p>
-            {portraitFor && (
-              <PortraitEditor
-                name={chosenCommander(portraitFor)}
-                nation={portraitFor}
-                onClose={() => setPortraitFor(null)}
-              />
-            )}
           </div>
 
           <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-5 border border-[#141414]/15 p-4">
@@ -1679,7 +1668,7 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className={cn("grid grid-cols-1 gap-4", MATCH_SERVER ? "sm:grid-cols-2" : "sm:grid-cols-3")}>
             <button 
               onClick={() => startGame('manual', gameState.aiConfigs)}
               className="p-4 sm:p-6 [@media(max-height:560px)]:p-3 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] transition-all flex flex-col items-center gap-3 sm:gap-4 group"
@@ -1712,6 +1701,19 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
                 <p className="text-[10px] uppercase opacity-50 font-mono mt-1">Watch AI Generals battle</p>
               </div>
             </button>
+
+            {MATCH_SERVER && (
+              <button 
+                onClick={() => setWithFriend(true)}
+                className="p-4 sm:p-6 [@media(max-height:560px)]:p-3 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] transition-all flex flex-col items-center gap-3 sm:gap-4 group"
+              >
+                <Handshake size={44} className="group-hover:scale-110 transition-transform" />
+                <div className="text-center">
+                  <h2 className="text-lg font-bold uppercase">Play a friend</h2>
+                  <p className="text-[10px] uppercase opacity-50 font-mono mt-1">Each on your own device, by private link</p>
+                </div>
+              </button>
+            )}
           </div>
           
           <AiConfigModal 
@@ -1766,13 +1768,13 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
               {commanderOf(gameState, gameState.currentPlayer)}
             </p>
             <p className="text-[9px] font-mono uppercase opacity-70 whitespace-nowrap flex items-center gap-1">
-              {!humanTurn
+              {aiTurn
                 ? <><ProviderIcon provider={resolveAiModel(gameState.aiConfigs[gameState.currentPlayer]).provider} model={resolveAiModel(gameState.aiConfigs[gameState.currentPlayer]).model} size={10} className={isAiThinking ? 'animate-pulse' : ''} /> {describeModel(gameState.aiConfigs[gameState.currentPlayer])}</>
-                : `P${gameState.currentPlayer} · ${NATIONS[nationOf(gameState, gameState.currentPlayer)].adjective}${gameState.gameMode === 'versus' ? ' · your command' : ''}`}
+                : `P${gameState.currentPlayer} · ${NATIONS[nationOf(gameState, gameState.currentPlayer)].adjective}${gameState.gameMode === 'versus' ? ' · your command' : duel ? (humanTurn ? ' · your command' : ' · your opponent') : ''}`}
             </p>
           </div>
           {[
-            { label: 'Supply', value: String(gameState.supply[gameState.currentPlayer]), cls: side(gameState.currentPlayer).textSoft },
+            { label: 'Supply', value: String(gameState.supply[here]), cls: side(here).textSoft },
             { label: 'Center', value: gameState.capturePointOwner ? `${gameState.capturePointTurns}/5` : '---', cls: gameState.capturePointOwner ? side(gameState.capturePointOwner).text : 'opacity-30' },
             { label: 'Turn', value: String(gameState.turn), cls: '' },
           ].map(st => (
@@ -1782,7 +1784,13 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
             </div>
           ))}
         </div>
-        {aiStalled && !humanTurn && !gameState.winner && (
+        {duel?.ends && !gameState.winner && (
+          <div className="leading-tight shrink-0 text-center">
+            <p className="text-[8px] uppercase font-mono opacity-50">Time</p>
+            <p className="text-sm font-bold font-mono"><TurnClock ends={duel.ends} mine={humanTurn} /></p>
+          </div>
+        )}
+        {aiStalled && aiTurn && !gameState.winner && (
           <button onClick={retryAiTurn} className="h-9 px-2 border border-red-700 text-red-700 text-[9px] font-bold uppercase flex items-center gap-1 shrink-0" title="The AI general's turn failed. Run it again.">
             <RotateCcw size={14} /> Retry
           </button>
@@ -1820,11 +1828,13 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
                   </button>
                 ))}
               </div>
-              <button onClick={() => { setShowAiConfig(true); setMenuOpen(false); }} className="w-full py-2.5 px-3 border border-[#141414] bg-white text-[10px] uppercase font-bold flex items-center gap-2">
-                <Settings size={14} /> AI settings
-              </button>
+              {!duel && (
+                <button onClick={() => { setShowAiConfig(true); setMenuOpen(false); }} className="w-full py-2.5 px-3 border border-[#141414] bg-white text-[10px] uppercase font-bold flex items-center gap-2">
+                  <Settings size={14} /> AI settings
+                </button>
+              )}
               <button onClick={() => { setMenuOpen(false); abandonBattle(); }} className="w-full py-2.5 px-3 border border-[#141414] bg-white text-[10px] uppercase font-bold flex items-center gap-2">
-                <RotateCcw size={14} /> Abandon battle
+                <RotateCcw size={14} /> {duel ? 'Leave battle' : 'Abandon battle'}
               </button>
             </div>
           </>
@@ -1884,17 +1894,19 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
             >
               <Terminal size={14} /> {isRightSidebarOpen ? 'Hide HUD' : 'Show HUD'}
             </button>
-            <button 
-              onClick={() => setShowAiConfig(true)}
-              className="p-2 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] transition-colors flex items-center gap-2 text-[10px] uppercase font-bold tracking-tighter"
-              title="AI Settings"
-            >
-              <Settings size={14} /> AI Settings
-            </button>
+            {!duel && (
+              <button 
+                onClick={() => setShowAiConfig(true)}
+                className="p-2 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] transition-colors flex items-center gap-2 text-[10px] uppercase font-bold tracking-tighter"
+                title="AI Settings"
+              >
+                <Settings size={14} /> AI Settings
+              </button>
+            )}
           </div>
           <div className="text-right">
             <p className="text-[10px] uppercase opacity-50 font-mono italic">Supply</p>
-            <p className={cn("text-xl font-bold font-mono", side(gameState.currentPlayer).textSoft)}>{gameState.supply[gameState.currentPlayer]}</p>
+            <p className={cn("text-xl font-bold font-mono", side(here).textSoft)}>{gameState.supply[here]}</p>
           </div>
           <div className="text-right">
             <p className="text-[10px] uppercase opacity-50 font-mono italic">Capture Point</p>
@@ -1909,6 +1921,12 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
             <p className="text-[10px] uppercase opacity-50 font-mono italic">Current Turn</p>
             <p className="text-xl font-bold font-mono">{gameState.turn}</p>
           </div>
+          {duel?.ends && !gameState.winner && (
+            <div className="text-right">
+              <p className="text-[10px] uppercase opacity-50 font-mono italic">Time left</p>
+              <p className="text-xl font-bold font-mono"><TurnClock ends={duel.ends} mine={humanTurn} /></p>
+            </div>
+          )}
           <div className="text-right">
             <p className="text-[10px] uppercase opacity-50 font-mono italic">Player {gameState.currentPlayer} · {NATIONS[nationOf(gameState, gameState.currentPlayer)].adjective}</p>
             <p className={cn(
@@ -1917,12 +1935,12 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
             )}>
               {commanderOf(gameState, gameState.currentPlayer)}
             </p>
-            {gameState.gameMode === 'versus' && humanTurn && (
+            {(gameState.gameMode === 'versus' || duel) && !aiTurn && (
               <p className="text-[9px] uppercase font-mono tracking-wider opacity-60 flex items-center justify-end gap-1 whitespace-nowrap">
-                <Users size={10} /> Your command
+                <Users size={10} /> {humanTurn ? 'Your command' : 'Your opponent'}
               </p>
             )}
-            {!humanTurn && (() => {
+            {aiTurn && (() => {
               const ai = resolveAiModel(gameState.aiConfigs[gameState.currentPlayer]);
               return (
                 <p className="text-[9px] uppercase font-mono tracking-wider opacity-70 flex items-center justify-end gap-1 whitespace-nowrap">
@@ -1931,7 +1949,7 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
               );
             })()}
           </div>
-          {aiStalled && !humanTurn && !gameState.winner && (
+          {aiStalled && aiTurn && !gameState.winner && (
             <button
               onClick={retryAiTurn}
               className="px-3 py-2 border border-red-700 text-red-700 text-[10px] font-bold uppercase tracking-widest flex items-center gap-2 hover:bg-red-700 hover:text-white transition-colors"
@@ -1956,14 +1974,16 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
           <button 
             onClick={abandonBattle}
             className="p-2 border border-[#141414] hover:bg-[#141414] hover:text-[#E4E3E0] transition-colors"
-            title="Abandon this battle and return to the start screen"
-            aria-label="Abandon this battle and return to the start screen"
+            title={duel ? 'Leave this battle' : 'Abandon this battle and return to the start screen'}
+            aria-label={duel ? 'Leave this battle' : 'Abandon this battle and return to the start screen'}
           >
             <RotateCcw size={18} />
           </button>
         </div>
       </header>
       )}
+
+      {duel && !gameState.winner && <LineNotice view={duel} onClaim={() => online.line!.claim()} />}
 
       <main className="flex-1 flex overflow-hidden relative">
         {/* The latest AI dispatch, as a speech bubble from its general beside the HUD column:
@@ -2193,16 +2213,16 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
                 <section>
                   <h2 className="text-[11px] uppercase tracking-widest opacity-50 font-serif italic mb-4">Reinforcements</h2>
                   <div className="grid grid-cols-1 gap-2">
-                    {unitTypesFor(nationOf(gameState, gameState.currentPlayer)).map(type => (
+                    {unitTypesFor(nationOf(gameState, here)).map(type => (
                       <button
                         key={type}
                         onClick={() => handleReinforce(type)}
-                        disabled={!mayOrder || gameState.supply[gameState.currentPlayer] < UNITS[type].cost || atUnitLimit(gameState.regiments, gameState.currentPlayer, type)}
+                        disabled={!mayOrder || gameState.supply[here] < UNITS[type].cost || atUnitLimit(gameState.regiments, here, type)}
                         title={[traitDetail(type), UNITS[type].limit && `At most ${UNITS[type].limit} in the field at once.`].filter(Boolean).join(' ') || undefined}
                         aria-pressed={choosesArrival(type) ? placingType === type : undefined}
                         className={cn("p-2 border border-[#141414] text-[10px] uppercase font-bold flex justify-between items-center hover:bg-[#141414] hover:text-[#E4E3E0] disabled:opacity-30 transition-all", placingType === type && "bg-[#141414] text-[#E4E3E0]")}
                       >
-                        <span className="text-left">{UNITS[type].label}{UNITS[type].limit ? <span className="font-mono font-normal opacity-60"> {gameState.regiments.filter(r => r.owner === gameState.currentPlayer && r.type === type).length}/{UNITS[type].limit}</span> : null}</span>
+                        <span className="text-left">{UNITS[type].label}{UNITS[type].limit ? <span className="font-mono font-normal opacity-60"> {gameState.regiments.filter(r => r.owner === here && r.type === type).length}/{UNITS[type].limit}</span> : null}</span>
                         <span className="font-mono">{UNITS[type].cost} S</span>
                       </button>
                     ))}
@@ -2441,7 +2461,7 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
             <BattleReport
               state={gameState}
               history={battleHistory}
-              onRematch={rematch}
+              onRematch={duel ? undefined : rematch}
               onExport={exportReport}
               onViewField={() => { setReportHidden(true); if (compact) closePanels(); }}
               onNewCampaign={resetGame}
@@ -2632,6 +2652,8 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
                   >
                     {humanTurn ? (
                       <>End Turn <ChevronRight size={20} className="group-hover:translate-x-1 transition-transform" /></>
+                    ) : duel ? (
+                      'Opponent\'s Turn'
                     ) : (
                       <><Cpu size={18} /> AI's Turn</>
                     )}
@@ -2661,6 +2683,14 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
       {refusal && !placing && (
         <p className="fixed left-1/2 -translate-x-1/2 top-32 z-[70] w-max max-w-[min(26rem,calc(100vw-1rem))] pointer-events-none bg-[#E4E3E0] border-2 border-[#141414] shadow-2xl px-3 py-2 text-[11px] leading-snug text-red-800" role="status">{refusal}</p>
       )}
+
+      {duel?.sending && !refusal && !placing && (
+        <p className="online-sending fixed left-1/2 -translate-x-1/2 top-32 z-[70] pointer-events-none bg-[#E4E3E0] border-2 border-[#141414] shadow-2xl px-3 py-2 text-[11px] leading-snug">Your order is on its way…</p>
+      )}
+      {duel && leaving && !gameState.winner && (
+        <LeaveBattle view={duel} onStay={() => setLeaving(false)} onLeave={resetGame} onResign={() => { online.line!.resign(); setLeaving(false); }} />
+      )}
+      {duel?.line === 'over' && !gameState.winner && <LineOverBattle why={duel.why} onReturn={online.line!.comeBack} onLeave={resetGame} />}
 
       {/* Phone command bar: the panels, the selected regiment's orders and End Turn, within thumb's reach */}
       {compact && (
@@ -2704,7 +2734,7 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
               </>
             ) : (
               <p className="text-[10px] font-mono uppercase opacity-50 px-1 truncate">
-                {humanTurn ? 'Tap a regiment to give it orders' : "The AI general is moving"}
+                {humanTurn ? 'Tap a regiment to give it orders' : duel ? 'Your opponent is moving' : "The AI general is moving"}
               </p>
             )}
           </div>
@@ -2727,7 +2757,7 @@ Reply with a short dispatch (2-5 sentences: your plan for this turn), then ONE c
             disabled={!mayOrder}
             className="h-10 px-4 ml-auto sm:ml-0 bg-[#141414] text-[#E4E3E0] text-[10px] uppercase font-bold tracking-widest flex items-center gap-1.5 disabled:opacity-40"
           >
-            {humanTurn ? <>End turn <ChevronRight size={14} /></> : <><Cpu size={14} /> AI's turn</>}
+            {humanTurn ? <>End turn <ChevronRight size={14} /></> : duel ? 'Their turn' : <><Cpu size={14} /> AI's turn</>}
           </button>
         </nav>
       )}

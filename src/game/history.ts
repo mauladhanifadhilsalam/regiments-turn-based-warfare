@@ -54,11 +54,11 @@ const KEY = 'regiments.battles';
 /** About 1 KB each, so this stays well inside the browser's storage quota. */
 export const RECORD_LIMIT = 1000;
 
-/** Who commands a side: "You" or "Human", or the AI general's model and thinking level. */
+/** Who commands a side: "You", "Human" or online "Opponent", or the AI general's model and thinking level. */
 export const generalOf = (state: GameState, player: number) =>
-  isAiPlayer(state, player)
-    ? describeModel(state.aiConfigs[player])
-    : state.gameMode === 'versus' ? 'You' : 'Human';
+  isAiPlayer(state, player) ? describeModel(state.aiConfigs[player])
+  : state.gameMode === 'online' ? (player === state.seat ? 'You' : 'Opponent')
+  : state.gameMode === 'versus' ? 'You' : 'Human';
 
 const generalInfo = (state: GameState, player: number): GeneralInfo => {
   if (!isAiPlayer(state, player)) return { kind: 'human', label: generalOf(state, player) };

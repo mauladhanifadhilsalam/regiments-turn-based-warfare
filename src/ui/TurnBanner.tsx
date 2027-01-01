@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { modelName, resolveAiModel } from '../ai/models';
-import { NATIONS, commanderOf, isAiPlayer, nationOf } from '../game/engine';
+import { NATIONS, commanderOf, commandsHere, isAiPlayer, nationOf } from '../game/engine';
 import { GameState } from '../game/types';
 import { ProviderIcon } from './ProviderIcon';
 import { CommanderPortrait } from './CommanderPortrait';
@@ -64,7 +64,7 @@ export function TurnBanner({ state, compact = false }: { state: GameState; compa
           </>
         ) : (
           <span>
-            <span className="font-bold">{commander}</span> {state.gameMode === 'versus' ? 'awaits your orders' : 'takes command'}
+            <span className="font-bold">{commander}</span> {state.gameMode !== 'manual' && commandsHere(state, banner.player) ? 'awaits your orders' : 'takes command'}
           </span>
         )}
       </div>
