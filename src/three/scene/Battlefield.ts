@@ -14,7 +14,7 @@ import { setGroundSharpness } from '../materials/groundTextures';
 import { BattleAudio } from './audio';
 import { CameraRig } from './CameraRig';
 import { Effects } from './effects';
-import { HoverInfo, Reach, paintOverlay } from './highlights';
+import { HoverInfo, ReachCache, paintOverlay } from './highlights';
 import { PostFx } from './postfx';
 
 export interface BattlefieldOptions {
@@ -66,7 +66,7 @@ export class Battlefield {
   private mouseDirty = false;
   private arrivals: { x: number; y: number }[] | null = null;
   private overlayDirty = true;
-  private reachCache: { id: string; sig: string; reach: Reach } | null = null;
+  private reachCache: ReachCache | null = null;
   private down: { x: number; y: number; button: number; t: number; clicks?: number } | null = null;
   /** The last click on a card, and the tile of its regiment. */
   private card: { x: number; y: number; e: MouseEvent } | null = null;

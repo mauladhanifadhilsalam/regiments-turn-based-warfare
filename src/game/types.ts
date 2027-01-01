@@ -54,8 +54,8 @@ export interface Tile {
 
 export type AnimationType = 'attack' | 'move' | 'entrench' | 'box_formation' | 'palisade' | 'damage' | 'gauntlet' | 'notice';
 
-export interface GameAnimation {
-  id: string;
+/** Something that happened on the field, for both views of it to play. */
+export interface GameEvent {
   type: AnimationType;
   fromX: number;
   fromY: number;
@@ -76,6 +76,11 @@ export interface GameAnimation {
   text?: string;
   /** 'notice': the regiment there is not routed but taken: how many of its men laid down their arms (0 where only its guns fell into enemy hands). */
   captured?: number;
+}
+
+/** An event as one screen plays it: once, for a moment after it arrived there. */
+export interface GameAnimation extends GameEvent {
+  id: string;
   timestamp: number;
 }
 
@@ -154,19 +159,18 @@ export interface TurnSnapshot {
   regiments: { [player: number]: number };
 }
 
-export interface GameState {
+/** A battle: all that the rules read or change, and both sides may know. */
+export interface Battle {
   map: Tile[][];
   regiments: Regiment[];
   turn: number;
   currentPlayer: number;
-  selectedUnitId: string | null;
   winner: number | null;
-  animations: GameAnimation[];
   supply: { [key: number]: number };
   capturePointOwner: number | null;
   capturePointTurns: number;
+  /** What happened, the newest line first. */
   battlefieldLogs: string[];
-  cliHistory: string[];
   /**
    * 'manual': people command both armies. 'ai': an LLM general commands each army.
    * 'versus': a person commands Player 1 against an LLM general commanding Player 2.
@@ -181,8 +185,6 @@ export interface GameState {
   startedAt: number;
   tally: { [player: number]: SideTally };
   timeline: TurnSnapshot[];
-  aiConfigs: { [key: number]: AiConfig };
-  monologueHistory: MonologueEntry[];
   nations: { [player: number]: Nation };
   /** The name each player's general goes by, e.g. "General Wellington". */
   commanders?: { [player: number]: string };
@@ -190,4 +192,16 @@ export interface GameState {
   doctrines?: { [player: number]: ArmyDoctrine };
   /** Highest number handed out per id prefix ("p1-l": 7), so reinforcement ids are never reused. */
   idCounters?: Record<string, number>;
+}
+
+/**
+ * A battle at one screen, with what stays there: who is selected, what is playing, what was
+ * typed, and the AI generals' keys and plans. The rules have no part in it (see `orders.ts`).
+ */
+export interface GameState extends Battle {
+  selectedUnitId: string | null;
+  animations: GameAnimation[];
+  cliHistory: string[];
+  aiConfigs: { [key: number]: AiConfig };
+  monologueHistory: MonologueEntry[];
 }
