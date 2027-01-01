@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "server": "tsx server/main.ts",
+    "build:server": "esbuild server/main.ts --bundle --platform=node --target=node22 --format=cjs --outfile=build/server.cjs",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "test": "tsx --test"

@@ -111,6 +111,8 @@ function Doorway({ invite, open }: { invite: string | null; open: (code?: string
           <button type="submit" disabled={!code} className={button('plain')}>Join</button>
         </div>
       </form>
+
+      <p className={SMALL}>The match server keeps a battle, with the names you give your generals, for a week after its last order. It asks for no account, and is never sent your API keys.</p>
     </>
   );
 }

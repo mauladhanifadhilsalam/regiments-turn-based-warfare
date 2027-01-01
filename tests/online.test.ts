@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import net from 'node:net';
 import { after, describe, test } from 'node:test';
 import { Firestore } from '@google-cloud/firestore';
-import { WebSocket as OtherProgram } from 'ws';
+import { ClientOptions, WebSocket as OtherProgram } from 'ws';
 import { Battle, GameEvent, GameState } from '../src/game/types';
 import { Dice, getInitialState, seededRandom } from '../src/game/engine';
 import { commandsIn } from '../src/game/commands';
@@ -13,7 +13,7 @@ import { typedOnline } from '../src/net/typed';
 import { firestoreStore } from '../server/firestore';
 import { Saved } from '../server/match';
 import { Options, startServer } from '../server/server';
-import { Store, memoryStore } from '../server/store';
+import { Kept, Store, memoryStore } from '../server/store';
 import { turnOf } from './bot';
 
 /*
@@ -71,10 +71,10 @@ const cable = async (ports: number[], luck: Dice) => {
 };
 
 /** A player at a page that is in no less of a hurry. */
-const sitDown = (port: number, more: { code?: string; army?: Army; key?: string } = {}) => {
+const sitDown = (port: number, { key = newKey(), ...more }: { code?: string; army?: Army; key?: string } = {}) => {
   const seen = { battle: null as Battle | null, seat: 1 as Seat, events: [] as GameEvent[], refusals: [] as string[] };
   const line = openMatch({
-    server: `ws://127.0.0.1:${port}/play`, key: newKey(), army: more.code ? BRITISH : FRENCH, ...more,
+    server: `ws://127.0.0.1:${port}/play`, key, army: more.code ? BRITISH : FRENCH, ...more,
     heard: (battle, seat, events) => { Object.assign(seen, { battle, seat }); seen.events.push(...events); },
     refused: why => { seen.refusals.push(why); },
     patience: { ask: 200, answer: 200, soon: 50, pause: 2, longest: 40, held: 0 },
@@ -87,7 +87,7 @@ const sitDown = (port: number, more: { code?: string; army?: Army; key?: string 
     const stop = line.watch(look);
     look();
   });
-  return { ...line, seen, until };
+  return { ...line, key, seen, until };
 };
 type Player = ReturnType<typeof sitDown>;
 
@@ -135,27 +135,33 @@ const play = async (p: Player, luck: Dice, lastTurn: number) => {
   }
 };
 
-/** A store as slow as one across a network, where now and then a save is lost, or only the word that it was made. */
-const shaky = (store: Store, luck: Dice): Store => ({
-  ...store,
-  save: async (match, version) => {
-    await pause(luck() * 2);
-    if (luck() < 0.01) throw new Error('lost before it was saved');
-    const kept = await store.save(match, version);
-    if (luck() < 0.01) throw new Error('lost after it was saved');
-    return kept;
-  },
-  watch: (code, see, fail) => store.watch(code, kept => { setTimeout(see, luck() * 4, kept); }, fail),
-});
+/** A store as slow as one across a network, where now and then a save is lost, or only the word that it was made. `noted` is shown every match that comes out of it. */
+const shaky = (store: Store, luck: Dice, noted: (match: Saved) => void): Store => {
+  const shown = (kept: Kept | null) => { if (kept) noted(kept.match); return kept; };
+  return {
+    ...store,
+    load: async code => shown(await store.load(code)),
+    save: async (match, version) => {
+      await pause(luck() * 2);
+      if (luck() < 0.01) throw new Error('lost before it was saved');
+      const kept = shown(await store.save(match, version));
+      if (luck() < 0.01) throw new Error('lost after it was saved');
+      return kept;
+    },
+    watch: (code, see, fail) => store.watch(code, kept => { setTimeout(see, luck() * 4, kept); }, fail),
+  };
+};
 
 describe('two players at two pages', { concurrency: true }, () => {
   for (const map of ['CABLES', 'POSTRIDER']) {
     test(`fight a whole battle on ${map} through two servers, over lines that keep breaking`, { timeout: 60_000 }, async () => {
-      const luck = seededRandom(map), store = newStore(), saves = { last: null as Saved | null };
-      const servers = await Promise.all([1, 2].map(() => serve(shaky(store, luck), { report: () => {} })));
+      const luck = seededRandom(map), store = newStore(), saves = { last: null as Saved | null, orders: new Map<number, Seat>() };
+      // Each change makes the match a new one, with the next number. These are the ones made by an order, and whose it was.
+      const noted = ({ seq, news: { by } }: Saved) => { if (by) saves.orders.set(seq, by); };
+      const servers = await Promise.all([1, 2].map(() => serve(shaky(store, luck, noted), { report: () => {} })));
       const wires = await Promise.all([1, 2].map(() => cable(servers.map(s => s.port), luck)));
       const { host, guest, code } = await begin(wires[0].port, wires[1].port);
-      closing.pages.push(store.watch(code, ({ match }) => { saves.last = match; }, () => {}));
+      closing.pages.push(store.watch(code, ({ match }) => { saves.last = match; noted(match); }, () => {}));
 
       let cuts = 0;
       const storm = setInterval(() => { wires[Math.floor(luck() * 2)].cut(); cuts++; }, 60);
@@ -166,7 +172,7 @@ describe('two players at two pages', { concurrency: true }, () => {
       assert.ok(cuts > 5, `only ${cuts} cuts`);
       assert.ok(counts[0] + counts[1] > 150, `only ${counts} orders`);
       // Each order exactly once, and the same battle everywhere.
-      assert.deepEqual([saves.last!.players[1].done, saves.last!.players[2]!.done], counts);
+      assert.deepEqual([1, 2].map(seat => [...saves.orders.values()].filter(by => by === seat).length), counts);
       assert.deepEqual(host.view().match!.battle, saves.last!.battle);
       assert.deepEqual(guest.view().match!.battle, saves.last!.battle);
       assert.deepEqual(host.seen.battle, guest.seen.battle);
@@ -197,6 +203,20 @@ describe('a seat', { concurrency: true }, () => {
     first.comeBack();
     await first.until('the seat again', v => v.line === 'on');
     assert.equal((await second.until('the end', v => v.line === 'over')).why, 'elsewhere');
+  });
+
+  test('is not taken from a page by a call of its own that it has given up', async () => {
+    const store = newStore(), quick = await serve(store), slow = await serve({ ...store, load: async code => { await pause(80); return store.load(code); } });
+    const { guest, code } = await begin(quick.port);
+    guest.close();
+    let way = 0;
+    const wire = await cable([slow.port, quick.port], () => way), back = sitDown(wire.port, { code, key: guest.key });
+    await pause(30);
+    way = 0.5;
+    wire.cut();
+    await back.until('the seat', v => v.line === 'on');
+    await pause(150);
+    assert.equal(back.view().line, 'on');
   });
 
   test('is shown as empty when its player has gone for good, not when the line was only lost for a moment', async () => {
@@ -237,6 +257,12 @@ describe('an order', { concurrency: true }, () => {
     const [one, two] = await Promise.all([host.order(hold(host)), host.order(hold(host))]);
     assert.deepEqual(one, { note: `[${mine(host)[0].id}] holds its ground this turn.` });
     assert.equal(two, null);
+  });
+
+  test('may go out before the last one is answered', async () => {
+    const { host, guest } = await begin((await serve(newStore())).port), held = [0, 1, 2].map(i => hold(host, i));
+    for (const answer of await Promise.all(held.map(host.order))) assert.ok(answer && 'note' in answer);
+    await guest.until('all three', v => v.match!.battle!.regiments.filter(r => r.holding).length === 3);
   });
 
   test('is refused by the server as by the rulebook, and only to the player who gave it', async () => {
@@ -290,6 +316,38 @@ describe('an order', { concurrency: true }, () => {
     await guest.until('the order', v => v.match!.battle!.regiments.find(r => r.id === mine(host)[0].id)!.holding);
   });
 
+  test('counts on a server that has not heard yet what was done elsewhere, unless its own player is elsewhere by now', async () => {
+    let deaf = false;
+    const store = newStore(), elsewhere = await serve(store), here = await serve({ ...store, watch: (code, see, fail) => store.watch(code, kept => { if (!deaf) see(kept); }, fail) });
+    const { host, guest, code } = await begin(here.port, elsewhere.port);
+    deaf = true;
+    const guestAgain = sitDown(elsewhere.port, { code, key: guest.key });
+    await guestAgain.until('the seat', v => v.match);
+    assert.ok('note' in (await host.order(hold(host)))!);
+
+    const hostAgain = sitDown(elsewhere.port, { code, key: host.key });
+    await hostAgain.until('the seat', v => v.match);
+    assert.equal(await host.order(hold(host, 1)), null);
+    assert.equal(host.view().why, 'elsewhere');
+    assert.ok('note' in (await hostAgain.order(hold(hostAgain, 2)))!);
+    assert.deepEqual([0, 1, 2].map(i => !!mine(hostAgain)[i].holding), [true, false, true]);
+  });
+
+  test('that was saved without the server hearing of it does not stand in for the next one', async () => {
+    let cutOff = false;
+    const store = newStore(), heard = <T>(answer: T) => { if (cutOff) throw new Error('no word from the store'); return answer; };
+    const { port } = await serve({
+      ...store, load: code => store.load(code).then(heard), save: (match, version) => store.save(match, version).then(heard),
+      watch: (code, see, fail) => store.watch(code, kept => { if (!cutOff) see(kept); }, fail),
+    }, { report: () => {} });
+    const { host } = await begin(port);
+    cutOff = true;
+    assert.match(error(await host.order(hold(host)))!, /could not save/);
+    cutOff = false;
+    assert.ok('note' in (await host.order(hold(host, 1)))!);
+    assert.deepEqual([0, 1, 2].map(i => !!mine(host)[i].holding), [true, true, false]);
+  });
+
   test('that cannot be saved is refused, and the battle goes on once it can', async () => {
     let broken = false;
     const store = newStore(), { port } = await serve({ ...store, save: async (m, v) => { if (broken) throw new Error('no disk'); return store.save(m, v); } }, { report: () => {} });
@@ -323,6 +381,14 @@ describe('the clock', { concurrency: true }, () => {
     guest.claim();
     const { battle } = (await host.until('the end', v => v.match!.battle!.winner)).match!;
     assert.deepEqual([battle!.winner, battle!.conceded, host.view().ends], [2, 'timeout', null]);
+  });
+
+  test('leaves a moment for an order that was on its way when it ran down', async () => {
+    const store = newStore(), { port } = await serve(store, { patience: { grace: 400 } }), { host, guest, code } = await begin(port, port, 3);
+    await nearlyUp(store, code);
+    await pause(100);
+    assert.ok('note' in (await host.order(hold(host)))!);
+    await guest.until('my turn', v => v.match!.battle!.currentPlayer === 2);
   });
 
   test('that ran down while nobody was there ends one turn when somebody is', async () => {
@@ -390,8 +456,8 @@ describe('a server', { concurrency: true }, () => {
 
 describe('a server among strangers', { concurrency: true }, () => {
   /** A program of one's own making, with everything it is told, and the way its line ended. */
-  const program = (port: number, origin?: string) => {
-    const ws = new OtherProgram(`ws://127.0.0.1:${port}/play`, { origin }), heard: string[] = [];
+  const program = (port: number, more: ClientOptions = {}) => {
+    const ws = new OtherProgram(`ws://127.0.0.1:${port}/play`, more), heard: string[] = [];
     ws.on('message', data => heard.push(data.toString()));
     const ended = new Promise<string>(done => { ws.on('error', e => done(e.message)); ws.on('close', code => done(String(code))); });
     const opened = new Promise<void>(done => ws.on('open', () => done()));
@@ -403,8 +469,8 @@ describe('a server among strangers', { concurrency: true }, () => {
 
   test('lets in pages from its own website only', async () => {
     const { port } = await serve(newStore(), { origins: ['https://regiments.example'] });
-    for (const origin of ['https://regiments.example', 'http://127.0.0.1:3000']) await program(port, origin).opened;
-    for (const origin of ['https://evil.example', 'https://regiments.example.evil.example', 'http://regiments.example', 'null']) assert.match(await program(port, origin).ended, /403/, origin);
+    for (const origin of ['https://regiments.example', 'http://127.0.0.1:3000']) await program(port, { origin }).opened;
+    for (const origin of ['https://evil.example', 'https://regiments.example.evil.example', 'http://regiments.example', 'null']) assert.match(await program(port, { origin }).ended, /403/, origin);
   });
 
   test('tells a player nothing of the other\'s key', async () => {
@@ -454,6 +520,21 @@ describe('a server among strangers', { concurrency: true }, () => {
     for (let i = 0; i < 10; i++) fast.say({ t: 'ping' });
     while (fast.heard.length < 10) await pause(2);
     assert.ok(Date.now() - began >= 40, 'five at once, and a hundredth of a second for each of the others');
+  });
+
+  test('hangs up on whoever gives no sign of life, and on nobody else', async () => {
+    const { port } = await serve(newStore(), { patience: { beat: 50 } }), living = program(port);
+    await living.opened;
+    assert.equal(await program(port, { autoPong: false }).ended, '1006');
+    assert.equal(living.ws.readyState, OtherProgram.OPEN);
+  });
+
+  test('says so when it stops', async () => {
+    const { port, stop } = await serve(newStore()), p = program(port);
+    await p.opened;
+    await stop();
+    await p.ended;
+    assert.deepEqual(lastOf(p.heard), { t: 'bye', why: 'restarting' });
   });
 
   test('hangs up on a caller who says nothing', async () => {

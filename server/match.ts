@@ -109,7 +109,7 @@ export const setTerms = (m: Saved, seat: Seat, terms: Terms): Decision => {
 export const madeReady = (m: Saved, seat: Seat, ready: boolean, now: number, roll: Dice): Decision => {
   if (m.battle) return null;
   const players = withPlayer(m, seat, { ready }), { 1: a, 2: b } = players;
-  return b && a.ready && b.ready && a.line && b.line ? begun(m, [a, b], now, roll) : changed(m, { players });
+  return b && a.ready && b.ready ? begun(m, [a, b], now, roll) : changed(m, { players });
 };
 
 /** The player who moves first takes the south, and with it the number 1. */

@@ -156,10 +156,11 @@ export const startServer = async ({ store, port = 0, origins = [], proxies = 0, 
           kept = await store.save(decision, version);
         } catch (error) {
           // It may have been saved even so, which the next look at the match will tell.
-          if (tries === 5) throw error;
+          if (tries >= 5) throw error;
         }
         if (kept) { learn(room, kept); return null; }
-        if (tries === 5) throw new Error(`Match ${room.code} was changed elsewhere five times while being saved.`);
+        // Somebody else got through, so it is worth trying on: only an opponent faster than any person could keep this up.
+        if (tries === 30) throw new Error(`Match ${room.code} was changed elsewhere ${tries} times while being saved.`);
         const latest = await store.load(room.code);
         if (!latest) throw new Error(`Match ${room.code} is gone.`);
         learn(room, latest);
@@ -227,6 +228,8 @@ export const startServer = async ({ store, port = 0, origins = [], proxies = 0, 
     }
     if (!isCurrent(room.kept.match)) return part(line, 'void');
     await change(room, match => {
+      // If this line is gone already, its page has called again, and may have its seat on a newer one.
+      if (line.ws.readyState !== WebSocket.OPEN) return null;
       const seat = seatOf(match, line.key);
       if (seat) return match.players[seat]!.line === line.id ? null : entered(match, seat, line.id);
       return joined(match, army, line.key, line.id);
@@ -312,8 +315,8 @@ export const startServer = async ({ store, port = 0, origins = [], proxies = 0, 
     (proxies && String(headers['x-forwarded-for'] ?? '').split(',').map(a => a.trim()).at(-proxies)) || socket.remoteAddress || '';
 
   const http = createServer((request, response) => {
-    const status = request.url !== '/health' ? 404 : stopping ? 503 : 200;
-    response.writeHead(status, { 'content-type': 'application/json' }).end(status === 200 ? JSON.stringify({ protocol: PROTOCOL, rules: RULES_VERSION }) : '{}');
+    const known = request.url === '/health';
+    response.writeHead(known ? 200 : 404, { 'content-type': 'application/json' }).end(known ? JSON.stringify({ protocol: PROTOCOL, rules: RULES_VERSION }) : '{}');
   });
   // (The library's types do not know `closeTimeout` yet.)
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 4096, closeTimeout: 1_000 } as ServerOptions);

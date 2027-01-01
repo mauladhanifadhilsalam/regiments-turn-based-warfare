@@ -37,5 +37,7 @@ server {
         add_header Cache-Control "no-cache";
         add_header X-Content-Type-Options "nosniff";
         add_header Referrer-Policy "strict-origin-when-cross-origin";
+        # The page runs its own scripts and no others, whatever text a model or an opponent sends it.
+        add_header Content-Security-Policy "script-src 'self'; object-src 'none'; base-uri 'self'";
     }
 }

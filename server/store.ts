@@ -50,7 +50,7 @@ export const memoryStore = (): Store => {
       watchers.set(code, all.add(see));
       const now = read(code);
       if (now) see(now);
-      return () => { all.delete(see); if (!all.size) watchers.delete(code); };
+      return () => { all.delete(see); if (!all.size && watchers.get(code) === all) watchers.delete(code); };
     },
   };
 };

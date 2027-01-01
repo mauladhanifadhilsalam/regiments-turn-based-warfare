@@ -8,6 +8,7 @@ On the start screen, choose the army each player commands, one of thirteen: Brit
 - **Manual Play**: you command both armies, taking turns at the same screen.
 - **Human vs AI**: you command one army and an AI general commands the other. In the dialog that opens, choose your side (Player 1 in the south moves first; Player 2 in the north moves second) and the general's provider, model and thinking level. On its turn the general moves by itself: you can watch, select regiments to inspect them and use the CLI's information commands (`ls`, `status` and so on), but your orders wait until your turn. Facing a human, the general is held to account for every regiment: each reply shows it a roll call of the regiments it has not used yet (`ls idle`), and its `end` is refused while any remain unless it orders them to `hold`, up to its fifth and last reply. AI Gameplay keeps the generals unassisted, so model comparisons stay clean. In 3D the camera stays on your side of the field and follows the enemy's moves.
 - **AI Gameplay**: an AI general commands each army, and you watch.
+- **Play a friend**: two people on two devices, each in command of one army. *Make a battle* gives you a link to send; whoever opens it first takes the other side, and nobody needs an account. In the lobby each of you chooses an army, and whoever made the battle sets the map, who moves first and the time for a turn: 3 minutes unless you change it to 1, 5, 10 or no limit. The link is also your way back into the battle, for a week, in the browser you play it in. This mode needs a match server and is shown only where there is one: see [Online Play](#online-play).
 
 **Commanders.** Each army is led by a named general: General Wellington, Emperor Napoléon, Marshal Blücher, Marshal Kutuzov, Archduke Charles, Prince Poniatowski, General Castaños, General Wrede, General Thielmann, General Adlercreutz, General Silveira, King Frederik or King Joachim unless you choose otherwise. On the start screen, type any name for each army's commander, or roll another marshal or general of the period (Picton, Hill, Uxbridge… for the British; Ney, Davout, Soult, Murat… for the French; Gneisenau, Yorck, Zieten… for the Prussians; Bagration, Barclay, Platov… for the Russians; Schwarzenberg, Radetzky, Klenau… for the Austrians; Dąbrowski, Chłopicki, Kozietulski… for the Poles; Palafox, La Romana, El Empecinado… for the Spaniards; Deroy, Raglovich, Crown Prince Ludwig… for the Bavarians; Le Coq, Zeschau, Funck… for the Saxons; Döbeln, Sandels, Crown Prince Karl Johan… for the Swedes; Lecor, Gomes Freire, Sepúlveda… for the Portuguese; Ewald, Peymann, Prince Christian August… for the Danes; Guglielmo Pepe, Filangieri, Colletta… for the Neapolitans). Names are kept in this browser and appear in the turn banner, the header, the AI's dispatches, the battle report and the records. When an AI general's turn begins, the banner shows the commander's bust and names its model with its provider's logo, e.g. *Marshal Ney is thinking with Claude Sonnet 5.5*. The hundred and four historical commanders have portraits, cropped from public-domain paintings and prints on Wikimedia Commons (Lawrence's Wellington, David's Napoléon, Gérard's Ney and Murat, and others; credits in `src/assets/portraits/README.md`); a name you type yourself is drawn as an officer's silhouette in the army's colours.
 
@@ -210,17 +211,36 @@ The 3D code lives in `src/three/`, and three.js is code-split so the 2D view sta
 Every order goes through one rulebook, `src/game/orders.ts`, whether it comes from a click, a button, a typed command or an AI general, so all of them can do the same things at the same price. Beneath it, `src/game/engine.ts` holds the map, movement and combat; above it, `src/game/commands.ts` turns typed commands into orders.
 
 ```bash
-npm test       # the rules, in a few seconds
+npm test       # the rules and online play, in a few seconds
 npm run lint   # the types
 ```
 
 The tests check every order and every reason to refuse one, and replay 26 recorded battles in which all thirteen armies fight on both sides. Each must end exactly as recorded. After a change that is meant to change battles, `RECORD=1 npm test` records the new endings; raise `RULES_VERSION` in `src/game/engine.ts` with it.
+
+Two more battles are fought online, through two copies of the match server and over connections that keep breaking: every order must be carried out exactly once, and both players must see the same battle. To run these against Google's [Firestore emulator](https://cloud.google.com/firestore/native/docs/emulator) instead of a store in memory, start it and set `FIRESTORE_EMULATOR_HOST` to its address.
+
+# Online Play
+*Play a friend* needs a match server, a small program that comes with the game. Both players' pages talk to it over a WebSocket. It keeps the battle, rules on every order by the same rulebook as the page, throws the dice and runs the clock. A page can only ask, so neither player can bend the rules. Every change is saved before anyone is told of it: a lost connection, a closed tab or a restart of the server loses nothing. The page reconnects by itself, and an order that was on its way is carried out once.
+
+- **The clock.** When the time for a turn is up, the turn ends and the orders given in it stand. Once a player has let two turns in a row run out without an order, the opponent may claim the field. With no limit, the battle waits.
+- **Seats.** A seat belongs to the browser that took it. If you open the battle in a second window, it goes on there and stops in the first.
+- **Not online yet.** AI generals, rematches and the records: a battle against a friend does not appear in the records so far. A picture you gave a general of your own stays in your browser, and your friend sees a silhouette.
+
+To play on your own network, or to try it out, run these two side by side:
+```bash
+npm run server   # the match server, on port 8787
+npm run dev      # the game, on port 3000
+```
+Then open `http://THIS_COMPUTERS_ADDRESS:3000` on both devices. To play both sides on one computer, open the link in a private window. Run like this, the server keeps its battles in memory until you stop it.
+
+The code lives in `server/` (seats, clock and storage), `src/net/` (the messages, and the page's end of the line) and `src/ui/Online*.tsx` (the lobby and the battle).
 
 # Deploy to Google Cloud (Cloud Run)
 Regiments is a static single-page app, so it deploys as a small nginx container on [Cloud Run](https://cloud.google.com/run). Cloud Run scales to zero, so you only pay while someone is playing. The repo includes:
 - `Dockerfile`: builds the app with Node 22, then serves `dist/` with unprivileged nginx on Cloud Run's `$PORT`.
 - `deploy/nginx.conf.template`: SPA fallback, gzip, long-lived caching for fingerprinted `/assets`, and no caching for `index.html`.
 - `cloudbuild.yaml`: build → push to Artifact Registry → deploy to Cloud Run, for continuous deployment.
+- `Dockerfile.server` and `cloudbuild.server.yaml`: the same for the match server, if you want online play.
 
 **API keys stay in the browser.** Players type their Gemini, Claude, OpenAI, OpenRouter and LangSmith keys into *AI Settings*, and the deployed site never sees them. Don't put keys in a `.env` for the build: Vite inlines `define`d variables into the public JavaScript. `.dockerignore` keeps `.env*` files out of the image anyway.
 
@@ -257,9 +277,49 @@ Cloud Build builds the `Dockerfile` remotely, so you don't need Docker installed
 
 You can also run the pipeline by hand with `gcloud builds submit --config cloudbuild.yaml`. To change the region, service name or repository name, pass `--substitutions=_REGION=europe-west1,_SERVICE=regiments,_REPOSITORY=regiments`.
 
-### Test the container locally
+### Online play: the match server
+Without it, the site works as before and does not offer *Play a friend*. With it, a second Cloud Run service holds the players' connections, and [Firestore](https://cloud.google.com/firestore) keeps their battles.
+
+1. Do steps 1 and 2 of Option B. Then create the database, and an account for the server that may use the database and nothing else:
+   ```bash
+   PROJECT_ID=$(gcloud config get-value project)
+   gcloud services enable firestore.googleapis.com
+   gcloud firestore databases create --location=us-central1
+   # Delete each battle a week after its last order, and keep its text out of the indexes
+   gcloud firestore fields ttls update expires --collection-group=battles --enable-ttl
+   gcloud firestore indexes fields update match --collection-group=battles --disable-indexes
+   gcloud iam service-accounts create regiments-match
+   gcloud projects add-iam-policy-binding $PROJECT_ID --role=roles/datastore.user \
+     --member="serviceAccount:regiments-match@$PROJECT_ID.iam.gserviceaccount.com"
+   ```
+2. Deploy the match server, and then the site with the server's address:
+   ```bash
+   SERVER=https://regiments-match-$(gcloud projects describe $PROJECT_ID --format='value(projectNumber)').us-central1.run.app
+   gcloud builds submit --config cloudbuild.server.yaml
+   curl $SERVER/health   # {"protocol":1,"rules":6}
+   gcloud builds submit --config cloudbuild.yaml --substitutions=_MATCH_SERVER=$SERVER
+   ```
+   Option A builds a site without online play, so use this for every new version, or triggers.
+3. For automatic deployment, add the substitution variable `_MATCH_SERVER` with that address to your trigger, and make a second trigger for `cloudbuild.server.yaml`.
+
+To use another region, name it in every command above and pass `_REGION` to both builds.
+
+- **If the page says that the match server does not answer** though its `/health` does, the server is turning your site's address away. It lets in the pages of the service `regiments` at `https://regiments-PROJECT_NUMBER.us-central1.run.app`. Pass `_SITE` if the service has another name, and name any other address, such as your own domain, when you deploy the server: `--substitutions=_ORIGINS=https://example.com`.
+- **Cost.** Nothing while nobody is connected. While anyone is, about 7 to 9 cents an hour for one battle or for hundreds, after the first 50 hours or so of each month, which are free (at Google's prices for us-central1 when this was written). The server closes the line to a page on which nothing has happened for half an hour. To be safe, set a [spend cap](https://docs.cloud.google.com/run/docs/configuring/billing-settings): once a month's costs reach it, Google pauses Cloud Run in the project, the website included.
+- **New versions.** Deploy the server first, then the site. While the two differ, pages ask their players to reload. A new `RULES_VERSION` or `PROTOCOL` (in `src/net/protocol.ts`) ends the battles under way.
+- **Limits.** In an hour one address can make 30 battles and try 30 wrong codes, and it can hold 60 connections at once (`PATIENCE` in `server/server.ts`). The server takes the address from the last entry of `X-Forwarded-For`. Google does not document that for Cloud Run, though users have found it to be so; if it changed, only these limits would suffer.
+- **Privacy.** The server keeps a battle and the names of its generals for a week after the last order. There are no accounts, and API keys are never sent to it. Cloud Run's own request logs hold visitors' addresses, for 30 days unless you change that, for this service as for the website.
+
+### Test the containers locally
 ```bash
 docker build -t regiments .
+docker run --rm -p 8080:8080 regiments   # open http://localhost:8080
+```
+With online play:
+```bash
+docker build -t regiments-match -f Dockerfile.server .
+docker build -t regiments --build-arg VITE_MATCH_SERVER=http://localhost:8787 .
+docker run --rm -d -p 8787:8080 regiments-match
 docker run --rm -p 8080:8080 regiments   # open http://localhost:8080
 ```
 

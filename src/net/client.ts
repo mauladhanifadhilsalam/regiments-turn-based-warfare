@@ -70,8 +70,11 @@ export const openMatch = ({ server, code, key, army, heard, refused, patience }:
   /** Whether nothing has been heard since the last request for a sign of life. */
   let silent = false;
   let again: ReturnType<typeof setTimeout> | undefined, asking: ReturnType<typeof setInterval> | undefined;
-  /** The number of this player's last order carried out, and the orders on their way, oldest first. */
-  let done = 0, sent: { n: number; turn: number; order: Order; answer: (a: Answer) => void }[] = [];
+  /**
+   * The number of the last order given, and the orders on their way, oldest first. No number is used again, not even
+   * that of a refused order: if the server lost touch with its store, it may have been carried out after all.
+   */
+  let given = 0, sent: { n: number; turn: number; order: Order; answer: (a: Answer) => void }[] = [];
 
   const show = (now: Partial<View>) => {
     view = { ...view, ...now, sending: sent.length > 0 };
@@ -136,10 +139,10 @@ export const openMatch = ({ server, code, key, army, heard, refused, patience }:
 
   /** Every order up to this number has been carried out. */
   const settle = (upTo: number, note = 'Order carried out.') => {
-    done = upTo;
-    const over = sent.filter(s => s.n <= done);
+    given = Math.max(given, upTo);
+    const over = sent.filter(s => s.n <= upTo);
     if (!over.length) return;
-    sent = sent.filter(s => s.n > done);
+    sent = sent.filter(s => s.n > upTo);
     show({});
     for (const { answer } of over) answer({ note });
   };
@@ -151,7 +154,6 @@ export const openMatch = ({ server, code, key, army, heard, refused, patience }:
         const { seat, match, left } = m;
         if (view.line !== 'on') { clearTimeout(again); since = Date.now(); }
         ({ code } = match);
-        ({ army } = match.sides[seat]!);
         show({ line: 'on', seat, match, ends: endOf(left) });
         if (match.battle) heard(match.battle, seat, []);
         settle(m.done);
@@ -192,7 +194,7 @@ export const openMatch = ({ server, code, key, army, heard, refused, patience }:
       const battle = view.match?.battle;
       if (view.line !== 'on' || !battle) return answer({ error: 'The connection is lost. Your orders can go out again once it is back.' });
       if (sent.some(s => subject(s.order) === subject(order))) return answer(null);
-      const n = (sent.at(-1)?.n ?? done) + 1, { turn } = battle;
+      const n = ++given, { turn } = battle;
       sent = [...sent, { n, turn, order, answer }];
       show({});
       say({ t: 'order', n, turn, order });

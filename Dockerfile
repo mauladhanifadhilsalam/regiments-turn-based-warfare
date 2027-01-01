@@ -9,6 +9,8 @@ COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 
 COPY . .
+# The address of the match server, if there is one (see README): a site built without it has no online play.
+ARG VITE_MATCH_SERVER=
 RUN npm run build
 
 # ---- Serve -----------------------------------------------------------------

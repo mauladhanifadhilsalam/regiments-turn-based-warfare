@@ -4,7 +4,7 @@ import { NATION_LIST, RULES_VERSION } from '../src/game/engine';
 import { Army, CLAIM_AFTER, Seat, Terms, linkTo, newCode, readCode } from '../src/net/protocol';
 import { Decision, Saved, choseArmy, claimed, entered, isCurrent, joined, left, madeReady, opened, ordered, resigned, seatOf, setTerms, shown, timeUp } from '../server/match';
 import { readMessage } from '../server/read';
-import { even, lock } from './field';
+import { even, lock, unit } from './field';
 
 const FRENCH: Army = { nation: 'french', doctrine: 'balanced', commander: 'Davout' };
 const BRITISH: Army = { nation: 'british', doctrine: 'light', commander: 'Moore' };
@@ -51,6 +51,7 @@ describe('before the battle', () => {
     const taken = made(joined(away, BRITISH, 'third key', 'third line'));
     assert.equal(seatOf(taken, 'guest key'), null);
     assert.equal(seatOf(taken, 'third key'), 2);
+    assert.equal(joined(made(left(battle(), 'guest line')), BRITISH, 'third key', 'third line'), null, 'not once the battle has begun');
   });
 
   test('a line that is gone says nothing of the player who has come back on another', () => {
@@ -84,6 +85,7 @@ describe('before the battle', () => {
     const one = made(madeReady(lobby(), 1, true, START, even));
     assert.equal(one.battle, null);
     const gone = made(left(one, 'host line'));
+    assert.equal(gone.players[1].ready, false, 'whoever leaves takes the word back');
     assert.equal(made(madeReady(gone, 2, true, START, even)).battle, null);
     const m = battle();
     assert.equal(m.battle!.gameMode, 'online');
@@ -148,6 +150,13 @@ describe('in the battle', () => {
     assert.equal(held.deadline, START + 3 * MINUTE);
     assert.equal(made(order(held, 1, 2, { type: 'end' }, START + 2 * MINUTE)).deadline, START + 5 * MINUTE);
     assert.equal(battle({ minutes: 0 }).deadline, null);
+  });
+
+  test('a victory stops the clock', () => {
+    const m = battle(), [{ x, y }] = m.battle!.map.flat().filter(t => t.terrain === 'command_center' && t.owner === 2);
+    const close = lock({ ...m, battle: { ...m.battle!, regiments: [unit('p1-l1', 'line_infantry', x, y + 1), unit('p2-l1', 'line_infantry', x, y + 5)] } });
+    const won = made(order(close, 1, 1, { type: 'mv', unit: 'p1-l1', to: { x, y } }));
+    assert.deepEqual([won.battle!.winner, won.deadline], [1, null]);
   });
 
   test('when the time is up the turn ends, and the orders given stand', () => {

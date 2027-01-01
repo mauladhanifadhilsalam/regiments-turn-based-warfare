@@ -1,0 +1,66 @@
+# Builds the match server for online play, pushes it to Artifact Registry and deploys it to Cloud Run.
+# It needs a Firestore database and a service account of its own: see the README.
+#
+# Run it by hand:   gcloud builds submit --config cloudbuild.server.yaml
+# or attach it to a second Cloud Build trigger on pushes to main.
+#
+# Override any of these with --substitutions=_REGION=europe-west1,...
+substitutions:
+  _REGION: us-central1
+  _SERVICE: regiments-match
+  _REPOSITORY: regiments
+  # The service the website runs as. Its pages may connect, at the address Cloud Run gives it...
+  _SITE: regiments
+  # ...and so may those of these websites, such as https://example.com,https://www.example.com
+  _ORIGINS: ''
+
+options:
+  # Required when builds run as the Compute Engine default service account.
+  logging: CLOUD_LOGGING_ONLY
+
+steps:
+  - id: build
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - --file=Dockerfile.server
+      - --tag=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_SERVICE}:$BUILD_ID
+      - --tag=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_SERVICE}:latest
+      - .
+
+  - id: push
+    name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - --all-tags
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_SERVICE}
+
+  - id: deploy
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - ${_SERVICE}
+      - --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_SERVICE}:$BUILD_ID
+      - --region=${_REGION}
+      - --port=8080
+      - --allow-unauthenticated
+      - --service-account=${_SERVICE}@$PROJECT_ID.iam.gserviceaccount.com
+      # A player's line is one long request: as long as Cloud Run allows (60 minutes, after which
+      # the page calls again), and as many at once as it lets one copy take.
+      - --timeout=3600
+      - --concurrency=1000
+      - --no-use-http2
+      # The least that this needs. The last option lets a copy finish its work after a line has closed.
+      - --cpu=1
+      - --memory=512Mi
+      - --no-cpu-throttling
+      - --min-instances=0
+      - --max-instances=2
+      - --set-env-vars=^;^STORE=firestore;PROXIES=1;ORIGINS=https://${_SITE}-$PROJECT_NUMBER.${_REGION}.run.app,${_ORIGINS}
+      - --quiet
+
+images:
+  - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_SERVICE}:$BUILD_ID
+  - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_SERVICE}:latest
