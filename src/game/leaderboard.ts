@@ -83,7 +83,7 @@ export const buildLeaderboard = (records: BattleRecord[]): Leaderboard => {
       r = {
         key, who: b.sides[p].who, games: 0, wins: 0, losses: 0, rating: ELO_START,
         sweeps: 0, sweptBy: 0, splits: 0, asP1: { games: 0, wins: 0 }, asP2: { games: 0, wins: 0 },
-        lostMen: 0, inflicted: 0, winTurns: 0, wonBy: { capture_point: 0, command_center: 0, annihilation: 0 },
+        lostMen: 0, inflicted: 0, winTurns: 0, wonBy: { capture_point: 0, command_center: 0, annihilation: 0, resignation: 0, timeout: 0 },
       };
       rows.set(key, r);
     }

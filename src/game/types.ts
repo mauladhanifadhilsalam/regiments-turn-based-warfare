@@ -127,7 +127,7 @@ export interface MonologueEntry {
   timestamp: number;
 }
 
-export type GameMode = 'manual' | 'ai' | 'versus';
+export type GameMode = 'manual' | 'ai' | 'versus' | 'online';
 
 /** A starting army: combined arms, or one built around cavalry, skirmishers, guns, the Guard, or the regiments only its nation has. */
 export type ArmyDoctrine = 'balanced' | 'cavalry' | 'light' | 'artillery' | 'guard' | 'national';
@@ -174,6 +174,7 @@ export interface Battle {
   /**
    * 'manual': people command both armies. 'ai': an LLM general commands each army.
    * 'versus': a person commands Player 1 against an LLM general commanding Player 2.
+   * 'online': two people, each at their own screen; the match server holds the battle.
    */
   gameMode: GameMode | null;
   /** In 'versus', the player the AI general commands (Player 2 unless you chose to play second). */
@@ -192,6 +193,8 @@ export interface Battle {
   doctrines?: { [player: number]: ArmyDoctrine };
   /** Highest number handed out per id prefix ("p1-l": 7), so reinforcement ids are never reused. */
   idCounters?: Record<string, number>;
+  /** Online, how the loser gave up a battle that was not decided on the field: resigned, or stopped giving orders. */
+  conceded?: 'resignation' | 'timeout';
 }
 
 /**
@@ -199,6 +202,8 @@ export interface Battle {
  * typed, and the AI generals' keys and plans. The rules have no part in it (see `orders.ts`).
  */
 export interface GameState extends Battle {
+  /** In 'online', the player at this screen. */
+  seat?: number;
   selectedUnitId: string | null;
   animations: GameAnimation[];
   cliHistory: string[];

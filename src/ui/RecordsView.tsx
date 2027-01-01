@@ -11,7 +11,7 @@ import { REASON_TEXT } from './BattleReport';
 
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 const pct = (w: number, g: number) => (g ? `${Math.round((w / g) * 100)}%` : '—');
-const MODE_NAME: Record<GameMode, string> = { ai: 'AI vs AI', versus: 'Human vs AI', manual: 'Manual' };
+const MODE_NAME: Record<GameMode, string> = { ai: 'AI vs AI', versus: 'Human vs AI', manual: 'Manual', online: 'Online' };
 
 type Tab = 'leaderboard' | 'h2h' | 'history';
 type ModeFilter = 'all' | GameMode;

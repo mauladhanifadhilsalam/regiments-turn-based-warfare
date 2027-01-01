@@ -1,8 +1,8 @@
 import { Battle, GameEvent, GameState } from './types';
 import {
-  Dice, NATIONS, advantages, bumpTally, choosesArrival, describeIdle, idleRegiments, isAiPlayer, nationOf, rangeAt,
+  Dice, NATIONS, advantages, bumpTally, choosesArrival, describeIdle, idleRegiments, isAiPlayer, nationOf, playerHere, rangeAt,
 } from './engine';
-import { Order, Refusal, giveOrder, ownRegiment } from './orders';
+import { Order, Outcome, Refusal, giveOrder, ownRegiment } from './orders';
 import { UNITS, parseUnitType, unitTypesFor } from './units';
 
 /*
@@ -37,12 +37,26 @@ export interface Reply {
   error: string | null;
 }
 
+interface Options {
+  /** An AI general is on its last reply of the turn, when its `end` always goes through. */
+  finalIteration?: boolean;
+  /** Saves the logs to a file. */
+  exportLogs?: () => void;
+}
+
+/** Runs the commands in a text, up to the first that is refused, that ends the turn or that wins the battle. */
+export const runCommands = (state: GameState, text: string, { roll, ...opts }: Options & { roll?: Dice } = {}): Reply => {
+  const run = commandsIn(state, text, opts);
+  let next = run.next();
+  while (next.done !== true) next = run.next(orderOnScreen(next.value.state, next.value.order, roll));
+  return next.value;
+};
+
 /**
- * Runs the commands in a text, up to the first that is refused, that ends the turn or that wins
- * the battle. `finalIteration` tells it an AI general is on its last reply of the turn, when its
- * `end` always goes through; `exportLogs` saves the logs to a file.
+ * The same, without giving the orders in it: each is handed out with the battle it is for, and what
+ * became of it is taken back. So they can also go to a server, and be answered some time later.
  */
-export const runCommands = (state: GameState, text: string, opts: { finalIteration?: boolean; exportLogs?: () => void; roll?: Dice } = {}): Reply => {
+export function* commandsIn(state: GameState, text: string, opts: Options = {}): Generator<{ state: GameState; order: Order }, Reply, Refusal | Outcome<GameState>> {
   const cli: string[] = [], log: string[] = [], events: GameEvent[] = [];
   let now = state, error: string | null = null;
 
@@ -76,7 +90,7 @@ export const runCommands = (state: GameState, text: string, opts: { finalIterati
       const idle = forgotten(now);
       if (idle.length) { cli.push(...idle); break; }
     }
-    const done = orderOnScreen(now, order, opts.roll);
+    const done = yield { state: now, order };
     if ('error' in done) { error = done.error; break; }
     now = done.state;
     log.push(...done.log);
@@ -88,8 +102,12 @@ export const runCommands = (state: GameState, text: string, opts: { finalIterati
   }
 
   if (error && !now.winner) now = { ...now, tally: bumpTally(now.tally, now.currentPlayer, { ordersRejected: 1 }) };
-  return { state: { ...now, cliHistory: [...[...cli].reverse(), ...now.cliHistory].slice(0, HISTORY_LINES) }, cli, log, events, error };
-};
+  return { state: withReplies(now, cli), cli, log, events, error };
+}
+
+/** A screen with more on its command line: `lines` in order, the last of them on top. */
+export const withReplies = (state: GameState, lines: string[]): GameState =>
+  ({ ...state, cliHistory: [...[...lines].reverse(), ...state.cliHistory].slice(0, HISTORY_LINES) });
 
 /** Gives an order at a screen: as the rulebook has it, and the next player starts with nobody selected and nothing typed. */
 export const orderOnScreen = (state: GameState, order: Order, roll?: Dice) => {
@@ -141,7 +159,7 @@ const readOrder = (state: Battle, action: string, [unit = '', ...args]: string[]
 
 /** The answer to a request for information, or null if it is none. */
 const answer = (state: GameState, action: string, args: string[]): string[] | Refusal | null => {
-  const me = state.currentPlayer, nation = nationOf(state, me), mine = unitTypesFor(nation), { map, regiments, supply } = state;
+  const me = playerHere(state), nation = nationOf(state, me), mine = unitTypesFor(nation), { map, regiments, supply } = state;
   switch (action) {
     case 'help': {
       const choosy = mine.filter(choosesArrival).map(t => UNITS[t].label);

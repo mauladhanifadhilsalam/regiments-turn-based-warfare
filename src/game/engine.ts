@@ -987,11 +987,12 @@ const launchBoats = (regiments: Regiment[], map: Tile[][]) => {
   }
 };
 
-export const getInitialState = (
+/** A battle as it opens: the field of a map code, with both armies drawn up. */
+export const newBattle = (
   nations: { [player: number]: Nation } = DEFAULT_NATIONS,
   seed: string = randomSeed(),
   doctrines: { [player: number]: ArmyDoctrine } = { 1: 'balanced', 2: 'balanced' },
-): GameState => {
+): Battle => {
   const rand = seededRandom(seed);
   const map = generateMap(rand);
   const reg = (id: string, type: UnitType, owner: number, x: number, y: number, index: number) =>
@@ -1023,20 +1024,12 @@ export const getInitialState = (
     regiments,
     turn: 1,
     currentPlayer: 1,
-    selectedUnitId: null,
     winner: null,
-    animations: [],
     supply: { 1: 100, 2: 100 },
     capturePointOwner: null,
     capturePointTurns: 0,
     battlefieldLogs: ["Welcome Commander. 19th Century Warfare Simulation Active."],
-    cliHistory: [],
     gameMode: null,
-    aiConfigs: {
-      1: { provider: 'gemini', apiKey: '', model: DEFAULT_MODELS.gemini, claudeApiKey: '', claudeModel: DEFAULT_MODELS.claude, openaiApiKey: '', openaiModel: DEFAULT_MODELS.openai, openrouterApiKey: '', openrouterModel: DEFAULT_MODELS.openrouter, thinkingLevel: DEFAULT_THINKING_LEVEL, langsmithApiKey: '', langsmithProject: 'regiments-p1' },
-      2: { provider: 'gemini', apiKey: '', model: DEFAULT_MODELS.gemini, claudeApiKey: '', claudeModel: DEFAULT_MODELS.claude, openaiApiKey: '', openaiModel: DEFAULT_MODELS.openai, openrouterApiKey: '', openrouterModel: DEFAULT_MODELS.openrouter, thinkingLevel: DEFAULT_THINKING_LEVEL, langsmithApiKey: '', langsmithProject: 'regiments-p2' }
-    },
-    monologueHistory: [],
     nations: { ...nations },
     doctrines: { ...doctrines },
     seed,
@@ -1053,6 +1046,19 @@ export const getInitialState = (
   };
 };
 
+/** The same at a screen: nobody selected, nothing typed, and no keys for the AI generals yet. */
+export const getInitialState = (...setup: Parameters<typeof newBattle>): GameState => ({
+  ...newBattle(...setup),
+  selectedUnitId: null,
+  animations: [],
+  cliHistory: [],
+  aiConfigs: {
+    1: { provider: 'gemini', apiKey: '', model: DEFAULT_MODELS.gemini, claudeApiKey: '', claudeModel: DEFAULT_MODELS.claude, openaiApiKey: '', openaiModel: DEFAULT_MODELS.openai, openrouterApiKey: '', openrouterModel: DEFAULT_MODELS.openrouter, thinkingLevel: DEFAULT_THINKING_LEVEL, langsmithApiKey: '', langsmithProject: 'regiments-p1' },
+    2: { provider: 'gemini', apiKey: '', model: DEFAULT_MODELS.gemini, claudeApiKey: '', claudeModel: DEFAULT_MODELS.claude, openaiApiKey: '', openaiModel: DEFAULT_MODELS.openai, openrouterApiKey: '', openrouterModel: DEFAULT_MODELS.openrouter, thinkingLevel: DEFAULT_THINKING_LEVEL, langsmithApiKey: '', langsmithProject: 'regiments-p2' }
+  },
+  monologueHistory: [],
+});
+
 /** In Human vs AI, the LLM general commands Player 2 unless you chose to play second. */
 export const VERSUS_AI_PLAYER = 2;
 
@@ -1065,6 +1071,14 @@ export const humanPlayerOf = (state: Pick<GameState, 'aiPlayer'>) => 3 - aiPlaye
 /** Whether an LLM general commands this player: both in AI Gameplay, one side in Human vs AI. */
 export const isAiPlayer = (state: Pick<GameState, 'gameMode' | 'aiPlayer'>, player: number) =>
   state.gameMode === 'ai' || (state.gameMode === 'versus' && player === aiPlayerOf(state));
+
+/** Whether a player's orders are given at this screen: not by an AI general, nor by an opponent who has a screen of their own. */
+export const commandsHere = (state: Pick<GameState, 'gameMode' | 'aiPlayer' | 'seat'>, player: number) =>
+  !isAiPlayer(state, player) && (state.gameMode !== 'online' || player === state.seat);
+
+/** The player whose side this screen takes: online always the one who sits here, otherwise whoever is to move. */
+export const playerHere = (state: Pick<GameState, 'gameMode' | 'seat' | 'currentPlayer'>) =>
+  state.gameMode === 'online' ? state.seat ?? 1 : state.currentPlayer;
 
 // -- Idle regiments ------------------------------------------------------------------
 
@@ -1141,11 +1155,12 @@ export const sideStats = (state: Pick<GameState, 'regiments' | 'tally'>, player:
   };
 };
 
-export type VictoryReason = 'capture_point' | 'command_center' | 'annihilation';
+export type VictoryReason = 'capture_point' | 'command_center' | 'annihilation' | 'resignation' | 'timeout';
 
-/** How the winner won: holding the Capture Point, taking the enemy Command Center, or destroying every regiment. */
-export const victoryReason = (state: Pick<GameState, 'winner' | 'regiments' | 'capturePointOwner' | 'capturePointTurns'>): VictoryReason | null => {
+/** How the winner won: holding the Capture Point, taking the enemy Command Center, destroying every regiment, or because the enemy gave up. */
+export const victoryReason = (state: Pick<GameState, 'winner' | 'regiments' | 'capturePointOwner' | 'capturePointTurns' | 'conceded'>): VictoryReason | null => {
   if (!state.winner) return null;
+  if (state.conceded) return state.conceded;
   if (!state.regiments.some(r => r.owner !== state.winner)) return 'annihilation';
   if (state.capturePointOwner === state.winner && state.capturePointTurns >= 5) return 'capture_point';
   return 'command_center';

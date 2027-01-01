@@ -5,19 +5,21 @@ import { resolveAiModel } from '../ai/models';
 import { ProviderIcon } from './ProviderIcon';
 import { CommanderPortrait } from './CommanderPortrait';
 import { BattleRecord, armyOf, generalOf } from '../game/history';
-import { GameState, Nation, Regiment, Tile } from '../game/types';
+import { GameMode, GameState, Nation, Regiment, Tile } from '../game/types';
 import { LineKey } from './LineKey';
 import { StrengthChart } from './StrengthChart';
 import { TEAM } from './teamColors';
 
 const fmt = (n: number) => n.toLocaleString('en-US');
 
-const MODE_LABEL: Record<string, string> = { manual: 'Manual Play', versus: 'Human vs AI', ai: 'AI Gameplay' };
+const MODE_LABEL: Record<GameMode, string> = { manual: 'Manual Play', versus: 'Human vs AI', ai: 'AI Gameplay', online: 'Online battle' };
 
 export const REASON_TEXT: Record<VictoryReason, string> = {
   capture_point: 'held the Capture Point for 5 turns',
   command_center: 'took the enemy Command Center',
   annihilation: 'destroyed the enemy army',
+  resignation: 'accepted the enemy\'s surrender',
+  timeout: 'claimed the field, the enemy having stopped giving orders,',
 };
 
 /** Live losses for the sidebar: regiments and men each army has standing and has lost. */
